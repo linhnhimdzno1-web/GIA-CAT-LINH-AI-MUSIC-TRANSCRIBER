@@ -34,6 +34,7 @@ class TranscriptionResult:
     detected_chords: int
     reduction: ReductionReport
     warnings: tuple[str, ...]
+    backend: str
 
 
 def _pitch_evidence(samples: np.ndarray, sr: int) -> list[NoteEvidence]:
@@ -127,7 +128,7 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
         from basic_pitch.inference import predict
     except ImportError as exc:
         raise RuntimeError(
-            "Chưa cài Basic Pitch. Cài bằng lệnh: pip install -e ".[ai]""
+            "Chưa cài Basic Pitch. Hãy cài bằng lệnh: pip install basic-pitch"
         ) from exc
 
     _, _, events = predict(
@@ -198,13 +199,27 @@ def transcribe_audio(
     *,
     level: str = "balanced",
     use_chords: bool = True,
+    backend: str = "auto",
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
+    if backend not in ("auto", "basic_pitch", "spectral"):
+        raise ValueError("backend must be auto, basic_pitch, or spectral")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
     tempo_values = librosa.feature.tempo(y=samples, sr=audio.sample_rate, aggregate=np.median)
     tempo = float(np.clip(tempo_values[0] if len(tempo_values) else 100.0, 40.0, 220.0))
-    raw_notes = _pitch_evidence(samples, audio.sample_rate)
+    selected_backend = backend
+    if backend in ("auto", "basic_pitch"):
+        try:
+            raw_notes = _basic_pitch_evidence(audio.source)
+            selected_backend = "basic_pitch"
+        except RuntimeError:
+            if backend == "basic_pitch":
+                raise
+            raw_notes = _pitch_evidence(samples, audio.sample_rate)
+            selected_backend = "spectral_fallback"
+    else:
+        raw_notes = _pitch_evidence(samples, audio.sample_rate)
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
     chords = _estimate_chords(samples, audio.sample_rate, tempo) if use_chords else []
     midi = arrange_as_piano(
@@ -214,8 +229,11 @@ def transcribe_audio(
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
     warnings = (
-        "Bản phân tích hiện dùng tín hiệu phổ và pitch tracking; âm thanh nhiều nhạc cụ có thể bị lẫn nốt.",
-        "Hợp âm chỉ được thêm khi độ tin cậy đủ cao; đây chưa phải mô hình AI đa âm chuyên sâu.",
+        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
+        "Nếu chưa cài Basic Pitch, ứng dụng dùng bộ phân tích phổ dự phòng; bản phối dày có thể lẫn nốt.",
+        "Hợp âm chỉ được thêm khi độ tin cậy đủ cao, không tự bịa đệm khi thiếu bằng chứng.",
     )
-    return TranscriptionResult(destination, tempo, audio.duration_seconds,
-                               len(raw_notes), exported, len(chords), report, warnings)
+    return TranscriptionResult(
+        destination, tempo, audio.duration_seconds, len(raw_notes),
+        exported, len(chords), report, warnings, selected_backend
+    )
