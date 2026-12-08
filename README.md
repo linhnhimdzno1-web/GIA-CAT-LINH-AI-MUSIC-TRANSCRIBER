@@ -51,5 +51,24 @@ Install FFmpeg and add it to PATH if required by your audio decoder.
 - [ ] Evaluate source-separation and multi-instrument backends.
 - [ ] Build the desktop GUI and Windows packaging pipeline.
 
+
+## Pianist Intelligence Engine (first deterministic layer)
+
+The first music-intelligence module is `gcl_transcriber.pianist`. It is intentionally
+separate from audio transcription models: backends provide note/chord evidence,
+then this layer prioritizes musical material and creates a playable piano sketch.
+
+- Confidence- and salience-aware note reduction with near-duplicate suppression.
+- Three density levels: simple, balanced and performance.
+- Two-hand piano output: melody track plus optional left-hand chord/bass patterns.
+- Explicitly does **not** invent accompaniment when chord evidence is absent.
+- Deterministic unit tests cover reduction, voicing, and melody-only behavior.
+
+This is an early arrangement engine, not yet an audio-to-MIDI solution. Chord evidence
+currently comes from an upstream analyzer; automatic audio chord recognition,
+phrase-aware voicing, expressive timing, GUI review and real-song benchmarks remain
+planned. The YouTube reference selected during development is a target listening test,
+but the audio itself must be supplied locally before objective evaluation.
+
 ## Licensing
 Project license selection is pending. Third-party models and weights may have separate licenses; review before bundling or redistribution.
