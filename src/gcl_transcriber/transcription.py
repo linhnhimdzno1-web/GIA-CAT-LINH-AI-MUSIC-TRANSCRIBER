@@ -400,6 +400,7 @@ def _retain_harmonic_support(
 
     return sorted(selected.values(), key=lambda note: (note.start, note.pitch))
 
+
 def transcribe_audio(
     audio_path: str | Path,
     output_path: str | Path,
@@ -468,14 +469,21 @@ def transcribe_audio(
         pedal_track.control_changes.sort(key=lambda control: control.time)
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
-    warnings = (
-        "Transkun V2 chuyên piano solo; không nên dùng làm bộ nhận dạng chính cho bản phối nhiều nhạc cụ.",
-        "YourMT3 là mô hình đa nhạc cụ; kết quả nhiều bè cần được nghe và biên tập lại khi chuyển thành piano.",\n        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
-        "Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.",
-        "Hợp âm chỉ được thêm khi độ tin cậy đủ cao, không tự bịa đệm khi thiếu bằng chứng.",
-        *((backend_warning,) if backend_warning else ()),
-    )
+    warnings = [
+        "Các nốt đa âm từ mô hình được giữ lại; hãy nghe đối chiếu trước khi dùng làm bản cuối.",
+        "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
+    ]
+    if selected_backend.startswith("transkun"):
+        warnings.append("Transkun V2 được tối ưu cho piano solo, không phải bản phối nhiều nhạc cụ.")
+    elif selected_backend.startswith("yourmt3"):
+        warnings.append("YourMT3 nhận diện nhiều nhạc cụ; khi gom về piano, một số bè có thể cần biên tập lại.")
+    elif selected_backend == "spectral_fallback":
+        warnings.append("Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.")
+    elif selected_backend == "basic_pitch":
+        warnings.append("Basic Pitch hoạt động tốt nhất với một nguồn nhạc cụ riêng lẻ.")
+    if backend_warning:
+        warnings.append(backend_warning)
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
-        exported, len(chords), report, warnings, selected_backend
+        exported, len(chords), report, tuple(warnings), selected_backend
     )
