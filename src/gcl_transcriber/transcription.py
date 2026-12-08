@@ -459,7 +459,7 @@ def transcribe_audio(
         # routes as automatic fallbacks so a missing model never blocks export.
         try:
             raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
-        except Exception as multitrack_exc:
+        except Exception as multitrack_exc:  # noqa: BLE001 - automatic fallback must survive model/runtime failures
             try:
                 raw_notes = _basic_pitch_evidence(audio.source)
                 selected_backend = "basic_pitch"
@@ -467,7 +467,7 @@ def transcribe_audio(
                     "YourMT3+ không khả dụng; đã chuyển sang Basic Pitch "
                     f"({type(multitrack_exc).__name__})."
                 )
-            except Exception as basic_pitch_exc:
+            except Exception as basic_pitch_exc:  # noqa: BLE001 - continue to deterministic fallback
                 raw_notes = _pitch_evidence(samples, audio.sample_rate)
                 selected_backend = "spectral_fallback"
                 backend_warning = (
