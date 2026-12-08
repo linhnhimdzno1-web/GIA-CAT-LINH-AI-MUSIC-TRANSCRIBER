@@ -467,10 +467,13 @@ def test_stabilize_note_onsets_skips_unstable_beat_tracking():
     from gcl_transcriber.pianist import NoteEvidence
     from gcl_transcriber.transcription import _stabilize_note_onsets
 
-    note = NoteEvidence(60, 0.132, 0.432)
+    notes = [
+        NoteEvidence(60, 0.132, 0.432),
+        NoteEvidence(64, 0.632, 0.932),
+    ]
     result = _stabilize_note_onsets(
-        [note], np.array([0.0, 0.5, 1.4, 1.9]), 120.0
+        notes, np.array([0.0, 0.5, 1.4, 1.9, 2.8]), 120.0
     )
 
-    assert result == [note]
+    assert result == notes
 
