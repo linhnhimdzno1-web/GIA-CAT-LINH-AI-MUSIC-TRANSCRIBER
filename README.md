@@ -1,74 +1,86 @@
 # GIA CAT LINH — AI Music Transcriber
 
-An independent, local-first Windows application for analyzing recorded music and reconstructing editable MIDI.
+A local-first Windows desktop application for turning recorded audio into an editable piano MIDI arrangement.
 
-**Status: research / early development.** This repository is the engineering foundation, not a finished transcription product. Full-song polyphonic transcription is a difficult research problem; quality will be measured rather than advertised as perfect.
+**Status: active development / engineering preview.** The project now has a working signal-analysis baseline, a Pianist Intelligence arrangement layer, an optional Basic Pitch polyphonic model adapter, a starter desktop GUI, and Windows build automation. It is not yet a finished commercial-quality transcription system.
 
-## Product goals
-- Import MP3, WAV, FLAC and other formats supported by the local decoder.
-- Analyze tempo, onsets, pitch evidence and musical structure.
-- Offer a fast melody-focused mode and a deeper multi-instrument workflow.
-- Reconstruct editable multi-track MIDI with tempo and note timing.
-- Expose confidence and uncertainty instead of silently inventing notes.
-- Run locally where practical, with optional GPU acceleration and CPU fallback.
-- Provide waveform/spectrogram, piano roll and A/B playback review.
+## Current capabilities
 
-## Planned architecture
-1. Audio I/O: decoding, channel handling, resampling and safe temporary files.
-2. Analysis: time-frequency features, onset/beat estimation and pitch evidence.
-3. Source separation: optional model-backed stems; weights are downloaded separately.
-4. Transcription backends: replaceable adapters for models such as Basic Pitch and multi-pitch Transformer systems.
-5. Music intelligence: note cleanup, track grouping, rhythm and harmonic context.
-6. MIDI reconstruction: deterministic event ordering, tempo map and round-trip validation.
-7. Review UI: waveform, spectrogram, piano roll, confidence overlays and A/B playback.
+- Import MP3, WAV, FLAC, M4A, OGG and AIFF audio.
+- Load and normalize audio locally.
+- Estimate tempo and conservative major/minor chord regions.
+- Extract simultaneous pitch candidates with a multi-peak spectral baseline.
+- Optionally use Spotify Basic Pitch for polyphonic note evidence.
+- Reduce detections by confidence and salience rather than blindly preserving every peak.
+- Arrange evidence into right-hand melody and optional left-hand accompaniment.
+- Export MIDI, reopen it and verify the exported note count.
+- Start a Windows desktop GUI with backend, density and accompaniment controls.
 
-## Development setup
-Python 3.11 is the initial target.
+## Install and run
+
+Python 3.11 is the initial supported development target.
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
-pytest
+gcl-transcriber-gui
 ```
 
-Install FFmpeg and add it to PATH if required by your audio decoder.
+The built-in spectral analyzer works without a separate AI model. To enable Spotify Basic Pitch:
+
+```powershell
+pip install basic-pitch
+```
+
+Basic Pitch supports Windows and Python 3.11 and selects an available inference runtime. Its model weights/runtime are not bundled in the default installation. In the GUI, choose **Tự động (ưu tiên AI)** to use Basic Pitch when installed and fall back to spectral analysis otherwise, or explicitly select either backend.
+
+A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The workflow artifact is a portable application folder, not an installer.
+
+## Pianist Intelligence principles
+
+The arrangement layer is separate from the audio model. It receives note and chord evidence, then:
+
+- Prioritizes confident, salient musical events.
+- Offers simple, balanced and performance density levels.
+- Creates separate right-hand melody and left-hand accompaniment tracks.
+- Adds accompaniment only when chord evidence is sufficiently confident.
+- Avoids pretending uncertain notes or harmony are known facts.
+
+The intended product is a pianist-like reduction and arrangement, not a forced transcription of every sound in a mix.
+
+## Current limitations
+
+- The spectral backend is a lightweight multi-peak baseline. It can mistake harmonics for notes and is not reliable on dense orchestral or heavily produced mixes.
+- Basic Pitch is a general polyphonic transcription model, not a piano arranger; its output still needs musical reduction and review.
+- Chord recognition currently compares chroma profiles against major/minor templates. It does not yet understand full harmonic function or complex extensions.
+- The GUI is an initial analysis/export interface. Waveform, spectrogram, piano-roll editing, playback, undo/redo and A/B comparison are still under development.
+- No objective claim of quality is made until benchmark audio with aligned MIDI references has been evaluated.
+
+## Engineering roadmap
+
+- [x] Independent repository, package layout and CI.
+- [x] Audio loading and MIDI round-trip validation.
+- [x] Confidence-aware Pianist Intelligence arrangement layer.
+- [x] Multi-peak spectral note evidence and conservative chord estimation.
+- [x] Optional Basic Pitch adapter.
+- [x] Initial desktop GUI and Windows packaging workflow.
+- [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
+- [ ] Improve onset, beat, phrase and chord analysis.
+- [ ] Add source separation for dense multi-instrument audio.
+- [ ] Add piano-roll editing, playback, undo/redo and visual review.
+- [ ] Validate packaged Windows application on real Windows hardware.
 
 ## Engineering principles
+
 - Never overwrite source audio.
 - Never report export success unless the MIDI can be reopened and validated.
 - Keep model weights and user media out of Git.
 - Keep transcription backends replaceable.
-- Benchmark against known MIDI references and report measurable quality metrics.
-- Distinguish measured detections from inferred or uncertain notes.
-
-## Roadmap
-- [x] Establish independent repository and Python project layout.
-- [x] Add testable audio-loading and MIDI-validation foundations.
-- [ ] Add benchmark fixtures and transcription-quality reports.
-- [ ] Integrate and evaluate a melody transcription backend.
-- [ ] Evaluate source-separation and multi-instrument backends.
-- [ ] Build the desktop GUI and Windows packaging pipeline.
-
-
-## Pianist Intelligence Engine (first deterministic layer)
-
-The first music-intelligence module is `gcl_transcriber.pianist`. It is intentionally
-separate from audio transcription models: backends provide note/chord evidence,
-then this layer prioritizes musical material and creates a playable piano sketch.
-
-- Confidence- and salience-aware note reduction with near-duplicate suppression.
-- Three density levels: simple, balanced and performance.
-- Two-hand piano output: melody track plus optional left-hand chord/bass patterns.
-- Explicitly does **not** invent accompaniment when chord evidence is absent.
-- Deterministic unit tests cover reduction, voicing, and melody-only behavior.
-
-This is an early arrangement engine, not yet an audio-to-MIDI solution. Chord evidence
-currently comes from an upstream analyzer; automatic audio chord recognition,
-phrase-aware voicing, expressive timing, GUI review and real-song benchmarks remain
-planned. The YouTube reference selected during development is a target listening test,
-but the audio itself must be supplied locally before objective evaluation.
+- Measure transcription quality against reference MIDI instead of relying on note count.
+- Clearly distinguish model detections from inferred musical decisions.
 
 ## Licensing
-Project license selection is pending. Third-party models and weights may have separate licenses; review before bundling or redistribution.
+
+Project license selection is pending. Basic Pitch and any future models/datasets have their own licenses; review them before redistribution or bundling.
