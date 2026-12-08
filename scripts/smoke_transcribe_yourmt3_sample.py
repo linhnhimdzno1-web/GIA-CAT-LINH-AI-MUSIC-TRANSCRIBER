@@ -84,7 +84,8 @@ def main() -> None:
 
     summary = {
         "sample": source.name,
-        "backend_requested": args.backend,\n        "backend": result.backend,
+        "backend_requested": args.backend,
+        "backend": result.backend,
         "duration_seconds": round(result.duration_seconds, 3),
         "transcription_elapsed_seconds": round(elapsed_seconds, 2),
         "tempo_bpm": round(result.tempo_bpm, 2),
