@@ -7,8 +7,6 @@ detections are reduced and arranged separately by Pianist Intelligence.
 from __future__ import annotations
 
 import shutil
-import subprocess
-import sys
 import tempfile
 import threading
 from dataclasses import dataclass
@@ -190,52 +188,93 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
 
 
 
+_TRANSKUN_MODELS: dict[str, object] = {}
+_TRANSKUN_MODEL_LOCK = threading.Lock()
+
+
+def _get_transkun_model(device: str):
+    """Load the packaged Transkun checkpoint once per device."""
+    with _TRANSKUN_MODEL_LOCK:
+        cached = _TRANSKUN_MODELS.get(device)
+        if cached is not None:
+            return cached
+        try:
+            import moduleconf
+            import pkg_resources
+            import transkun  # noqa: F401
+            import torch
+        except ImportError as exc:
+            raise RuntimeError(
+                'Chưa cài Transkun V2. Cài bằng: pip install -e ".[piano]"'
+            ) from exc
+        conf_path = pkg_resources.resource_filename("transkun", "pretrained/2.0.conf")
+        weight_path = pkg_resources.resource_filename("transkun", "pretrained/2.0.pt")
+        if not Path(conf_path).is_file() or not Path(weight_path).is_file():
+            raise RuntimeError("Không tìm thấy checkpoint/config Transkun trong gói cài đặt.")
+        manager = moduleconf.parseFromFile(conf_path)
+        model_class = manager["Model"].module.TransKun
+        model = model_class(conf=manager["Model"].config).to(device)
+        try:
+            checkpoint = torch.load(weight_path, map_location=device, weights_only=False)
+        except TypeError:
+            checkpoint = torch.load(weight_path, map_location=device)
+        state = checkpoint.get("best_state_dict", checkpoint.get("state_dict"))
+        if state is None:
+            raise RuntimeError("Checkpoint Transkun không chứa state_dict hợp lệ.")
+        model.load_state_dict(state, strict=False)
+        model.eval()
+        _TRANSKUN_MODELS[device] = model
+        return model
+
+
 def _transkun_evidence(
     audio_path: Path,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str]:
-    """Run Transkun V2 for piano-solo audio and import its note/pedal MIDI."""
+    """Run Transkun V2 in-process, including inside a frozen Windows app."""
     try:
+        import soxr
         import torch
-        import transkun  # noqa: F401 - verify the optional model package exists
+        from pydub import AudioSegment
+        from transkun.Data import writeMidi
     except ImportError as exc:
         raise RuntimeError(
             'Chưa cài Transkun V2. Cài bằng: pip install -e ".[piano]"'
         ) from exc
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    with tempfile.TemporaryDirectory(prefix="gcl_transkun_") as folder:
-        predicted_path = Path(folder) / "transkun_prediction.mid"
-        command = [
-            sys.executable, "-m", "transkun.transcribe",
-            str(audio_path), str(predicted_path), "--device", device,
-        ]
-        completed = subprocess.run(
-            command, check=False, capture_output=True, text=True
+    audio = AudioSegment.from_file(str(audio_path))
+    samples = np.asarray(audio.get_array_of_samples())
+    samples = samples.reshape(-1, audio.channels).astype(np.float32) / 32768.0
+    if samples.size == 0:
+        raise RuntimeError("Audio không có dữ liệu để Transkun nhận dạng.")
+    model = _get_transkun_model(device)
+    if audio.frame_rate != model.fs:
+        samples = soxr.resample(samples, audio.frame_rate, model.fs)
+    tensor = torch.from_numpy(np.asarray(samples, dtype=np.float32)).to(device)
+    with torch.no_grad():
+        estimated = model.transcribe(
+            tensor, stepInSecond=None, segmentSizeInSecond=None,
+            discardSecondHalf=False,
         )
-        if completed.returncode != 0:
-            detail = (completed.stderr or completed.stdout or "Không có log chi tiết")[-1800:]
-            raise RuntimeError(f"Transkun không thể phân tích audio: {detail}")
-        if not predicted_path.is_file():
-            raise RuntimeError("Transkun kết thúc nhưng không tạo được tệp MIDI.")
+    predicted = writeMidi(estimated)
 
-        predicted = pretty_midi.PrettyMIDI(str(predicted_path))
-        notes: list[NoteEvidence] = []
-        pedal_controls: list[pretty_midi.ControlChange] = []
-        for instrument in predicted.instruments:
-            for note in instrument.notes:
-                if note.end > note.start:
-                    notes.append(NoteEvidence(
-                        pitch=note.pitch,
-                        start=max(0.0, note.start),
-                        end=note.end,
-                        confidence=0.98,
-                        velocity=int(np.clip(note.velocity, 1, 127)),
-                        salience=0.98,
-                    ))
-            pedal_controls.extend(
-                control for control in instrument.control_changes
-                if control.number == 64
-            )
+    notes: list[NoteEvidence] = []
+    pedal_controls: list[pretty_midi.ControlChange] = []
+    for instrument in predicted.instruments:
+        for note in instrument.notes:
+            if note.end > note.start:
+                notes.append(NoteEvidence(
+                    pitch=note.pitch,
+                    start=max(0.0, note.start),
+                    end=note.end,
+                    confidence=0.98,
+                    velocity=int(np.clip(note.velocity, 1, 127)),
+                    salience=0.98,
+                ))
+        pedal_controls.extend(
+            control for control in instrument.control_changes
+            if control.number == 64
+        )
 
     pedals: list[dict[str, float]] = []
     pedal_start: float | None = None
