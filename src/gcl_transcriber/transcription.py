@@ -304,6 +304,57 @@ def _yourmt3_evidence(
     return sorted(notes, key=lambda note: (note.start, note.pitch)), pedals, f"yourmt3_{device}"
 
 
+
+def _stabilize_note_onsets(
+    notes: list[NoteEvidence],
+    beat_times: np.ndarray,
+    tempo_bpm: float,
+    *,
+    subdivisions_per_beat: int = 4,
+    max_snap_seconds: float = 0.055,
+) -> list[NoteEvidence]:
+    """Gently align near-grid detections without forcing expressive notes.
+
+    Only onsets already close to a sixteenth-note grid are moved. Notes farther
+    away are left untouched, preserving syncopation, pickup notes and rubato.
+    A stable beat interval is required before any correction is applied.
+    """
+    if len(notes) < 2 or beat_times.size < 3 or tempo_bpm <= 0:
+        return notes
+    intervals = np.diff(beat_times)
+    intervals = intervals[(intervals > 0.25) & (intervals < 1.5)]
+    if intervals.size < 2:
+        return notes
+    beat_seconds = float(np.median(intervals))
+    variability = float(np.median(np.abs(intervals - beat_seconds)) / beat_seconds)
+    if variability > 0.16:
+        return notes
+
+    grid_step = beat_seconds / subdivisions_per_beat
+    tolerance = min(max_snap_seconds, grid_step * 0.32)
+    anchor = float(beat_times[0])
+    stabilized: list[NoteEvidence] = []
+    for note in notes:
+        grid_index = round((note.start - anchor) / grid_step)
+        snapped = anchor + grid_index * grid_step
+        if abs(snapped - note.start) <= tolerance:
+            shift = snapped - note.start
+            start = max(0.0, snapped)
+            end = max(start + 0.04, note.end + shift)
+            stabilized.append(NoteEvidence(
+                pitch=note.pitch,
+                start=start,
+                end=end,
+                confidence=note.confidence,
+                velocity=note.velocity,
+                salience=note.salience,
+            ))
+        else:
+            stabilized.append(note)
+    return sorted(stabilized, key=lambda note: (note.start, note.pitch))
+
+
+
 def _merge_adjacent_chords(
     chords: list[ChordEvidence], *, max_gap_seconds: float = 0.08
 ) -> list[ChordEvidence]:
@@ -442,16 +493,19 @@ def transcribe_audio(
     samples = audio.samples
     # Tempo estimation is intentionally conservative for short clips: a few
     # seconds of audio can produce octave/double-time ambiguities.
+    beat_times = np.array([], dtype=np.float64)
     if samples.size < audio.sample_rate * 3:
         tempo = 100.0
     else:
         try:
-            tempo_values = librosa.feature.tempo(
-                y=samples, sr=audio.sample_rate, aggregate=np.median
+            tracked_tempo, beat_frames = librosa.beat.beat_track(
+                y=samples, sr=audio.sample_rate, units="time", trim=True
             )
+            tempo_values = np.asarray(tracked_tempo).reshape(-1)
             tempo = float(np.clip(
-                tempo_values[0] if len(tempo_values) else 100.0, 40.0, 220.0
+                tempo_values[0] if tempo_values.size else 100.0, 40.0, 220.0
             ))
+            beat_times = np.asarray(beat_frames, dtype=np.float64)
         except (ValueError, librosa.util.exceptions.ParameterError):
             tempo = 100.0
     selected_backend = backend
@@ -496,6 +550,9 @@ def transcribe_audio(
     else:
         raw_notes = _pitch_evidence(samples, audio.sample_rate)
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
+    # Correct only small onset deviations close to a stable sixteenth-note grid.
+    # This reduces model timing jitter without quantizing expressive passages.
+    selected = _stabilize_note_onsets(selected, beat_times, tempo)
     # Preserve the complete polyphonic note set returned by the transcription
     # backend. A single-line melody selector is useful for lead extraction, but
     # it is destructive for piano transcription: it discards inner voices,
