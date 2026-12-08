@@ -75,7 +75,7 @@ def _pitch_evidence(samples: np.ndarray, sr: int) -> list[NoteEvidence]:
                 continue
             if frequency <= 0:
                 continue
-            pitch = int(round(float(librosa.hz_to_midi(frequency))))
+            pitch = round(float(librosa.hz_to_midi(frequency)))
             if 36 <= pitch <= 84:
                 activations[pitch - 36, frame] = max(
                     activations[pitch - 36, frame], magnitude
