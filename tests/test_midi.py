@@ -92,3 +92,38 @@ def test_export_collapses_duplicate_same_pitch_same_onset(tmp_path):
     assert len(reopened.instruments[0].notes) == 1
     assert reopened.instruments[0].notes[0].velocity == 80
     assert reopened.instruments[0].notes[0].end == pytest.approx(0.8, abs=0.005)
+
+def test_failed_round_trip_keeps_existing_destination_and_cleans_temp(tmp_path, monkeypatch):
+    from unittest.mock import patch
+    import gcl_transcriber.midi as midi_module
+
+    midi = build_midi([(60, 0.0, 0.5, 90)])
+    target = tmp_path / "already-good.mid"
+    target.write_bytes(b"previous-valid-output")
+
+    with patch.object(
+        midi_module.pretty_midi,
+        "PrettyMIDI",
+        side_effect=RuntimeError("forced read-back failure"),
+    ):
+        with pytest.raises(RuntimeError, match="forced read-back failure"):
+            save_midi_verified(midi, target)
+
+    assert target.read_bytes() == b"previous-valid-output"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["already-good.mid"]
+
+
+def test_export_does_not_mutate_input_note_durations(tmp_path):
+    midi = pretty_midi.PrettyMIDI()
+    track = pretty_midi.Instrument(program=0, name="Piano")
+    track.notes.extend([
+        pretty_midi.Note(70, 48, 0.0, 1.0),
+        pretty_midi.Note(80, 48, 0.5, 0.75),
+    ])
+    midi.instruments.append(track)
+    original_intervals = [(note.start, note.end) for note in track.notes]
+
+    save_midi_verified(midi, tmp_path / "non_mutating.mid")
+
+    assert [(note.start, note.end) for note in track.notes] == original_intervals
+
