@@ -83,8 +83,9 @@ class TranscriberApp(tk.Tk):
                        f"\nNốt phát hiện: {result.detected_notes} | Nốt MIDI: {result.exported_notes}"
                        f"\nHợp âm: {result.detected_chords}\nFile: {result.midi_path}")
             self.after(0, lambda: self._done(message))
-        except Exception as exc:
-            self.after(0, lambda: self._failed(str(exc)))
+        except Exception as exc:  # noqa: BLE001 - show unexpected backend errors in the UI
+            error = str(exc)
+            self.after(0, lambda error=error: self._failed(error))
 
     def _done(self, message: str) -> None:
         self.run_button.configure(state="normal")
