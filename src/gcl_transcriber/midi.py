@@ -1,10 +1,10 @@
 """MIDI construction and round-trip validation."""
 
+import os
+import tempfile
 from collections.abc import Iterable
 from copy import deepcopy
-import os
 from pathlib import Path
-import tempfile
 
 import pretty_midi
 
