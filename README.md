@@ -60,7 +60,7 @@ YourMT3+ analyzes a complete mix and returns multiple instrument tracks. Its fir
 
 Choose **Tự động (ưu tiên AI)** for full-mix audio: it tries YourMT3+ first, then Basic Pitch, and finally the built-in spectral analyzer if optional models are unavailable. Choose **Transkun V2** specifically for piano-solo recordings, or **YourMT3+** to force the multitrack backend.
 
-A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The development workflow artifact is a portable application folder, not an installer or a single-file EXE. The release workflow publishes a ZIP plus a SHA-256 manifest when a `v*` tag is pushed. In the app, use **KIỂM TRA CẬP NHẬT** to check the latest published release. Updates are applied to the portable app folder after the app exits; keep the app folder intact and back up any custom files stored inside it.
+A lightweight Windows desktop build is produced by **Windows Desktop Build**. The separate **Windows Ensemble Desktop Build** workflow builds a larger portable package containing Basic Pitch, Transkun V2, YourMT3+, and CUDA 12.4-enabled PyTorch for compatible NVIDIA GPUs (including GTX 16-series). The Ensemble artifact is substantially larger and is a portable application folder, not an installer or a single-file EXE. The release workflow publishes a ZIP plus a SHA-256 manifest when a `v*` tag is pushed. In the app, use **KIỂM TRA CẬP NHẬT** to check the latest published release. Updates are applied to the portable app folder after the app exits; keep the app folder intact and back up any custom files stored inside it.
 
 ## Pianist Intelligence principles
 
