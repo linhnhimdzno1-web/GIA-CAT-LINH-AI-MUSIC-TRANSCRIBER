@@ -1,0 +1,35 @@
+name: Windows Desktop Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [development]
+    paths:
+      - "src/**"
+      - "pyproject.toml"
+      - "run_gui.py"
+      - ".github/workflows/windows-build.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install application and packager
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install pyinstaller
+      - name: Build Windows executable
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi run_gui.py
+      - name: Upload portable application folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: GIA-CAT-LINH-Windows
+          path: dist/GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER/
+          if-no-files-found: error
