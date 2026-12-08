@@ -58,7 +58,7 @@ def load_audio(path: str | Path, sample_rate: int = 22050) -> AudioBuffer:
             )
             samples = np.frombuffer(decoded.stdout, dtype="<f4").copy()
             actual_rate = sample_rate
-        except Exception as ffmpeg_error:  # noqa: BLE001 - return a useful combined error
+        except Exception as ffmpeg_error:
             raise RuntimeError(
                 f"Không thể giải mã audio bằng librosa hoặc FFmpeg: "
                 f"{decode_error}; {ffmpeg_error}"
