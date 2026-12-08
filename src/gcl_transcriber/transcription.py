@@ -429,6 +429,11 @@ def _release_ensemble_model_memory(name: str) -> None:
 
     if name == "yourmt3":
         _YOURMT3_MODELS.clear()
+        try:
+            from mt3_infer import clear_cache
+            clear_cache()
+        except ImportError:
+            pass
     elif name == "transkun":
         _TRANSKUN_MODELS.clear()
     gc.collect()
