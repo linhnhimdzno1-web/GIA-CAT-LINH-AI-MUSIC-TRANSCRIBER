@@ -92,3 +92,22 @@ def test_performance_accompaniment_is_denser_than_balanced():
     )
 
     assert len(performance.instruments[1].notes) > len(balanced.instruments[1].notes)
+
+
+def test_melody_velocity_gets_subtle_bar_downbeat_accent():
+    melody = [
+        NoteEvidence(72, 0.0, 0.4, velocity=70),
+        NoteEvidence(74, 0.5, 0.9, velocity=70),
+        NoteEvidence(76, 1.0, 1.4, velocity=70),
+        NoteEvidence(77, 1.5, 1.9, velocity=70),
+        NoteEvidence(79, 2.0, 2.4, velocity=70),
+    ]
+    midi = arrange_as_piano(
+        melody, options=ArrangementOptions(tempo_bpm=120, beats_per_bar=4)
+    )
+    velocities = [note.velocity for note in midi.instruments[0].notes]
+
+    assert velocities[0] == 76
+    assert velocities[1] == 70
+    assert velocities[2] == 73
+    assert max(velocities) - min(velocities) <= 6
