@@ -159,13 +159,13 @@ class TranscriberApp(tk.Tk):
         backend_row = ttk.Frame(settings)
         backend_row.grid(row=1, column=0, sticky="w", pady=(4, 12))
         piano_ai_available = (
-            importlib.util.find_spec("piano_transcription_inference") is not None
+            importlib.util.find_spec("transkun") is not None
             and importlib.util.find_spec("torch") is not None
         )
         for value, label in (
             ("auto", "Tự động (ưu tiên AI)"),
             ("basic_pitch", "Basic Pitch AI (đa âm)"),
-            ("piano", "Piano AI chuyên piano solo"),
+            ("transkun", "Transkun V2 — piano solo"),
             ("spectral", "Phân tích phổ (dự phòng)"),
         ):
             state = "normal" if value != "piano" or piano_ai_available else "disabled"
@@ -175,7 +175,7 @@ class TranscriberApp(tk.Tk):
         if not piano_ai_available:
             ttk.Label(
                 settings,
-                text="Piano AI chưa được cài trong môi trường này; đây là mô hình bổ sung riêng cho piano solo.",
+                text="Transkun V2 chưa được cài trong môi trường này; đây là mô hình bổ sung riêng cho piano solo.",
                 style="Sub.TLabel",
             ).grid(row=2, column=0, sticky="w", pady=(0, 8))
 
