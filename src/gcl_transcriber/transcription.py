@@ -708,6 +708,12 @@ def transcribe_audio(
         raw_notes, pedal_events, selected_backend = _transkun_evidence(audio.source)
     elif backend == "yourmt3":
         raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
+    elif backend == "ensemble":
+        raw_notes, pedal_events, selected_backend, ensemble_warnings = (
+            _ensemble_evidence(audio.source)
+        )
+        if ensemble_warnings:
+            backend_warning = "Ensemble AI: " + " | ".join(ensemble_warnings)
     elif backend == "auto":
         # When all specialist runtimes are installed, auto selects the three-
         # model ensemble. Otherwise retain the predictable single-model fallback.
