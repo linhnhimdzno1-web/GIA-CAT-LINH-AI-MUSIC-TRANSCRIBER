@@ -1,0 +1,58 @@
+import pretty_midi
+import pytest
+
+from gcl_transcriber.pianist import (
+    ArrangementOptions,
+    ChordEvidence,
+    NoteEvidence,
+    arrange_as_piano,
+    reduce_to_musical_essentials,
+)
+
+
+def test_reduction_keeps_confident_melody_and_deduplicates():
+    notes = [
+        NoteEvidence(60, 0.0, 0.5, confidence=0.95, salience=0.9),
+        NoteEvidence(60, 0.01, 0.49, confidence=0.7, salience=0.8),
+        NoteEvidence(62, 0.5, 0.8, confidence=0.2, salience=0.9),
+        NoteEvidence(64, 0.8, 1.0, confidence=0.9, salience=0.2),
+    ]
+    kept, report = reduce_to_musical_essentials(notes, level="balanced")
+    assert [n.pitch for n in kept] == [60]
+    assert report.removed_duplicates == 1
+    assert report.removed_low_value == 2
+
+
+def test_simple_reduction_is_sparser_than_performance():
+    notes = [
+        NoteEvidence(pitch, i * 0.2, i * 0.2 + 0.15, salience=value)
+        for i, (pitch, value) in enumerate([(60, 0.9), (62, 0.4), (64, 0.25)])
+    ]
+    simple, _ = reduce_to_musical_essentials(notes, level="simple")
+    performance, _ = reduce_to_musical_essentials(notes, level="performance")
+    assert len(simple) < len(performance)
+
+
+def test_arrangement_creates_melody_and_intentional_accompaniment():
+    melody = [NoteEvidence(72, 0.0, 0.4), NoteEvidence(74, 0.5, 0.9)]
+    chords = [ChordEvidence(0.0, 2.0, root=0, quality="major")]
+    midi = arrange_as_piano(
+        melody, chords,
+        options=ArrangementOptions(tempo_bpm=120, accompaniment="broken"),
+    )
+    assert len(midi.instruments) == 2
+    assert midi.instruments[0].name.endswith("Melody")
+    assert len(midi.instruments[0].notes) == 2
+    assert len(midi.instruments[1].notes) >= 3
+    assert all(isinstance(n, pretty_midi.Note) for t in midi.instruments for n in t.notes)
+
+
+def test_no_chord_evidence_does_not_invent_accompaniment():
+    midi = arrange_as_piano([NoteEvidence(60, 0.0, 0.5)])
+    assert len(midi.instruments[0].notes) == 1
+    assert len(midi.instruments[1].notes) == 0
+
+
+def test_invalid_confidence_is_rejected():
+    with pytest.raises(ValueError):
+        reduce_to_musical_essentials([NoteEvidence(60, 0.0, 0.5, confidence=1.2)])
