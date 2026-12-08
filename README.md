@@ -15,7 +15,8 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Arrange evidence into a right-hand melodic line and optional left-hand accompaniment.
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
-- Desktop GUI with an analysis report, warnings, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
+- Desktop GUI with a refreshed dark visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
+- Manual update check for published GitHub Releases; downloaded packages are SHA-256 checked before installation, with a backup/rollback helper.
 
 The built-in preview uses the Windows Media Control Interface. Audio format support depends on the Windows codecs installed on the computer; MIDI playback depends on the Windows MIDI synthesizer.
 
@@ -39,7 +40,7 @@ pip install basic-pitch
 
 Choose **Tự động (ưu tiên AI)** to use Basic Pitch when installed and fall back to spectral analysis otherwise, or explicitly select either backend.
 
-A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The workflow artifact is a portable application folder, not an installer or a single-file EXE. The workflow now performs a startup smoke test on the packaged Windows GUI before uploading it.
+A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The development workflow artifact is a portable application folder, not an installer or a single-file EXE. The release workflow publishes a ZIP plus a SHA-256 manifest when a `v*` tag is pushed. In the app, use **KIỂM TRA CẬP NHẬT** to check the latest published release. Updates are applied to the portable app folder after the app exits; keep the app folder intact and back up any custom files stored inside it.
 
 ## Pianist Intelligence principles
 
@@ -72,6 +73,7 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Desktop GUI, analysis report and Windows packaging.
 - [x] Source-audio and MIDI preview controls through Windows MCI.
 - [x] Windows packaging workflow with GUI startup smoke test.
+- [x] Release-based update checker, SHA-256 package verification and staged Windows updater.
 - [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
 - [ ] Improve onset, beat, phrase and chord analysis.
 - [ ] Add source separation for dense multi-instrument audio.
