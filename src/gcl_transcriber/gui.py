@@ -147,8 +147,9 @@ class TranscriberApp(tk.Tk):
         backend_row.grid(row=1, column=0, sticky="w", pady=(4, 12))
         for value, label in (
             ("auto", "Tự động (ưu tiên AI)"),
-            ("basic_pitch", "Basic Pitch AI"),
-            ("spectral", "Phân tích phổ"),
+            ("basic_pitch", "Basic Pitch AI (đa âm)"),
+            ("piano", "Piano AI chuyên piano solo"),
+            ("spectral", "Phân tích phổ (dự phòng)"),
         ):
             ttk.Radiobutton(
                 backend_row, text=label, value=value, variable=self.backend
