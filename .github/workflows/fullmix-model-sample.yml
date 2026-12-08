@@ -21,7 +21,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[multitrack]"
       - name: Transcribe committed full-mix sample
-        run: python scripts/smoke_transcribe_yourmt3_sample.py
+        run: python scripts/smoke_transcribe_yourmt3_sample.py --backend yourmt3 --output artifacts/sample-transcription/Du_Thien_Te_YourMT3.mid
       - name: Upload MIDI and diagnostics
         uses: actions/upload-artifact@v4
         with:
