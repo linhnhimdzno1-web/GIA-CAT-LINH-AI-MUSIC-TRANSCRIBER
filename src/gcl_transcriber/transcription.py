@@ -21,7 +21,6 @@ from .pianist import (
     ReductionReport,
     arrange_as_piano,
     reduce_to_musical_essentials,
-    select_melodic_line,
 )
 
 
@@ -323,15 +322,12 @@ def transcribe_audio(
     else:
         raw_notes = _pitch_evidence(samples, audio.sample_rate)
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
-    # Keep low-register evidence as bass, but reduce the upper register to a
-    # coherent melodic voice. Chords remain a separate evidence-based layer.
-    bass_notes = [note for note in selected if note.pitch < 55]
-    upper_notes = [note for note in selected if note.pitch >= 55]
-    melody_line = select_melodic_line(upper_notes)
-    # Restore a small number of well-supported chord tones around each melody
-    # onset; a piano transcription should not collapse every chord to one note.
-    upper_arrangement = _retain_harmonic_support(upper_notes, melody_line)
-    arrangement_notes = [*bass_notes, *upper_arrangement]
+    # Preserve the complete polyphonic note set returned by the transcription
+    # backend. A single-line melody selector is useful for lead extraction, but
+    # it is destructive for piano transcription: it discards inner voices,
+    # repeated chord tones and simultaneous notes. Register-based hand assignment
+    # happens in arrange_as_piano without deleting source evidence.
+    arrangement_notes = selected
     chords = _estimate_chords(samples, audio.sample_rate, tempo) if use_chords else []
     midi = arrange_as_piano(
         arrangement_notes, chords,
