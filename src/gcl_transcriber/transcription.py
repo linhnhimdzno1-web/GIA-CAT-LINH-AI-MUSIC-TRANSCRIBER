@@ -409,6 +409,20 @@ def _ensemble_consensus(
 
 
 
+
+def _all_ensemble_backends_available() -> bool:
+    """Return whether all three optional model runtimes are installed."""
+    import importlib.util
+
+    try:
+        return all(
+            importlib.util.find_spec(name) is not None
+            for name in ("torch", "basic_pitch", "transkun", "mt3_infer")
+        )
+    except (ImportError, ValueError):
+        return False
+
+
 def _release_ensemble_model_memory(name: str) -> None:
     """Free each heavyweight model before loading the next one on a 6 GB GPU."""
     import gc
@@ -690,31 +704,51 @@ def transcribe_audio(
     elif backend == "yourmt3":
         raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
     elif backend == "auto":
-        # Full-mix transcription is the strongest general-purpose route when
-        # YourMT3+ is installed. Keep the lighter Basic Pitch and spectral
-        # routes as automatic fallbacks so a missing model never blocks export.
-        try:
-            raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
-            if not raw_notes:
-                raise RuntimeError("YourMT3+ không phát hiện được nốt nhạc.")
-        except Exception as multitrack_exc:  # noqa: BLE001 - automatic fallback must survive model/runtime failures
+        # When all specialist runtimes are installed, auto selects the three-
+        # model ensemble. Otherwise retain the predictable single-model fallback.
+        if _all_ensemble_backends_available():
             try:
-                raw_notes = _basic_pitch_evidence(audio.source)
+                raw_notes, pedal_events, selected_backend, ensemble_warnings = (
+                    _ensemble_evidence(audio.source)
+                )
                 if not raw_notes:
-                    raise RuntimeError("Basic Pitch không phát hiện được nốt nhạc.")
-                selected_backend = "basic_pitch"
+                    raise RuntimeError("Ensemble AI không tạo ra nốt nhạc.")
+                if ensemble_warnings:
+                    backend_warning = "Ensemble AI: " + " | ".join(ensemble_warnings)
+            except Exception as ensemble_exc:  # noqa: BLE001 - automatic fallback must survive model/runtime failures
                 backend_warning = (
-                    "YourMT3+ không khả dụng; đã chuyển sang Basic Pitch "
-                    f"({type(multitrack_exc).__name__})."
+                    "Ensemble AI không khả dụng; chuyển sang mô hình đơn "
+                    f"({type(ensemble_exc).__name__})."
                 )
-            except Exception as basic_pitch_exc:  # noqa: BLE001 - continue to deterministic fallback
-                raw_notes = _pitch_evidence(samples, audio.sample_rate)
-                selected_backend = "spectral_fallback"
-                backend_warning = (
-                    "YourMT3+ và Basic Pitch không khả dụng; đã chuyển sang "
-                    "bộ phân tích phổ "
-                    f"({type(multitrack_exc).__name__}, {type(basic_pitch_exc).__name__})."
-                )
+        if selected_backend == "auto":
+            try:
+                raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
+                if not raw_notes:
+                    raise RuntimeError("YourMT3+ không phát hiện được nốt nhạc.")
+            except Exception as multitrack_exc:  # noqa: BLE001 - automatic fallback must survive model/runtime failures
+                try:
+                    raw_notes = _basic_pitch_evidence(audio.source)
+                    if not raw_notes:
+                        raise RuntimeError("Basic Pitch không phát hiện được nốt nhạc.")
+                    selected_backend = "basic_pitch"
+                    fallback_warning = (
+                        "YourMT3+ không khả dụng; đã chuyển sang Basic Pitch "
+                        f"({type(multitrack_exc).__name__})."
+                    )
+                    backend_warning = " | ".join(
+                        part for part in (backend_warning, fallback_warning) if part
+                    )
+                except Exception as basic_pitch_exc:  # noqa: BLE001 - continue to deterministic fallback
+                    raw_notes = _pitch_evidence(samples, audio.sample_rate)
+                    selected_backend = "spectral_fallback"
+                    fallback_warning = (
+                        "YourMT3+ và Basic Pitch không khả dụng; đã chuyển sang "
+                        "bộ phân tích phổ "
+                        f"({type(multitrack_exc).__name__}, {type(basic_pitch_exc).__name__})."
+                    )
+                    backend_warning = " | ".join(
+                        part for part in (backend_warning, fallback_warning) if part
+                    )
     elif backend == "basic_pitch":
         try:
             raw_notes = _basic_pitch_evidence(audio.source)
