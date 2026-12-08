@@ -6,6 +6,7 @@ detections are reduced and arranged separately by Pianist Intelligence.
 """
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -154,16 +155,23 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
             "Chưa cài Basic Pitch. Hãy cài bằng lệnh: pip install basic-pitch"
         ) from exc
 
-    _, _, events = predict(
-        audio_path,
-        onset_threshold=0.48,
-        frame_threshold=0.28,
-        minimum_note_length=85.0,
-        minimum_frequency=float(librosa.note_to_hz("C2")),
-        maximum_frequency=float(librosa.note_to_hz("C7")),
-        multiple_pitch_bends=False,
-        melodia_trick=True,
-    )
+    # Basic Pitch prints the input path to stdout. On Windows the default
+    # console encoding (for example cp1252) cannot encode Vietnamese filenames.
+    # Run inference on an ASCII-only temporary copy so valid user filenames
+    # never crash transcription before the model starts.
+    with tempfile.TemporaryDirectory(prefix="gcl_basic_pitch_") as folder:
+        safe_audio_path = Path(folder) / f"input_audio{audio_path.suffix.lower() or '.wav'}"
+        shutil.copyfile(audio_path, safe_audio_path)
+        _, _, events = predict(
+            safe_audio_path,
+            onset_threshold=0.48,
+            frame_threshold=0.28,
+            minimum_note_length=85.0,
+            minimum_frequency=float(librosa.note_to_hz("C2")),
+            maximum_frequency=float(librosa.note_to_hz("C7")),
+            multiple_pitch_bends=False,
+            melodia_trick=True,
+        )
     notes: list[NoteEvidence] = []
     for event in events:
         start, end, pitch, amplitude = event[:4]
