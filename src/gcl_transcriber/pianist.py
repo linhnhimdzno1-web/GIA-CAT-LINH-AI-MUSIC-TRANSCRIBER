@@ -254,6 +254,8 @@ def arrange_as_piano(
         program=settings.accompaniment_program, name="Piano - Left Hand / Accompaniment"
     )
 
+    beat = 60.0 / settings.tempo_bpm
+
     # Keep low-register source notes in the left hand; the right hand carries
     # the upper melodic line. This is a register-based first arrangement pass.
     for note in sorted(melody, key=lambda n: (n.start, n.pitch)):
@@ -269,7 +271,6 @@ def arrange_as_piano(
             )
         )
 
-    beat = 60.0 / settings.tempo_bpm
     for chord in sorted(chords, key=lambda c: c.start):
         if chord.confidence < 0.4:
             continue
