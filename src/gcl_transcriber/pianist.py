@@ -130,6 +130,65 @@ def reduce_to_musical_essentials(
     )
 
 
+
+def select_melodic_line(
+    notes: Sequence[NoteEvidence],
+    *,
+    minimum_pitch: int = 55,
+    maximum_pitch: int = 88,
+    onset_tolerance: float = 0.085,
+) -> list[NoteEvidence]:
+    """Select a coherent upper voice from polyphonic note evidence.
+
+    Notes beginning within a short onset window are treated as one vertical
+    event. One candidate is chosen using confidence, salience, register and
+    melodic continuity. This is intentionally a conservative melody guide,
+    not a claim that every source arrangement has a single-note melody.
+    """
+    if not notes:
+        return []
+    if not 0 <= minimum_pitch <= maximum_pitch <= 127:
+        raise ValueError("Invalid melodic pitch range")
+    if onset_tolerance < 0:
+        raise ValueError("onset_tolerance must not be negative")
+
+    candidates = sorted(
+        (note for note in notes if minimum_pitch <= note.pitch <= maximum_pitch),
+        key=lambda note: (note.start, note.pitch),
+    )
+    if not candidates:
+        return []
+
+    groups: list[list[NoteEvidence]] = []
+    for note in candidates:
+        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+            groups.append([note])
+        else:
+            groups[-1].append(note)
+
+    melody: list[NoteEvidence] = []
+    previous_pitch: int | None = None
+    for group in groups:
+        def score(note: NoteEvidence) -> float:
+            register = 1.0 - min(abs(note.pitch - 72), 24) / 48
+            continuity = 0.0
+            if previous_pitch is not None:
+                distance = abs(note.pitch - previous_pitch)
+                continuity = 0.30 * max(0.0, 1.0 - distance / 19.0)
+                if distance > 19:
+                    continuity -= 0.18
+            return (
+                0.52 * note.confidence
+                + 0.33 * note.salience
+                + 0.15 * register
+                + continuity
+            )
+
+        chosen = max(group, key=score)
+        melody.append(chosen)
+        previous_pitch = chosen.pitch
+    return melody
+
 def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
     if quality not in _INTERVALS:
         quality = "major"
