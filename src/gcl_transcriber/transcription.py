@@ -253,15 +253,17 @@ def transcribe_audio(
         except (ValueError, librosa.util.exceptions.ParameterError):
             tempo = 100.0
     selected_backend = backend
+    backend_warning: str | None = None
     if backend in ("auto", "basic_pitch"):
         try:
             raw_notes = _basic_pitch_evidence(audio.source)
             selected_backend = "basic_pitch"
-        except RuntimeError:
+        except Exception as exc:
             if backend == "basic_pitch":
-                raise
+                raise RuntimeError(f"Basic Pitch không thể phân tích tệp này: {exc}") from exc
             raw_notes = _pitch_evidence(samples, audio.sample_rate)
             selected_backend = "spectral_fallback"
+            backend_warning = f"Basic Pitch không khả dụng trong phiên này; đã chuyển sang bộ phân tích phổ ({type(exc).__name__})."
     else:
         raw_notes = _pitch_evidence(samples, audio.sample_rate)
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
@@ -280,8 +282,9 @@ def transcribe_audio(
     exported = sum(len(track.notes) for track in midi.instruments)
     warnings = (
         "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
-        "Nếu chưa cài Basic Pitch, ứng dụng dùng bộ phân tích phổ dự phòng; bản phối dày có thể lẫn nốt.",
+        "Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.",
         "Hợp âm chỉ được thêm khi độ tin cậy đủ cao, không tự bịa đệm khi thiếu bằng chứng.",
+        *((backend_warning,) if backend_warning else ()),
     )
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
