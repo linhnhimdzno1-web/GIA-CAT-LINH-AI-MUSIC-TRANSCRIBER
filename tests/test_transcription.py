@@ -219,3 +219,48 @@ def test_transcription_preserves_simultaneous_upper_chord_voices(tmp_path, monke
         for note in instrument.notes
     }
     assert {60, 64, 67}.issubset(pitches)
+
+
+def test_dedicated_piano_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatch):
+    import pretty_midi
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "piano.wav"
+    sf.write(source, np.zeros(22050 * 2, dtype=np.float32), 22050)
+    evidence = [
+        NoteEvidence(60, 0.2, 0.7, confidence=0.98, velocity=72, salience=0.98),
+        NoteEvidence(64, 0.2, 0.7, confidence=0.98, velocity=68, salience=0.98),
+        NoteEvidence(67, 0.2, 0.7, confidence=0.98, velocity=66, salience=0.98),
+    ]
+    monkeypatch.setattr(
+        transcription,
+        "_piano_model_evidence",
+        lambda _path: (evidence, [{"start": 0.1, "end": 0.9}], "piano_ai_cpu"),
+    )
+
+    destination = tmp_path / "piano.mid"
+    result = transcription.transcribe_audio(
+        source, destination, backend="piano", use_chords=False
+    )
+
+    midi = pretty_midi.PrettyMIDI(str(destination))
+    pitches = {
+        note.pitch
+        for instrument in midi.instruments
+        for note in instrument.notes
+    }
+    pedal = [
+        control
+        for instrument in midi.instruments
+        for control in instrument.control_changes
+        if control.number == 64
+    ]
+
+    assert result.backend == "piano_ai_cpu"
+    assert {60, 64, 67}.issubset(pitches)
+    assert [(event.value, event.time) for event in pedal] == [
+        (127, 0.1), (0, 0.9)
+    ]
