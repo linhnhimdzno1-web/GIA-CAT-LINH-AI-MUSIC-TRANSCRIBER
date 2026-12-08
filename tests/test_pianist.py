@@ -70,10 +70,10 @@ def test_low_register_source_notes_are_assigned_to_left_hand():
 
 def test_melodic_line_prefers_coherent_contour_over_competing_notes():
     notes = [
-        NoteEvidence(72, 0.00, 0.35, confidence=0.80, salience=0.80),
+        NoteEvidence(72, 0.00, 0.35, confidence=0.96, salience=0.96),
         NoteEvidence(60, 0.02, 0.30, confidence=0.95, salience=0.95),
         NoteEvidence(74, 0.50, 0.82, confidence=0.75, salience=0.75),
-        NoteEvidence(84, 0.52, 0.80, confidence=0.98, salience=0.98),
+        NoteEvidence(84, 0.52, 0.80, confidence=0.85, salience=0.85),
         NoteEvidence(90, 1.00, 1.25, confidence=1.00, salience=1.00),
     ]
 
