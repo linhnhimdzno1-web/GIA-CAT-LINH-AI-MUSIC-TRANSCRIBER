@@ -477,3 +477,80 @@ def test_stabilize_note_onsets_skips_unstable_beat_tracking():
 
     assert result == notes
 
+
+
+
+def test_ensemble_consensus_merges_matching_notes_from_three_models():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    yourmt3 = [NoteEvidence(60, 1.00, 1.50, confidence=0.90, salience=0.90)]
+    basic = [NoteEvidence(60, 1.03, 1.48, confidence=0.82, salience=0.85)]
+    transkun = [NoteEvidence(60, 0.98, 1.46, confidence=0.95, salience=0.92)]
+
+    fused = _ensemble_consensus([
+        ("yourmt3", yourmt3),
+        ("basic_pitch", basic),
+        ("transkun", transkun),
+    ])
+
+    assert len(fused) == 1
+    assert fused[0].pitch == 60
+    assert fused[0].start == pytest.approx(1.0, abs=0.03)
+    assert fused[0].end == pytest.approx(1.48, abs=0.03)
+
+
+def test_ensemble_consensus_rejects_weak_single_model_hallucination():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    weak = NoteEvidence(91, 0.5, 0.7, confidence=0.35, salience=0.3)
+    assert _ensemble_consensus([("basic_pitch", [weak])]) == []
+
+
+def test_ensemble_consensus_keeps_strong_single_model_event():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    strong = NoteEvidence(72, 0.5, 0.9, confidence=0.92, salience=0.9)
+    fused = _ensemble_consensus([("transkun", [strong])])
+
+    assert len(fused) == 1
+    assert fused[0].pitch == 72
+
+
+def test_ensemble_runner_uses_all_three_models_and_degrades_gracefully(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "ensemble.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    primary = [NoteEvidence(60, 0.2, 0.7, confidence=0.9, salience=0.9)]
+    supporting = [NoteEvidence(60, 0.21, 0.68, confidence=0.9, salience=0.9)]
+    calls = []
+
+    def yourmt3(_path):
+        calls.append("yourmt3")
+        return primary, [], "yourmt3_cpu"
+
+    def basic(_path):
+        calls.append("basic_pitch")
+        return supporting
+
+    def transkun(_path):
+        calls.append("transkun")
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", yourmt3)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", basic)
+    monkeypatch.setattr(transcription, "_transkun_evidence", transkun)
+
+    notes, pedals, backend, warnings = transcription._ensemble_evidence(source)
+
+    assert calls == ["yourmt3", "basic_pitch", "transkun"]
+    assert len(notes) == 1
+    assert pedals == []
+    assert backend == "ensemble_yourmt3_basic_pitch"
+    assert any("transkun" in warning for warning in warnings)
