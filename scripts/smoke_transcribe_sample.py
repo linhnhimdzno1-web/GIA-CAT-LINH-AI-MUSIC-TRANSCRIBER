@@ -44,7 +44,10 @@ def main() -> None:
         source,
         args.output,
         level="balanced",
-        use_chords=True,
+        # Keep the smoke-test MIDI faithful to model detections. Inferred
+        # chord accompaniment can mask transcription errors and make a weak
+        # full-mix baseline sound rhythmically cluttered.
+        use_chords=False,
         backend="basic_pitch",
     )
 
