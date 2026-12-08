@@ -1,8 +1,8 @@
-"""Signal-based audio-to-piano analysis pipeline.
+"""Hybrid AI audio-to-piano transcription and arrangement pipeline.
 
-This is a transparent CPU baseline, not a claim of studio-grade polyphonic
-transcription. It extracts stable pitch evidence, estimates tempo and optional
-chords, then delegates musical reduction and arrangement to Pianist Intelligence.
+Specialist neural backends handle piano solo and full-mix multitrack audio.
+A transparent spectral baseline remains available as a CPU fallback. Model
+detections are reduced and arranged separately by Pianist Intelligence.
 """
 from __future__ import annotations
 
