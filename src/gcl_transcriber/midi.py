@@ -26,10 +26,51 @@ def build_midi(notes: Iterable[tuple[int, float, float, int]], *, instrument_nam
     return midi
 
 
+def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
+    """Make repeated same-pitch events unambiguous to standard MIDI readers.
+
+    MIDI readers commonly pair note-off events with the oldest active note of
+    the same pitch. Nested notes can therefore swap end times on reload.
+    Preserve retriggers by ending the previous note at the next onset, and
+    collapse exact-onset duplicates into one event.
+    """
+    for instrument in midi.instruments:
+        by_pitch: dict[int, list[pretty_midi.Note]] = {}
+        for note in instrument.notes:
+            by_pitch.setdefault(note.pitch, []).append(note)
+        normalized: list[pretty_midi.Note] = []
+        for pitch_notes in by_pitch.values():
+            ordered = sorted(pitch_notes, key=lambda n: (n.start, n.end, n.velocity))
+            collapsed: list[pretty_midi.Note] = []
+            for note in ordered:
+                if collapsed and abs(note.start - collapsed[-1].start) <= 1e-9:
+                    previous = collapsed[-1]
+                    collapsed[-1] = pretty_midi.Note(
+                        velocity=max(previous.velocity, note.velocity),
+                        pitch=previous.pitch, start=previous.start,
+                        end=max(previous.end, note.end),
+                    )
+                else:
+                    collapsed.append(pretty_midi.Note(
+                        velocity=note.velocity, pitch=note.pitch,
+                        start=note.start, end=note.end,
+                    ))
+            for index, note in enumerate(collapsed):
+                end = note.end
+                if index + 1 < len(collapsed) and end > collapsed[index + 1].start:
+                    end = collapsed[index + 1].start
+                if end > note.start:
+                    normalized.append(pretty_midi.Note(
+                        velocity=note.velocity, pitch=note.pitch,
+                        start=note.start, end=end,
+                    ))
+        instrument.notes = sorted(normalized, key=lambda n: (n.start, n.pitch, n.end))
+
 def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) -> Path:
     """Save, reopen and validate tracks plus every note event."""
     path = Path(destination).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
+    _normalize_same_pitch_overlaps(midi)
     midi.write(str(path))
     try:
         reopened = pretty_midi.PrettyMIDI(str(path))
@@ -68,7 +109,12 @@ def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) ->
                 )
                 if not same_event:
                     raise RuntimeError(
-                        f"MIDI round-trip validation failed: note mismatch in track {index + 1}"
+                        "MIDI round-trip validation failed: note mismatch "
+                        f"in track {index + 1} (expected pitch={expected.pitch}, "
+                        f"start={expected.start:.4f}, end={expected.end:.4f}, "
+                        f"velocity={expected.velocity}; actual pitch={actual.pitch}, "
+                        f"start={actual.start:.4f}, end={actual.end:.4f}, "
+                        f"velocity={actual.velocity})"
                     )
     except Exception:
         path.unlink(missing_ok=True)
