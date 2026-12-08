@@ -26,7 +26,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("artifacts/sample-transcription/Du_Thien_Te_YourMT3.mid"),
+        default=None,
     )
     args = parser.parse_args()
 
@@ -43,7 +43,7 @@ def main() -> None:
         args.output,
         level="balanced",
         use_chords=False,
-        backend="yourmt3",
+        backend=args.backend,
     )
     elapsed_seconds = time.perf_counter() - started
 
@@ -84,7 +84,7 @@ def main() -> None:
 
     summary = {
         "sample": source.name,
-        "backend": result.backend,
+        "backend_requested": args.backend,\n        "backend": result.backend,
         "duration_seconds": round(result.duration_seconds, 3),
         "transcription_elapsed_seconds": round(elapsed_seconds, 2),
         "tempo_bpm": round(result.tempo_bpm, 2),
