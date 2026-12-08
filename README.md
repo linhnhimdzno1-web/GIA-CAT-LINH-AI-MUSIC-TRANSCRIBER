@@ -57,7 +57,7 @@ pip install -e ".[multitrack]"
 
 YourMT3+ analyzes a complete mix and returns multiple instrument tracks. Its first run downloads a model checkpoint of roughly 536 MB; it uses CUDA when available. The standard portable Windows build does not bundle either specialist backend or their PyTorch runtimes, so the app disables those options when the dependencies are absent.
 
-Choose **Tự động (ưu tiên AI)** to use Basic Pitch when installed and fall back to spectral analysis otherwise, **Transkun V2** for piano-solo audio, or **YourMT3+** for full mixes.
+Choose **Tự động (ưu tiên AI)** for full-mix audio: it tries YourMT3+ first, then Basic Pitch, and finally the built-in spectral analyzer if optional models are unavailable. Choose **Transkun V2** specifically for piano-solo recordings, or **YourMT3+** to force the multitrack backend.
 
 A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The development workflow artifact is a portable application folder, not an installer or a single-file EXE. The release workflow publishes a ZIP plus a SHA-256 manifest when a `v*` tag is pushed. In the app, use **KIỂM TRA CẬP NHẬT** to check the latest published release. Updates are applied to the portable app folder after the app exits; keep the app folder intact and back up any custom files stored inside it.
 
