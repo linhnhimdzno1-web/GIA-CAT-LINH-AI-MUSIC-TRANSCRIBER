@@ -250,8 +250,8 @@ class TranscriberApp(tk.Tk):
             self.status.set("Đã chọn audio. Hãy chọn cách phối rồi bắt đầu phân tích.")
             self._set_report(
                 "Chưa phân tích.\n\n"
-                "Ứng dụng sẽ ưu tiên đường giai điệu, giữ hòa âm khi có bằng chứng "
-                "và tránh tự thêm hợp âm khi tín hiệu không đủ rõ."
+                "Piano AI dành cho bản thu piano solo; Basic Pitch phù hợp hơn với một nguồn đa âm. "
+                "bộ phân tích phổ là phương án dự phòng. Hợp âm suy luận đang tắt mặc định để không tự thêm nốt không có trong bản thu."
             )
 
     def _get_player(self) -> _WindowsMciPlayer:
@@ -333,7 +333,7 @@ class TranscriberApp(tk.Tk):
             "Đang xử lý audio…\n\n"
             "1. Trích xuất bằng chứng nốt nhạc\n"
             "2. Ước lượng nhịp và hòa âm\n"
-            "3. Chọn giai điệu và sắp xếp hai tay\n"
+            "3. Giữ các bè đa âm và sắp xếp hai tay\n"
             "4. Xuất MIDI và kiểm tra khả năng mở lại"
         )
         self.progress.start(12)
