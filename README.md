@@ -8,7 +8,8 @@ A local-first Windows desktop application for turning recorded audio into a pian
 
 - Import MP3, WAV, FLAC, M4A, OGG and AIFF audio.
 - Load and normalize audio locally.
-- Estimate tempo and conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities.
+- Track beat positions and estimate tempo; gently stabilize only note onsets already close to a stable sixteenth-note grid, leaving expressive and syncopated events alone.
+- Estimate conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities.
 - Extract simultaneous pitch candidates with a multi-peak spectral baseline.
 - Optionally use Spotify Basic Pitch for general polyphonic note evidence.
 - Optionally use Transkun V2 for piano-solo recordings, including onset/offset modeling and sustain-pedal events.
@@ -96,7 +97,8 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Release-based update checker, SHA-256 package verification and staged Windows updater.
 - [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
 - [x] Add an optional dedicated piano transcription backend with onset/offset and pedal events.
-- [ ] Improve beat, phrase and chord analysis, including inversion and harmonic-function modeling.
+- [x] Add conservative beat-aware onset stabilization that avoids hard quantization.
+- [ ] Improve phrase and chord analysis, including inversion and harmonic-function modeling.
 - [ ] Add source separation for dense multi-instrument audio.
 - [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.
 - [x] Add per-note velocity and duration-edge editing to the Piano Roll.
