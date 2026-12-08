@@ -10,6 +10,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .transcription import TranscriptionResult, transcribe_audio
+from .updater import APP_VERSION, check_for_update, install_update
 
 
 class _WindowsMciPlayer:
@@ -67,8 +68,8 @@ class TranscriberApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("GIA CAT LINH — AI MUSIC TRANSCRIBER")
-        self.geometry("940x720")
-        self.minsize(780, 620)
+        self.geometry("1120x780")
+        self.minsize(940, 700)
         self.configure(bg="#101b2b")
         self.source: Path | None = None
         self.output: Path | None = None
@@ -82,17 +83,29 @@ class TranscriberApp(tk.Tk):
     def _build(self) -> None:
         style = ttk.Style(self)
         style.theme_use("clam")
-        style.configure("TFrame", background="#101b2b")
-        style.configure("TLabel", background="#101b2b", foreground="#e6edf7")
-        style.configure("Title.TLabel", font=("Segoe UI", 22, "bold"), foreground="#65d6c4")
+        style.configure("TFrame", background="#0b1220")
+        style.configure("TButton", padding=(11, 9), font=("Segoe UI", 9))
+        style.configure("Primary.TButton", padding=(16, 11), font=("Segoe UI", 10, "bold"), background="#167f78", foreground="#ffffff")
+        style.map("Primary.TButton", background=[("active", "#21998e"), ("disabled", "#34495a")])
+        style.configure("Quiet.TButton", padding=(10, 8), background="#1a2b40", foreground="#dce8f5")
+        style.map("Quiet.TButton", background=[("active", "#29425d")])
+        style.configure("TLabelframe", background="#111d2e", bordercolor="#263a52", relief="solid")
+        style.configure("TLabelframe.Label", background="#111d2e", foreground="#68dbc8", font=("Segoe UI", 10, "bold"))
+        style.configure("TLabel", background="#0b1220", foreground="#e6edf7")
+        style.configure("Title.TLabel", font=("Segoe UI", 26, "bold"), foreground="#75e2d0")
         style.configure("Sub.TLabel", font=("Segoe UI", 10), foreground="#9db0c8")
         style.configure("TButton", padding=9)
         style.configure("TRadiobutton", background="#101b2b", foreground="#e6edf7")
         style.configure("TCheckbutton", background="#101b2b", foreground="#e6edf7")
 
-        root = ttk.Frame(self, padding=24)
+        root = ttk.Frame(self, padding=28)
         root.pack(fill="both", expand=True)
-        ttk.Label(root, text="GIA CAT LINH", style="Title.TLabel").pack(anchor="w")
+        header = ttk.Frame(root)
+        header.pack(fill="x", pady=(0, 4))
+        brand = ttk.Frame(header)
+        brand.pack(side="left", fill="x", expand=True)
+        ttk.Label(brand, text="GIA CAT LINH", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(header, text=f"VERSION {APP_VERSION}", style="Sub.TLabel").pack(side="right", anchor="n", pady=8)
         ttk.Label(
             root, text="AI MUSIC TRANSCRIBER  •  PIANIST INTELLIGENCE",
             style="Sub.TLabel",
@@ -160,6 +173,7 @@ class TranscriberApp(tk.Tk):
         self.run_button = ttk.Button(
             run_row, text="PHÂN TÍCH VÀ TẠO PIANO MIDI", command=self._run
         )
+        self.run_button.configure(style="Primary.TButton")
         self.run_button.pack(side="left")
         self.progress = ttk.Progressbar(run_row, mode="indeterminate", length=220)
         self.progress.pack(side="left", fill="x", expand=True, padx=(14, 0))
@@ -193,10 +207,8 @@ class TranscriberApp(tk.Tk):
             state="disabled",
         )
         self.open_folder_button.pack(side="left", padx=(8, 0))
-        ttk.Label(
-            footer, text="Gia Cát Linh  |  Audio → AI → Piano Arrangement → MIDI",
-            style="Sub.TLabel",
-        ).pack(side="right")
+        ttk.Button(footer, text="KIỂM TRA CẬP NHẬT", command=self._check_updates, style="Quiet.TButton").pack(side="right")
+        ttk.Label(footer, text="Gia Cát Linh  |  Audio → AI → Piano Arrangement → MIDI", style="Sub.TLabel").pack(side="right", padx=(0, 14))
 
     def _set_report(self, content: str) -> None:
         self.report.configure(state="normal")
@@ -334,7 +346,11 @@ class TranscriberApp(tk.Tk):
         self.progress.stop()
         self._busy = False
         self.run_button.configure(state="normal")
-        if kind == "success" and isinstance(payload, TranscriptionResult):
+        if kind == "update":
+            self._offer_update(payload)
+        elif kind == "update_error":
+            messagebox.showerror("Lỗi cập nhật", str(payload))
+        elif kind == "success" and isinstance(payload, TranscriptionResult):
             self._show_result(payload)
         else:
             error = str(payload)
@@ -377,6 +393,29 @@ class TranscriberApp(tk.Tk):
             f"Nốt MIDI: {result.exported_notes}\n"
             f"File: {result.midi_path}",
         )
+
+    def _check_updates(self) -> None:
+        self.status.set("Đang kiểm tra bản cập nhật trên GitHub…")
+        def worker() -> None:
+            try:
+                self._worker_messages.put(("update", check_for_update()))
+            except Exception as exc:
+                self._worker_messages.put(("update_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _offer_update(self, update: object) -> None:
+        if update is None:
+            self.status.set(f"Bạn đang dùng phiên bản mới nhất ({APP_VERSION}).")
+            messagebox.showinfo("Không có bản mới", f"GIA CAT LINH {APP_VERSION} đang là phiên bản mới nhất.")
+            return
+        version = getattr(update, "version", "mới")
+        if not messagebox.askyesno("Có bản cập nhật mới", f"Đã tìm thấy phiên bản {version}.\\n\\nTải xuống, xác minh SHA-256, sao lưu và cài đặt?"):
+            return
+        try:
+            install_update(update)
+            self.destroy()
+        except Exception as exc:
+            messagebox.showerror("Không thể cập nhật", str(exc))
 
     def _on_close(self) -> None:
         if self._player is not None:
