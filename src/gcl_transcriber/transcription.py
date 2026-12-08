@@ -236,6 +236,51 @@ def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEv
     return _merge_adjacent_chords(chords)
 
 
+
+def _retain_harmonic_support(
+    notes: list[NoteEvidence],
+    melody: list[NoteEvidence],
+    *,
+    onset_tolerance: float = 0.085,
+    max_supporting_voices: int = 2,
+) -> list[NoteEvidence]:
+    """Keep credible chord tones around each selected melody onset.
+
+    The melody selector intentionally returns one note per onset. For piano
+    output that is too restrictive, so this restores up to two independently
+    detected consonant tones without allowing every spectral peak through.
+    """
+    if not melody:
+        return []
+    if onset_tolerance < 0 or max_supporting_voices < 0:
+        raise ValueError("Invalid harmonic-support selection settings")
+
+    selected: dict[tuple[int, int, int], NoteEvidence] = {}
+    consonant_intervals = {3, 4, 5, 7, 8, 9, 12}
+    for lead in melody:
+        selected[(lead.pitch, round(lead.start * 1000), round(lead.end * 1000))] = lead
+        nearby = [
+            note for note in notes
+            if note is not lead
+            and abs(note.start - lead.start) <= onset_tolerance
+            and note.pitch != lead.pitch
+            and abs(note.pitch - lead.pitch) in consonant_intervals
+            and note.confidence >= 0.42
+            and note.salience >= 0.35
+        ]
+        nearby.sort(
+            key=lambda note: (
+                note.confidence * note.salience,
+                note.end - note.start,
+            ),
+            reverse=True,
+        )
+        for note in nearby[:max_supporting_voices]:
+            key = (note.pitch, round(note.start * 1000), round(note.end * 1000))
+            selected[key] = note
+
+    return sorted(selected.values(), key=lambda note: (note.start, note.pitch))
+
 def transcribe_audio(
     audio_path: str | Path,
     output_path: str | Path,
@@ -283,7 +328,10 @@ def transcribe_audio(
     bass_notes = [note for note in selected if note.pitch < 55]
     upper_notes = [note for note in selected if note.pitch >= 55]
     melody_line = select_melodic_line(upper_notes)
-    arrangement_notes = [*bass_notes, *melody_line]
+    # Restore a small number of well-supported chord tones around each melody
+    # onset; a piano transcription should not collapse every chord to one note.
+    upper_arrangement = _retain_harmonic_support(upper_notes, melody_line)
+    arrangement_notes = [*bass_notes, *upper_arrangement]
     chords = _estimate_chords(samples, audio.sample_rate, tempo) if use_chords else []
     midi = arrange_as_piano(
         arrangement_notes, chords,
