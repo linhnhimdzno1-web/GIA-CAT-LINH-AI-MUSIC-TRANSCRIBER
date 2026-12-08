@@ -318,6 +318,7 @@ def test_transkun_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatc
 
 
 def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, monkeypatch):
+    import contextlib
     import sys
     import types
 
@@ -327,35 +328,62 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
 
     source = tmp_path / "input.wav"
     source.write_bytes(b"mock audio")
+    midi = pretty_midi.PrettyMIDI()
+    instrument = pretty_midi.Instrument(program=0)
+    instrument.notes.append(
+        pretty_midi.Note(velocity=83, pitch=72, start=0.25, end=0.75)
+    )
+    instrument.control_changes.extend((
+        pretty_midi.ControlChange(number=64, value=127, time=0.2),
+        pretty_midi.ControlChange(number=64, value=0, time=0.9),
+    ))
+    midi.instruments.append(instrument)
+
+    class FakeTensor:
+        def to(self, _device):
+            return self
+
+    class FakeModel:
+        fs = 16000
+
+        def transcribe(self, tensor, **kwargs):
+            assert isinstance(tensor, FakeTensor)
+            assert kwargs["discardSecondHalf"] is False
+            return object()
+
+    class FakeAudio:
+        frame_rate = 16000
+        channels = 1
+
+        def get_array_of_samples(self):
+            return np.ones(16000, dtype=np.int16)
+
+    audio_segment = types.ModuleType("pydub")
+    audio_segment.AudioSegment = types.SimpleNamespace(
+        from_file=lambda _path: FakeAudio()
+    )
     torch_stub = types.ModuleType("torch")
     torch_stub.cuda = types.SimpleNamespace(is_available=lambda: False)
+    torch_stub.from_numpy = lambda _samples: FakeTensor()
+    torch_stub.no_grad = contextlib.nullcontext
     transkun_stub = types.ModuleType("transkun")
+    transkun_stub.__path__ = []
+    data_stub = types.ModuleType("transkun.Data")
+    data_stub.writeMidi = lambda _events: midi
     monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setitem(sys.modules, "pydub", audio_segment)
     monkeypatch.setitem(sys.modules, "transkun", transkun_stub)
-
-    def fake_run(command, **_kwargs):
-        predicted = pretty_midi.PrettyMIDI()
-        instrument = pretty_midi.Instrument(program=0)
-        instrument.notes.append(
-            pretty_midi.Note(velocity=83, pitch=72, start=0.25, end=0.75)
-        )
-        instrument.control_changes.extend((
-            pretty_midi.ControlChange(number=64, value=127, time=0.2),
-            pretty_midi.ControlChange(number=64, value=0, time=0.9),
-        ))
-        predicted.instruments.append(instrument)
-        predicted.write(command[4])
-        return types.SimpleNamespace(returncode=0, stderr="", stdout="")
-
-    monkeypatch.setattr("gcl_transcriber.transcription.subprocess.run", fake_run)
+    monkeypatch.setitem(sys.modules, "transkun.Data", data_stub)
+    monkeypatch.setattr(
+        "gcl_transcriber.transcription._get_transkun_model",
+        lambda _device: FakeModel(),
+    )
 
     notes, pedals, backend = _transkun_evidence(source)
 
     assert [(note.pitch, note.start, note.end, note.velocity) for note in notes] == [
         (72, 0.25, 0.75, 83)
     ]
-    import pytest
-
     assert pedals[0]["start"] == pytest.approx(0.2)
     assert pedals[0]["end"] == pytest.approx(0.9)
     assert backend == "transkun_v2_cpu"
