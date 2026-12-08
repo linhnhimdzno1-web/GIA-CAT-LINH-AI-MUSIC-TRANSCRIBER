@@ -177,8 +177,11 @@ def arrange_as_piano(
         program=settings.accompaniment_program, name="Piano - Left Hand / Accompaniment"
     )
 
+    # Keep low-register source notes in the left hand; the right hand carries
+    # the upper melodic line. This is a register-based first arrangement pass.
     for note in sorted(melody, key=lambda n: (n.start, n.pitch)):
-        right.notes.append(
+        target = left if note.pitch < 55 else right
+        target.notes.append(
             pretty_midi.Note(
                 velocity=note.velocity,
                 pitch=note.pitch,
@@ -192,7 +195,7 @@ def arrange_as_piano(
     for chord in sorted(chords, key=lambda c: c.start):
         if chord.confidence < 0.4:
             continue
-        tones = _voicing(chord.root, chord.quality)
+        tones = _voicing(chord.root, chord.quality, center=48)
         bass_pitch = max(36, min(52, tones[0] - 12))
         if settings.accompaniment == "block" or settings.level == "simple":
             left.notes.append(
