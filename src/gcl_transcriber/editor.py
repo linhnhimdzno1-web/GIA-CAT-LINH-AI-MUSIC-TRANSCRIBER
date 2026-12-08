@@ -214,9 +214,9 @@ class PianoRollEditor(tk.Toplevel):
         note = self.track.notes[self.selected[1]]
         if self.drag_mode == "resize":
             note.start = start
-            note.end = max(start + self.snap / 4, start + duration + delta_time * self.snap)
+            note.end = max(start + self.snap / 4, start + duration + delta_time)
         else:
-            note.start = max(0.0, start + delta_time * self.snap)
+            note.start = max(0.0, start + delta_time)
             note.end = note.start + duration
             note.pitch = max(0, min(127, pitch + delta_pitch))
         self._drag_changed = self._drag_changed or abs(x - ox) > 1 or abs(y - oy) > 1
