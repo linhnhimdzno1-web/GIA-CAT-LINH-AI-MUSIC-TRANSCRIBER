@@ -94,8 +94,9 @@ def test_export_collapses_duplicate_same_pitch_same_onset(tmp_path):
     assert reopened.instruments[0].notes[0].end == pytest.approx(0.8, abs=0.005)
 
 def test_failed_round_trip_keeps_existing_destination_and_cleans_temp(tmp_path, monkeypatch):
-    import gcl_transcriber.midi as midi_module
     from unittest.mock import patch
+
+    import gcl_transcriber.midi as midi_module
 
     midi = build_midi([(60, 0.0, 0.5, 90)])
     target = tmp_path / "already-good.mid"
