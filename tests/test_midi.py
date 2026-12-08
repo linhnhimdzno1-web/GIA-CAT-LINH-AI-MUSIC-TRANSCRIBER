@@ -52,3 +52,43 @@ def test_round_trip_allows_intentionally_empty_hand_track(tmp_path):
 
     assert len(reopened.instruments) == 1
     assert reopened.instruments[0].name == "Piano - Left Hand / Accompaniment"
+
+
+def test_export_normalizes_overlapping_same_pitch_retriggers(tmp_path):
+    midi = pretty_midi.PrettyMIDI(initial_tempo=120)
+    melody = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    accompaniment = pretty_midi.Instrument(program=0, name="Piano - Left Hand / Accompaniment")
+    melody.notes.append(pretty_midi.Note(88, 72, 0.0, 0.8))
+    accompaniment.notes.extend([
+        pretty_midi.Note(64, 48, 0.0, 1.0),
+        pretty_midi.Note(70, 48, 0.5, 0.75),
+        pretty_midi.Note(58, 52, 0.5, 0.9),
+        pretty_midi.Note(62, 52, 0.5, 0.7),
+    ])
+    midi.instruments.extend([melody, accompaniment])
+    target = save_midi_verified(midi, tmp_path / "overlapping_retriggers.mid")
+    reopened = pretty_midi.PrettyMIDI(str(target))
+    left = reopened.instruments[1]
+    pitch_48 = sorted((n for n in left.notes if n.pitch == 48), key=lambda n: n.start)
+    pitch_52 = [n for n in left.notes if n.pitch == 52]
+    assert len(pitch_48) == 2
+    assert pitch_48[0].start == pytest.approx(0.0, abs=0.005)
+    assert pitch_48[0].end == pytest.approx(0.5, abs=0.005)
+    assert pitch_48[1].start == pytest.approx(0.5, abs=0.005)
+    assert len(pitch_52) == 1
+    assert pitch_52[0].end == pytest.approx(0.9, abs=0.005)
+
+
+def test_export_collapses_duplicate_same_pitch_same_onset(tmp_path):
+    midi = pretty_midi.PrettyMIDI()
+    track = pretty_midi.Instrument(program=0, name="Piano - Left Hand / Accompaniment")
+    track.notes.extend([
+        pretty_midi.Note(50, 48, 0.0, 0.5),
+        pretty_midi.Note(80, 48, 0.0, 0.8),
+    ])
+    midi.instruments.append(track)
+    target = save_midi_verified(midi, tmp_path / "duplicate_onset.mid")
+    reopened = pretty_midi.PrettyMIDI(str(target))
+    assert len(reopened.instruments[0].notes) == 1
+    assert reopened.instruments[0].notes[0].velocity == 80
+    assert reopened.instruments[0].notes[0].end == pytest.approx(0.8, abs=0.005)
