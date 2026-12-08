@@ -11,8 +11,8 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from .transcription import TranscriptionResult, transcribe_audio
 from .editor import PianoRollEditor
+from .transcription import TranscriptionResult, transcribe_audio
 from .updater import APP_VERSION, check_for_update, install_update
 
 
