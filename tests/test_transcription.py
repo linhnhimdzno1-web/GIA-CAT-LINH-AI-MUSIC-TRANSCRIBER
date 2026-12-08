@@ -259,7 +259,7 @@ def test_transkun_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatc
         if control.number == 64
     ]
 
-    assert result.backend == "piano_ai_cpu"
+    assert result.backend == "transkun_v2_cpu"
     assert {60, 64, 67}.issubset(pitches)
     assert [(event.value, event.time) for event in pedal] == [
         (127, 0.1), (0, 0.9)
