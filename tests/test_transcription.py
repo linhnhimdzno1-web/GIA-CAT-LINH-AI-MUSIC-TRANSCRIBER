@@ -368,3 +368,30 @@ def test_yourmt3_adapter_imports_multitrack_notes_and_ignores_drums(tmp_path, mo
     assert pedals[0]["start"] == pytest.approx(0.05)
     assert pedals[0]["end"] == pytest.approx(0.8)
     assert backend == "yourmt3_cuda"
+
+
+
+def test_yourmt3_model_is_cached_per_device(monkeypatch):
+    import sys
+    import types
+
+    from gcl_transcriber import transcription
+
+    calls = []
+    fake_model = object()
+    mt3_stub = types.ModuleType("mt3_infer")
+
+    def fake_load_model(name, device):
+        calls.append((name, device))
+        return fake_model
+
+    mt3_stub.load_model = fake_load_model
+    monkeypatch.setitem(sys.modules, "mt3_infer", mt3_stub)
+    monkeypatch.setattr(transcription, "_YOURMT3_MODELS", {})
+
+    first = transcription._get_yourmt3_model("cpu")
+    second = transcription._get_yourmt3_model("cpu")
+
+    assert first is fake_model
+    assert second is fake_model
+    assert calls == [("yourmt3", "cpu")]
