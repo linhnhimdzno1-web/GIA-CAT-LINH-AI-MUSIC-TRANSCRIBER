@@ -158,24 +158,38 @@ class TranscriberApp(tk.Tk):
         self.backend = tk.StringVar(value="auto")
         backend_row = ttk.Frame(settings)
         backend_row.grid(row=1, column=0, sticky="w", pady=(4, 12))
-        piano_ai_available = (
-            importlib.util.find_spec("transkun") is not None
-            and importlib.util.find_spec("torch") is not None
+        torch_available = importlib.util.find_spec("torch") is not None
+        transkun_available = (
+            importlib.util.find_spec("transkun") is not None and torch_available
+        )
+        yourmt3_available = (
+            importlib.util.find_spec("mt3_infer") is not None and torch_available
         )
         for value, label in (
             ("auto", "Tự động (ưu tiên AI)"),
             ("basic_pitch", "Basic Pitch AI (đa âm)"),
             ("transkun", "Transkun V2 — piano solo"),
+            ("yourmt3", "YourMT3+ — full mix"),
             ("spectral", "Phân tích phổ (dự phòng)"),
         ):
-            state = "normal" if value != "piano" or piano_ai_available else "disabled"
+            available = (
+                transkun_available if value == "transkun"
+                else yourmt3_available if value == "yourmt3"
+                else True
+            )
+            state = "normal" if available else "disabled"
             ttk.Radiobutton(
                 backend_row, text=label, value=value, variable=self.backend, state=state
             ).pack(side="left", padx=(0, 16))
-        if not piano_ai_available:
+        if not transkun_available or not yourmt3_available:
+            missing_models = []
+            if not transkun_available:
+                missing_models.append("Transkun V2 (piano solo)")
+            if not yourmt3_available:
+                missing_models.append("YourMT3+ (bản phối nhiều nhạc cụ)")
             ttk.Label(
                 settings,
-                text="Transkun V2 chưa được cài trong môi trường này; đây là mô hình bổ sung riêng cho piano solo.",
+                text="Chưa cài: " + " và ".join(missing_models) + ". Cài gói mô hình bổ sung để bật lựa chọn này.",
                 style="Sub.TLabel",
             ).grid(row=2, column=0, sticky="w", pady=(0, 8))
 
