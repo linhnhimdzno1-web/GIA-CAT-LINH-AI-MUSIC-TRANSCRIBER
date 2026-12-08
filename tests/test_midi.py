@@ -127,3 +127,21 @@ def test_export_does_not_mutate_input_note_durations(tmp_path):
 
     assert [(note.start, note.end) for note in track.notes] == original_intervals
 
+def test_round_trip_matches_simultaneous_events_after_tick_quantization(tmp_path):
+    midi = pretty_midi.PrettyMIDI(initial_tempo=120, resolution=220)
+    track = pretty_midi.Instrument(program=0, name="Piano")
+    # These starts quantize to the same MIDI tick. Their serialized order may
+    # differ from their sub-tick floating-point source order.
+    track.notes.extend([
+        pretty_midi.Note(49, 49, 0.1000, 0.5000),
+        pretty_midi.Note(76, 45, 0.1005, 0.6000),
+    ])
+    midi.instruments.append(track)
+
+    target = save_midi_verified(midi, tmp_path / "tick_collision.mid")
+    reopened = pretty_midi.PrettyMIDI(str(target))
+    notes = reopened.instruments[0].notes
+
+    assert len(notes) == 2
+    assert {(note.pitch, note.velocity) for note in notes} == {(49, 49), (45, 76)}
+
