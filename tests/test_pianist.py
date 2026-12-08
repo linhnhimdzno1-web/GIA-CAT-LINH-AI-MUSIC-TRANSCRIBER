@@ -56,3 +56,12 @@ def test_no_chord_evidence_does_not_invent_accompaniment():
 def test_invalid_confidence_is_rejected():
     with pytest.raises(ValueError):
         reduce_to_musical_essentials([NoteEvidence(60, 0.0, 0.5, confidence=1.2)])
+
+
+def test_low_register_source_notes_are_assigned_to_left_hand():
+    midi = arrange_as_piano([
+        NoteEvidence(48, 0.0, 0.4),
+        NoteEvidence(72, 0.5, 0.9),
+    ])
+    assert [note.pitch for note in midi.instruments[0].notes] == [72]
+    assert [note.pitch for note in midi.instruments[1].notes] == [48]
