@@ -1,7 +1,7 @@
 """MIDI construction and round-trip validation."""
 
 from pathlib import Path
-from typing import Iterable
+from collections.abc import Iterable
 
 import pretty_midi
 
