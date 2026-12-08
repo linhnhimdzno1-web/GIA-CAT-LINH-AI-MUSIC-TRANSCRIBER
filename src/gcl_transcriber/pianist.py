@@ -169,11 +169,11 @@ def select_melodic_line(
     melody: list[NoteEvidence] = []
     previous_pitch: int | None = None
     for group in groups:
-        def score(note: NoteEvidence) -> float:
+        def score(note: NoteEvidence, prior_pitch: int | None = previous_pitch) -> float:
             register = 1.0 - min(abs(note.pitch - 72), 24) / 48
             continuity = 0.0
-            if previous_pitch is not None:
-                distance = abs(note.pitch - previous_pitch)
+            if prior_pitch is not None:
+                distance = abs(note.pitch - prior_pitch)
                 continuity = 0.30 * max(0.0, 1.0 - distance / 19.0)
                 if distance > 19:
                     continuity -= 0.18
