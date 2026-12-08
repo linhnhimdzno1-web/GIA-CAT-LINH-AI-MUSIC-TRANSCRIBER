@@ -305,6 +305,107 @@ def _yourmt3_evidence(
 
 
 
+
+def _ensemble_consensus(
+    sources: list[tuple[str, list[NoteEvidence]]],
+    *,
+    onset_tolerance: float = 0.09,
+) -> list[NoteEvidence]:
+    """Fuse note events from independent models without blindly unioning them.
+
+    YourMT3 is the full-mix anchor. Basic Pitch and Transkun corroborate or
+    contribute isolated events only when their own confidence is strong.
+    Matching is pitch- and onset-aware; one event per source can join a cluster.
+    """
+    weights = {"yourmt3": 1.0, "basic_pitch": 0.85, "transkun": 0.70}
+    ordered = sorted(
+        ((name, note) for name, notes in sources for note in notes),
+        key=lambda item: (item[1].start, item[1].pitch),
+    )
+    clusters: list[list[tuple[str, NoteEvidence]]] = []
+    for name, note in ordered:
+        candidates = []
+        for index, cluster in enumerate(clusters):
+            if any(source == name for source, _ in cluster):
+                continue
+            same_pitch = [event for _, event in cluster if event.pitch == note.pitch]
+            if not same_pitch:
+                continue
+            anchor = min(same_pitch, key=lambda event: abs(event.start - note.start))
+            delta = abs(anchor.start - note.start)
+            overlap = max(0.0, min(anchor.end, note.end) - max(anchor.start, note.start))
+            shorter = max(0.04, min(anchor.end - anchor.start, note.end - note.start))
+            if delta <= onset_tolerance and (overlap / shorter >= 0.20 or delta <= 0.045):
+                candidates.append((delta, index))
+        if candidates:
+            clusters[min(candidates)[1]].append((name, note))
+        else:
+            clusters.append([(name, note)])
+
+    fused: list[NoteEvidence] = []
+    for cluster in clusters:
+        names = {name for name, _ in cluster}
+        weighted_support = sum(weights.get(name, 0.0) for name in names)
+        primary = [note for name, note in cluster if name == "yourmt3"]
+        strongest = max(note.confidence * note.salience for _, note in cluster)
+        # Preserve the full-mix model's detections; accept solo-model-only
+        # detections only when unusually strong, to limit harmonic false positives.
+        if not primary and weighted_support < 1.55 and strongest < 0.78:
+            continue
+        total = sum(weights.get(name, 0.0) for name, _ in cluster)
+        start = sum(note.start * weights.get(name, 0.0) for name, note in cluster) / total
+        end = sum(note.end * weights.get(name, 0.0) for name, note in cluster) / total
+        confidence = sum(note.confidence * weights.get(name, 0.0) for name, note in cluster) / total
+        salience = sum(note.salience * weights.get(name, 0.0) for name, note in cluster) / total
+        velocity = round(sum(note.velocity * weights.get(name, 0.0) for name, note in cluster) / total)
+        fused.append(NoteEvidence(
+            pitch=cluster[0][1].pitch,
+            start=max(0.0, start),
+            end=max(start + 0.04, end),
+            confidence=float(np.clip(confidence, 0.0, 1.0)),
+            velocity=int(np.clip(velocity, 1, 127)),
+            salience=float(np.clip(salience, 0.0, 1.0)),
+        ))
+    return sorted(fused, key=lambda note: (note.start, note.pitch))
+
+
+def _ensemble_evidence(
+    audio_path: Path,
+) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
+    """Run all three specialist models sequentially and fuse their evidence."""
+    outputs: list[tuple[str, list[NoteEvidence]]] = []
+    pedals: list[dict[str, float]] = []
+    warnings: list[str] = []
+    runners = (
+        ("yourmt3", lambda: _yourmt3_evidence(audio_path)),
+        ("basic_pitch", lambda: (_basic_pitch_evidence(audio_path), [], "basic_pitch")),
+        ("transkun", lambda: _transkun_evidence(audio_path)),
+    )
+    for name, runner in runners:
+        try:
+            notes, model_pedals, _backend = runner()
+            if notes:
+                outputs.append((name, notes))
+                if name == "transkun":
+                    pedals.extend(model_pedals)
+            else:
+                warnings.append(f"{name}: mô hình không phát hiện nốt.")
+        except Exception as exc:  # noqa: BLE001 - ensemble degrades gracefully
+            warnings.append(f"{name}: không chạy được ({type(exc).__name__}: {exc}).")
+    if not outputs:
+        raise RuntimeError(
+            "Cả ba mô hình trong Ensemble AI đều không chạy được. "
+            + " | ".join(warnings)
+        )
+    fused = _ensemble_consensus(outputs)
+    if not fused:
+        raise RuntimeError(
+            "Ba mô hình đã chạy nhưng không có nốt nào đạt ngưỡng đồng thuận. "
+            "Thử Full Mix hoặc Piano Solo để kiểm tra riêng từng mô hình."
+        )
+    return fused, pedals, "ensemble_" + "_".join(name for name, _ in outputs), tuple(warnings)
+
+
 def _stabilize_note_onsets(
     notes: list[NoteEvidence],
     beat_times: np.ndarray,
@@ -487,8 +588,8 @@ def transcribe_audio(
     backend: str = "auto",
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
-    if backend not in ("auto", "basic_pitch", "spectral", "transkun", "yourmt3"):
-        raise ValueError("backend must be auto, basic_pitch, spectral, transkun, or yourmt3")
+    if backend not in ("auto", "basic_pitch", "spectral", "transkun", "yourmt3", "ensemble"):
+        raise ValueError("backend must be auto, basic_pitch, spectral, transkun, yourmt3, or ensemble")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
     # Tempo estimation is intentionally conservative for short clips: a few
