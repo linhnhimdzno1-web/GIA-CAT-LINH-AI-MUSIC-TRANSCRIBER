@@ -79,9 +79,10 @@ def reduce_to_musical_essentials(
     level: str = "balanced",
     min_confidence: float = 0.35,
 ) -> tuple[list[NoteEvidence], ReductionReport]:
-    """Keep salient, confident notes while suppressing near-duplicate detections.
+    """Keep salient notes and merge near-identical detections across model stems.
 
-    Levels trade density for simplicity; no notes are fabricated here.
+    Levels trade density for simplicity. Duplicate same-pitch events retain the
+    strongest dynamics while combining their supported time boundaries.
     """
     limits = {"simple": 0.48, "balanced": 0.30, "performance": 0.18}
     if level not in limits:
@@ -118,8 +119,21 @@ def reduce_to_musical_essentials(
         else:
             duplicates += 1
             old = kept[duplicate_index]
-            if note.confidence * note.salience > old.confidence * old.salience:
-                kept[duplicate_index] = note
+            # Duplicate detections from separate model stems often have
+            # slightly different note boundaries. Preserve the full supported
+            # interval instead of discarding the longer/shorter edge.
+            stronger = (
+                note if note.confidence * note.salience
+                > old.confidence * old.salience else old
+            )
+            kept[duplicate_index] = NoteEvidence(
+                pitch=old.pitch,
+                start=min(old.start, note.start),
+                end=max(old.end, note.end),
+                confidence=max(old.confidence, note.confidence),
+                velocity=stronger.velocity,
+                salience=max(old.salience, note.salience),
+            )
 
     kept.sort(key=lambda n: (n.start, n.pitch))
     return kept, ReductionReport(
