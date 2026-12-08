@@ -305,3 +305,58 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
     ]
     assert pedals == [{"start": 0.2, "end": 0.9}]
     assert backend == "transkun_v2_cpu"
+
+
+def test_yourmt3_adapter_imports_multitrack_notes_and_ignores_drums(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    import pretty_midi
+
+    from gcl_transcriber import transcription
+
+    source = tmp_path / "mix.wav"
+    source.write_bytes(b"mock audio")
+    torch_stub = types.ModuleType("torch")
+    torch_stub.cuda = types.SimpleNamespace(is_available=lambda: True)
+    mt3_stub = types.ModuleType("mt3_infer")
+
+    class FakePrediction:
+        def save(self, path):
+            midi = pretty_midi.PrettyMIDI()
+            keys = pretty_midi.Instrument(program=0)
+            keys.notes.append(
+                pretty_midi.Note(velocity=91, pitch=64, start=0.1, end=0.6)
+            )
+            keys.control_changes.extend((
+                pretty_midi.ControlChange(number=64, value=127, time=0.05),
+                pretty_midi.ControlChange(number=64, value=0, time=0.8),
+            ))
+            drums = pretty_midi.Instrument(program=0, is_drum=True)
+            drums.notes.append(
+                pretty_midi.Note(velocity=100, pitch=36, start=0.1, end=0.2)
+            )
+            midi.instruments.extend((keys, drums))
+            midi.write(path)
+
+    class FakeModel:
+        def transcribe(self, audio, sr):
+            assert len(audio) == 16000
+            assert sr == 16000
+            return FakePrediction()
+
+    mt3_stub.load_model = lambda name, device: (
+        FakeModel() if name == "yourmt3" and device == "cuda" else None
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setitem(sys.modules, "mt3_infer", mt3_stub)
+    monkeypatch.setattr(
+        transcription.librosa, "load",
+        lambda *_args, **_kwargs: (np.ones(16000, dtype=np.float32), 16000),
+    )
+
+    notes, pedals, backend = transcription._yourmt3_evidence(source)
+
+    assert [note.pitch for note in notes] == [64]
+    assert pedals == [{"start": 0.05, "end": 0.8}]
+    assert backend == "yourmt3_cuda"
