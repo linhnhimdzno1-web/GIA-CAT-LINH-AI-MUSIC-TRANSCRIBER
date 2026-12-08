@@ -444,3 +444,33 @@ def test_yourmt3_model_is_cached_per_device(monkeypatch):
     assert first is fake_model
     assert second is fake_model
     assert calls == [("yourmt3", "cpu")]
+
+def test_stabilize_note_onsets_only_snaps_near_stable_sixteenth_grid():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _stabilize_note_onsets
+
+    notes = [
+        NoteEvidence(60, 0.132, 0.432, confidence=0.9),
+        NoteEvidence(64, 0.205, 0.505, confidence=0.9),
+    ]
+    result = _stabilize_note_onsets(
+        notes, np.array([0.0, 0.5, 1.0, 1.5]), 120.0
+    )
+
+    assert result[0].start == 0.125
+    assert result[0].end == 0.425
+    # This onset is too far from the grid and remains expressive/unchanged.
+    assert result[1].start == 0.205
+
+
+def test_stabilize_note_onsets_skips_unstable_beat_tracking():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _stabilize_note_onsets
+
+    note = NoteEvidence(60, 0.132, 0.432)
+    result = _stabilize_note_onsets(
+        [note], np.array([0.0, 0.5, 1.4, 1.9]), 120.0
+    )
+
+    assert result == [note]
+
