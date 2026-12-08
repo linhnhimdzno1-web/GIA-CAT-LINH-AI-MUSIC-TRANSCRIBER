@@ -354,7 +354,12 @@ class TranscriberApp(tk.Tk):
         self.play_midi_button.configure(state="disabled")
         self.open_midi_button.configure(state="disabled")
         self.open_folder_button.configure(state="disabled")
-        self.status.set("Đang phân tích… Có thể mất vài phút với audio dài.")
+        if backend == "yourmt3":
+            self.status.set("Đang khởi tạo YourMT3+; lần đầu có thể tải mô hình khoảng 536 MB…")
+        elif backend == "transkun":
+            self.status.set("Đang khởi tạo Transkun V2 cho piano solo…")
+        else:
+            self.status.set("Đang phân tích… Có thể mất vài phút với audio dài.")
         self._set_report(
             "Đang xử lý audio…\n\n"
             "1. Trích xuất bằng chứng nốt nhạc\n"
