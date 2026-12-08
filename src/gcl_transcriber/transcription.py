@@ -121,6 +121,42 @@ def _pitch_evidence(samples: np.ndarray, sr: int) -> list[NoteEvidence]:
     return sorted(notes, key=lambda note: (note.start, note.pitch))
 
 
+def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
+    """Run Spotify Basic Pitch when the optional ML extra is installed."""
+    try:
+        from basic_pitch.inference import predict
+    except ImportError as exc:
+        raise RuntimeError(
+            "Chưa cài Basic Pitch. Cài bằng lệnh: pip install -e ".[ai]""
+        ) from exc
+
+    _, _, events = predict(
+        audio_path,
+        onset_threshold=0.48,
+        frame_threshold=0.28,
+        minimum_note_length=85.0,
+        minimum_frequency=float(librosa.note_to_hz("C2")),
+        maximum_frequency=float(librosa.note_to_hz("C7")),
+        multiple_pitch_bends=False,
+        melodia_trick=True,
+    )
+    notes: list[NoteEvidence] = []
+    for event in events:
+        start, end, pitch, amplitude = event[:4]
+        pitch = int(pitch)
+        confidence = float(np.clip(amplitude, 0.0, 1.0))
+        if 36 <= pitch <= 84 and end > start:
+            notes.append(NoteEvidence(
+                pitch=pitch,
+                start=max(0.0, float(start)),
+                end=float(end),
+                confidence=confidence,
+                velocity=int(np.clip(42 + confidence * 85, 1, 127)),
+                salience=confidence,
+            ))
+    return notes
+
+
 def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEvidence]:
     """Estimate conservative major/minor chord regions from chroma templates."""
     hop = 512
