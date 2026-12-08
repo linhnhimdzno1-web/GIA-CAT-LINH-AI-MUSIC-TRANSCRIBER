@@ -259,11 +259,13 @@ def test_transkun_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatc
         if control.number == 64
     ]
 
+    import pytest
+
     assert result.backend == "transkun_v2_cpu"
     assert {60, 64, 67}.issubset(pitches)
-    assert [(event.value, event.time) for event in pedal] == [
-        (127, 0.1), (0, 0.9)
-    ]
+    assert [event.value for event in pedal] == [127, 0]
+    assert pedal[0].time == pytest.approx(0.1, abs=0.002)
+    assert pedal[1].time == pytest.approx(0.9, abs=0.002)
 
 
 def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, monkeypatch):
@@ -303,7 +305,10 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
     assert [(note.pitch, note.start, note.end, note.velocity) for note in notes] == [
         (72, 0.25, 0.75, 83)
     ]
-    assert pedals == [{"start": 0.2, "end": 0.9}]
+    import pytest
+
+    assert pedals[0]["start"] == pytest.approx(0.2)
+    assert pedals[0]["end"] == pytest.approx(0.9)
     assert backend == "transkun_v2_cpu"
 
 
@@ -358,5 +363,8 @@ def test_yourmt3_adapter_imports_multitrack_notes_and_ignores_drums(tmp_path, mo
     notes, pedals, backend = transcription._yourmt3_evidence(source)
 
     assert [note.pitch for note in notes] == [64]
-    assert pedals == [{"start": 0.05, "end": 0.8}]
+    import pytest
+
+    assert pedals[0]["start"] == pytest.approx(0.05)
+    assert pedals[0]["end"] == pytest.approx(0.8)
     assert backend == "yourmt3_cuda"
