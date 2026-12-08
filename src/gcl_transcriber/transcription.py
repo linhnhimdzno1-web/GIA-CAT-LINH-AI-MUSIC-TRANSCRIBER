@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import urllib.request
 
 import librosa
 import numpy as np
+import pretty_midi
 
 from .audio import load_audio
 from .midi import save_midi_verified
@@ -158,6 +160,62 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
     return notes
 
 
+
+def _piano_model_evidence(audio_path: Path) -> tuple[list[NoteEvidence], list[dict[str, float]], str]:
+    """Run ByteDance's onset/offset piano model and return note/pedal evidence.
+
+    This backend is intended for recordings dominated by acoustic piano, not
+    arbitrary full mixes. The pretrained checkpoint is downloaded on first use.
+    """
+    try:
+        import torch
+        from piano_transcription_inference import PianoTranscription, sample_rate
+    except ImportError as exc:
+        raise RuntimeError(
+            "Chưa cài mô hình Piano AI. Cài bằng: pip install -e ".[piano]""
+        ) from exc
+
+    checkpoint = Path.home() / ".cache" / "gcl_transcriber" / "models" / "piano_transcription.pth"
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
+    if not checkpoint.exists() or checkpoint.stat().st_size < 160_000_000:
+        temporary = checkpoint.with_suffix(".download")
+        url = (
+            "https://zenodo.org/record/4034264/files/"
+            "CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1"
+        )
+        try:
+            urllib.request.urlretrieve(url, temporary)
+            if temporary.stat().st_size < 160_000_000:
+                raise RuntimeError("Tệp mô hình tải về không đầy đủ.")
+            temporary.replace(checkpoint)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    audio, _ = librosa.load(str(audio_path), sr=sample_rate, mono=True)
+    if audio.size == 0:
+        raise RuntimeError("Audio không có dữ liệu để nhận dạng.")
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    transcriber = PianoTranscription(device=device, checkpoint_path=str(checkpoint))
+    prediction = transcriber.transcribe(audio, None)
+    notes: list[NoteEvidence] = []
+    for event in prediction.get("est_note_events", []):
+        start = float(event["onset_time"])
+        end = float(event["offset_time"])
+        pitch = int(event["midi_note"])
+        velocity = int(np.clip(event.get("velocity", 80), 1, 127))
+        if 0 <= pitch <= 127 and start >= 0 and end > start:
+            notes.append(NoteEvidence(
+                pitch=pitch, start=start, end=end,
+                confidence=0.98, velocity=velocity, salience=0.98,
+            ))
+    pedals = [
+        {"start": float(event["onset_time"]), "end": float(event["offset_time"])}
+        for event in prediction.get("est_pedal_events", [])
+        if float(event.get("offset_time", 0)) > float(event.get("onset_time", 0))
+    ]
+    return notes, pedals, f"piano_ai_{device}"
+
 def _merge_adjacent_chords(
     chords: list[ChordEvidence], *, max_gap_seconds: float = 0.08
 ) -> list[ChordEvidence]:
@@ -289,8 +347,8 @@ def transcribe_audio(
     backend: str = "auto",
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
-    if backend not in ("auto", "basic_pitch", "spectral"):
-        raise ValueError("backend must be auto, basic_pitch, or spectral")
+    if backend not in ("auto", "basic_pitch", "spectral", "piano"):
+        raise ValueError("backend must be auto, basic_pitch, spectral, or piano")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
     # Tempo estimation is intentionally conservative for short clips: a few
@@ -309,7 +367,10 @@ def transcribe_audio(
             tempo = 100.0
     selected_backend = backend
     backend_warning: str | None = None
-    if backend in ("auto", "basic_pitch"):
+    pedal_events: list[dict[str, float]] = []
+    if backend == "piano":
+        raw_notes, pedal_events, selected_backend = _piano_model_evidence(audio.source)
+    elif backend in ("auto", "basic_pitch"):
         try:
             raw_notes = _basic_pitch_evidence(audio.source)
             selected_backend = "basic_pitch"
@@ -333,10 +394,18 @@ def transcribe_audio(
         arrangement_notes, chords,
         options=ArrangementOptions(level=level, tempo_bpm=tempo, accompaniment="broken"),
     )
+    if pedal_events and midi.instruments:
+        pedal_track = midi.instruments[0]
+        for event in pedal_events:
+            pedal_track.control_changes.extend((
+                pretty_midi.ControlChange(number=64, value=127, time=event["start"]),
+                pretty_midi.ControlChange(number=64, value=0, time=event["end"]),
+            ))
+        pedal_track.control_changes.sort(key=lambda control: control.time)
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
     warnings = (
-        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
+        "Piano AI chuyên piano solo; không nên dùng làm bộ nhận dạng chính cho bản phối nhiều nhạc cụ.",\n        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
         "Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.",
         "Hợp âm chỉ được thêm khi độ tin cậy đủ cao, không tự bịa đệm khi thiếu bằng chứng.",
         *((backend_warning,) if backend_warning else ()),
