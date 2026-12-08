@@ -26,7 +26,12 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=None,
+        default=Path("artifacts/yourmt3-sample.mid"),
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("yourmt3", "auto", "ensemble"),
+        default="yourmt3",
     )
     args = parser.parse_args()
 
@@ -36,6 +41,7 @@ def main() -> None:
         raise FileNotFoundError(f"Committed real-audio sample is missing: {source}")
 
     source_size = source.stat().st_size
+    args.output = args.output.resolve()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
     result = transcribe_audio(
