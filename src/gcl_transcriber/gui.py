@@ -172,14 +172,14 @@ class TranscriberApp(tk.Tk):
         ensemble_available = (
             basic_pitch_available and transkun_available and yourmt3_available
         )
-        for value, label in (
+        for index, (value, label) in enumerate((
             ("auto", "Tự động (ưu tiên AI)"),
             ("ensemble", "Ensemble AI (3 mô hình)"),
             ("basic_pitch", "Basic Pitch AI (đa âm)"),
             ("transkun", "Transkun V2 — piano solo"),
             ("yourmt3", "YourMT3+ — full mix"),
             ("spectral", "Phân tích phổ (dự phòng)"),
-        ):
+        )):
             available = (
                 ensemble_available if value == "ensemble"
                 else basic_pitch_available if value == "basic_pitch"
@@ -190,7 +190,7 @@ class TranscriberApp(tk.Tk):
             state = "normal" if available else "disabled"
             ttk.Radiobutton(
                 backend_row, text=label, value=value, variable=self.backend, state=state
-            ).pack(side="left", padx=(0, 16))
+            ).grid(row=index // 3, column=index % 3, sticky="w", padx=(0, 18), pady=(0, 4))
         if not basic_pitch_available or not transkun_available or not yourmt3_available:
             missing_models = []
             if not basic_pitch_available:
