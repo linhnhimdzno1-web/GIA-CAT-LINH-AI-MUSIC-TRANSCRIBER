@@ -27,14 +27,45 @@ def build_midi(notes: Iterable[tuple[int, float, float, int]], *, instrument_nam
 
 
 def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) -> Path:
-    """Save, reopen and validate note counts; remove an invalid partial export."""
+    """Save, reopen and validate tracks plus every note event."""
     path = Path(destination).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
-    expected = sum(len(track.notes) for track in midi.instruments)
     midi.write(str(path))
-    reopened = pretty_midi.PrettyMIDI(str(path))
-    actual = sum(len(track.notes) for track in reopened.instruments)
-    if actual != expected:
+    try:
+        reopened = pretty_midi.PrettyMIDI(str(path))
+        if len(reopened.instruments) != len(midi.instruments):
+            raise RuntimeError(
+                "MIDI round-trip validation failed: instrument track count changed"
+            )
+        for index, (expected_track, actual_track) in enumerate(
+            zip(midi.instruments, reopened.instruments, strict=True)
+        ):
+            if (
+                expected_track.name != actual_track.name
+                or expected_track.program != actual_track.program
+                or len(expected_track.notes) != len(actual_track.notes)
+            ):
+                raise RuntimeError(
+                    f"MIDI round-trip validation failed in track {index + 1}"
+                )
+            expected_notes = sorted(
+                expected_track.notes, key=lambda note: (note.start, note.pitch, note.end)
+            )
+            actual_notes = sorted(
+                actual_track.notes, key=lambda note: (note.start, note.pitch, note.end)
+            )
+            for expected, actual in zip(expected_notes, actual_notes, strict=True):
+                same_event = (
+                    expected.pitch == actual.pitch
+                    and expected.velocity == actual.velocity
+                    and abs(expected.start - actual.start) <= 0.012
+                    and abs(expected.end - actual.end) <= 0.012
+                )
+                if not same_event:
+                    raise RuntimeError(
+                        f"MIDI round-trip validation failed: note mismatch in track {index + 1}"
+                    )
+    except Exception:
         path.unlink(missing_ok=True)
-        raise RuntimeError(f"MIDI round-trip validation failed: expected {expected}, got {actual}")
+        raise
     return path
