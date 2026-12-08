@@ -47,3 +47,25 @@ def test_transcribe_rejects_unknown_backend(tmp_path):
     sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
     with pytest.raises(ValueError, match="backend"):
         transcribe_audio(source, tmp_path / "bad.mid", backend="unknown")
+
+
+def test_short_clip_uses_safe_tempo_fallback_and_exports(tmp_path):
+    import soundfile as sf
+
+    sr = 22050
+    time = np.arange(sr) / sr
+    source = tmp_path / "short.wav"
+    sf.write(source, 0.2 * np.sin(2 * np.pi * 440 * time), sr)
+
+    result = transcribe_audio(source, tmp_path / "short.mid", use_chords=True)
+
+    assert result.tempo_bpm == 100.0
+    assert result.detected_chords == 0
+
+
+def test_chord_estimator_skips_too_short_audio():
+    from gcl_transcriber.transcription import _estimate_chords
+
+    chords = _estimate_chords(np.zeros(5000, dtype=np.float32), 22050, 100.0)
+
+    assert chords == []
