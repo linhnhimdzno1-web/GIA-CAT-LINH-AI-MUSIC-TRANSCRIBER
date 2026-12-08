@@ -495,6 +495,11 @@ def _ensemble_evidence(
             "Ba mô hình đã chạy nhưng không có nốt nào đạt ngưỡng đồng thuận. "
             "Thử Full Mix hoặc Piano Solo để kiểm tra riêng từng mô hình."
         )
+    counts = ", ".join(f"{name}: {len(notes)}" for name, notes in outputs)
+    warnings.append(
+        f"Thống kê bằng chứng trước hợp nhất — {counts}; "
+        f"sau hợp nhất: {len(fused)} nốt."
+    )
     return fused, pedals, "ensemble_" + "_".join(name for name, _ in outputs), tuple(warnings)
 
 
