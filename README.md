@@ -1,8 +1,8 @@
 # GIA CAT LINH — AI Music Transcriber
 
-A local-first Windows desktop application for turning recorded audio into an editable piano MIDI arrangement.
+A local-first Windows desktop application for turning recorded audio into a pianist-minded, editable piano MIDI arrangement.
 
-**Status: active development / engineering preview.** The project now has a working signal-analysis baseline, a Pianist Intelligence arrangement layer, an optional Basic Pitch polyphonic model adapter, a starter desktop GUI, and Windows build automation. It is not yet a finished commercial-quality transcription system.
+**Status: engineering preview.** The project has an audio-analysis pipeline, a musical reduction/arrangement layer, an optional Basic Pitch adapter, a desktop GUI, and automated Windows packaging. It is not yet a studio-grade transcription product; real-world quality must still be evaluated against varied reference recordings.
 
 ## Current capabilities
 
@@ -11,14 +11,17 @@ A local-first Windows desktop application for turning recorded audio into an edi
 - Estimate tempo and conservative major/minor chord regions.
 - Extract simultaneous pitch candidates with a multi-peak spectral baseline.
 - Optionally use Spotify Basic Pitch for polyphonic note evidence.
-- Reduce detections by confidence and salience rather than blindly preserving every peak.
-- Arrange evidence into right-hand melody and optional left-hand accompaniment.
+- Reduce detections by confidence and salience instead of blindly preserving every peak.
+- Arrange evidence into a right-hand melodic line and optional left-hand accompaniment.
+- Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
-- Start a Windows desktop GUI with backend, density and accompaniment controls.
+- Desktop GUI with an analysis report, warnings, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
+
+The built-in preview uses the Windows Media Control Interface. Audio format support depends on the Windows codecs installed on the computer; MIDI playback depends on the Windows MIDI synthesizer.
 
 ## Install and run
 
-Python 3.10–3.12 are supported. The Windows portable build uses Python 3.10 so Basic Pitch can use its lighter ONNX runtime instead of pulling in TensorFlow.
+Python 3.10–3.12 are supported.
 
 ```powershell
 py -3.11 -m venv .venv
@@ -34,17 +37,17 @@ The built-in spectral analyzer works without a separate AI model. To enable Spot
 pip install basic-pitch
 ```
 
-Basic Pitch supports Windows and Python 3.11 and selects an available inference runtime. Its model weights/runtime are not bundled in the default installation. In the GUI, choose **Tự động (ưu tiên AI)** to use Basic Pitch when installed and fall back to spectral analysis otherwise, or explicitly select either backend.
+Choose **Tự động (ưu tiên AI)** to use Basic Pitch when installed and fall back to spectral analysis otherwise, or explicitly select either backend.
 
-A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The workflow artifact is a portable application folder, not an installer.
+A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The workflow artifact is a portable application folder, not an installer or a single-file EXE. The workflow now performs a startup smoke test on the packaged Windows GUI before uploading it.
 
 ## Pianist Intelligence principles
 
 The arrangement layer is separate from the audio model. It receives note and chord evidence, then:
 
 - Prioritizes confident, salient musical events.
-- Offers simple, balanced and performance density levels.
-- Creates separate right-hand melody and left-hand accompaniment tracks.
+- Offers three arrangement-density settings.
+- Builds a coherent upper melodic line and evidence-based left-hand accompaniment.
 - Adds accompaniment only when chord evidence is sufficiently confident.
 - Avoids pretending uncertain notes or harmony are known facts.
 
@@ -55,8 +58,9 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - The spectral backend is a lightweight multi-peak baseline. It can mistake harmonics for notes and is not reliable on dense orchestral or heavily produced mixes.
 - Basic Pitch is a general polyphonic transcription model, not a piano arranger; its output still needs musical reduction and review.
 - Chord recognition currently compares chroma profiles against major/minor templates. It does not yet understand full harmonic function or complex extensions.
-- The GUI is an initial analysis/export interface. Waveform, spectrogram, piano-roll editing, playback, undo/redo and A/B comparison are still under development.
-- No objective claim of quality is made until benchmark audio with aligned MIDI references has been evaluated.
+- The preview controls rely on Windows' built-in media/MIDI support; unsupported audio codecs may need the external default player.
+- The app currently creates a piano arrangement and verifies its MIDI export; detailed note-level editing, waveform/spectrogram review, undo/redo and A/B comparison remain future work.
+- No objective claim of transcription quality is made until benchmark audio with aligned MIDI references has been evaluated.
 
 ## Engineering roadmap
 
@@ -65,12 +69,14 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Confidence-aware Pianist Intelligence arrangement layer.
 - [x] Multi-peak spectral note evidence and conservative chord estimation.
 - [x] Optional Basic Pitch adapter.
-- [x] Initial desktop GUI and Windows packaging workflow.
+- [x] Desktop GUI, analysis report and Windows packaging.
+- [x] Source-audio and MIDI preview controls through Windows MCI.
+- [x] Windows packaging workflow with GUI startup smoke test.
 - [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
 - [ ] Improve onset, beat, phrase and chord analysis.
 - [ ] Add source separation for dense multi-instrument audio.
-- [ ] Add a dedicated musical review workspace, MIDI event editing, playback, undo/redo and audio overview (designed independently from NARAKA MIDI MASTER).
-- [ ] Validate packaged Windows application on real Windows hardware.
+- [ ] Add a dedicated musical review workspace and MIDI event editing.
+- [ ] Validate packaged application on real user hardware and diverse music.
 
 ## Engineering principles
 

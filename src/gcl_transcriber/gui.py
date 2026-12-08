@@ -1,6 +1,7 @@
 """Desktop workbench for local audio-to-piano transcription."""
 from __future__ import annotations
 
+import ctypes
 import os
 import queue
 import threading
@@ -9,6 +10,55 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .transcription import TranscriptionResult, transcribe_audio
+
+
+class _WindowsMciPlayer:
+    """Use Windows' built-in Media Control Interface for audio and MIDI preview."""
+
+    def __init__(self) -> None:
+        if os.name != "nt":
+            raise OSError("Phát trực tiếp hiện chỉ hỗ trợ Windows.")
+        self._winmm = ctypes.WinDLL("winmm")
+        self._winmm.mciSendStringW.argtypes = [
+            ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p
+        ]
+        self._winmm.mciSendStringW.restype = ctypes.c_uint
+        self._winmm.mciGetErrorStringW.argtypes = [
+            ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint
+        ]
+        self._winmm.mciGetErrorStringW.restype = ctypes.c_int
+        self._alias: str | None = None
+
+    def _send(self, command: str) -> None:
+        error = self._winmm.mciSendStringW(command, None, 0, None)
+        if error:
+            buffer = ctypes.create_unicode_buffer(256)
+            self._winmm.mciGetErrorStringW(error, buffer, len(buffer))
+            raise OSError(buffer.value or f"MCI error {error}")
+
+    def stop(self) -> None:
+        if self._alias is None:
+            return
+        alias = self._alias
+        self._alias = None
+        self._winmm.mciSendStringW(f"stop {alias}", None, 0, None)
+        self._winmm.mciSendStringW(f"close {alias}", None, 0, None)
+
+    def play(self, path: Path, *, midi: bool = False) -> None:
+        self.stop()
+        alias = "gcl_preview"
+        quoted_path = str(path.resolve())
+        command = (
+            f'open "{quoted_path}" type sequencer alias {alias}'
+            if midi else f'open "{quoted_path}" alias {alias}'
+        )
+        self._send(command)
+        self._alias = alias
+        try:
+            self._send(f"play {alias}")
+        except OSError:
+            self.stop()
+            raise
 
 
 class TranscriberApp(tk.Tk):
@@ -22,9 +72,11 @@ class TranscriberApp(tk.Tk):
         self.configure(bg="#101b2b")
         self.source: Path | None = None
         self.output: Path | None = None
+        self._player: _WindowsMciPlayer | None = None
         self._worker_messages: queue.Queue[tuple[str, object]] = queue.Queue()
         self._busy = False
         self._build()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_worker)
 
     def _build(self) -> None:
@@ -58,10 +110,15 @@ class TranscriberApp(tk.Tk):
         action_row = ttk.Frame(source_box)
         action_row.pack(fill="x", pady=(8, 0))
         self.play_source_button = ttk.Button(
-            action_row, text="MỞ / NGHE AUDIO GỐC", command=self._open_source,
-            state="disabled",
+            action_row, text="▶ PHÁT AUDIO", command=self._play_source, state="disabled"
         )
         self.play_source_button.pack(side="left")
+        ttk.Button(action_row, text="DỪNG", command=self._stop_preview).pack(
+            side="left", padx=(8, 0)
+        )
+        ttk.Button(
+            action_row, text="MỞ BẰNG TRÌNH PHÁT MẶC ĐỊNH", command=self._open_source
+        ).pack(side="left", padx=(8, 0))
 
         settings = ttk.LabelFrame(root, text="  2. CÁCH PHÂN TÍCH VÀ PHỐI  ", padding=12)
         settings.pack(fill="x", pady=(0, 12))
@@ -123,10 +180,14 @@ class TranscriberApp(tk.Tk):
         self.report.pack(fill="both", expand=True)
         footer = ttk.Frame(root)
         footer.pack(fill="x", pady=(10, 0))
+        self.play_midi_button = ttk.Button(
+            footer, text="▶ PHÁT MIDI", command=self._play_midi, state="disabled"
+        )
+        self.play_midi_button.pack(side="left")
         self.open_midi_button = ttk.Button(
             footer, text="MỞ MIDI", command=self._open_midi, state="disabled"
         )
-        self.open_midi_button.pack(side="left")
+        self.open_midi_button.pack(side="left", padx=(8, 0))
         self.open_folder_button = ttk.Button(
             footer, text="MỞ THƯ MỤC KẾT QUẢ", command=self._open_output_folder,
             state="disabled",
@@ -162,6 +223,38 @@ class TranscriberApp(tk.Tk):
                 "và tránh tự thêm hợp âm khi tín hiệu không đủ rõ."
             )
 
+    def _get_player(self) -> _WindowsMciPlayer:
+        if self._player is None:
+            self._player = _WindowsMciPlayer()
+        return self._player
+
+    def _play_preview(self, path: Path, *, midi: bool = False) -> None:
+        if not path.exists():
+            messagebox.showerror("Không tìm thấy tệp", str(path))
+            return
+        try:
+            self._get_player().play(path, midi=midi)
+            self.status.set("Đang phát MIDI…" if midi else "Đang phát audio gốc…")
+        except (OSError, AttributeError) as exc:
+            messagebox.showerror(
+                "Không thể phát tệp",
+                f"Windows không mở được định dạng này bằng bộ phát tích hợp.\n\n{exc}\n\n"
+                "Bạn có thể mở tệp bằng trình phát mặc định của Windows.",
+            )
+
+    def _play_source(self) -> None:
+        if self.source:
+            self._play_preview(self.source)
+
+    def _play_midi(self) -> None:
+        if self.output:
+            self._play_preview(self.output, midi=True)
+
+    def _stop_preview(self) -> None:
+        if self._player is not None:
+            self._player.stop()
+        self.status.set("Đã dừng phát.")
+
     def _open_path(self, path: Path) -> None:
         try:
             os.startfile(str(path))  # type: ignore[attr-defined]  # Windows desktop target
@@ -195,13 +288,13 @@ class TranscriberApp(tk.Tk):
         if not output:
             return
 
-        # Snapshot every Tk variable on the UI thread before starting the worker.
         source = self.source
         level = self.level.get()
         use_chords = self.chords.get()
         backend = self.backend.get()
         self._busy = True
         self.run_button.configure(state="disabled")
+        self.play_midi_button.configure(state="disabled")
         self.open_midi_button.configure(state="disabled")
         self.open_folder_button.configure(state="disabled")
         self.status.set("Đang phân tích… Có thể mất vài phút với audio dài.")
@@ -252,6 +345,7 @@ class TranscriberApp(tk.Tk):
 
     def _show_result(self, result: TranscriptionResult) -> None:
         self.output = result.midi_path
+        self.play_midi_button.configure(state="normal")
         self.open_midi_button.configure(state="normal")
         self.open_folder_button.configure(state="normal")
         self.status.set("Hoàn tất. MIDI đã được lưu và kiểm tra bằng cách mở lại.")
@@ -283,6 +377,11 @@ class TranscriberApp(tk.Tk):
             f"Nốt MIDI: {result.exported_notes}\n"
             f"File: {result.midi_path}",
         )
+
+    def _on_close(self) -> None:
+        if self._player is not None:
+            self._player.stop()
+        self.destroy()
 
 
 def main() -> None:
