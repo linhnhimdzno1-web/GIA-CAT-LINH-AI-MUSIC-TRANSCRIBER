@@ -1,8 +1,8 @@
 """Validated audio loading and lightweight signal inspection."""
 
 from dataclasses import dataclass
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 import librosa
 import numpy as np
