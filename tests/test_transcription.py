@@ -583,3 +583,31 @@ def test_ensemble_runner_uses_all_three_models_and_degrades_gracefully(tmp_path,
     assert pedals == []
     assert backend == "ensemble_yourmt3_basic_pitch"
     assert any("transkun" in warning for warning in warnings)
+
+
+
+def test_auto_backend_prefers_ensemble_when_all_three_models_are_installed(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "auto_ensemble.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    notes = [NoteEvidence(67, 0.1, 0.5, confidence=0.9, salience=0.9)]
+    monkeypatch.setattr(transcription, "_all_ensemble_backends_available", lambda: True)
+    monkeypatch.setattr(
+        transcription,
+        "_ensemble_evidence",
+        lambda _path: (notes, [], "ensemble_yourmt3_basic_pitch_transkun", ()),
+    )
+
+    def unexpected_single_model(_path):
+        raise AssertionError("Auto should prefer Ensemble AI when all models are installed")
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", unexpected_single_model)
+
+    result = transcribe_audio(source, tmp_path / "auto_ensemble.mid", use_chords=False)
+
+    assert result.backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert result.detected_notes == 1
