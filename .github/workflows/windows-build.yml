@@ -27,10 +27,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[ai]"
-          python -m pip install pyinstaller
+          python -m pip install pyinstaller pillow
+          python scripts/build_icon.py
       - name: Build Windows executable
         run: |
-          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg run_gui.py
+          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg run_gui.py
       - name: Smoke test Windows GUI startup
         shell: pwsh
         run: |
