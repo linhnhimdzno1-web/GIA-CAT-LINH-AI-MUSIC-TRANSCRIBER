@@ -13,7 +13,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Optionally use Spotify Basic Pitch for general polyphonic note evidence.
 - Optionally use ByteDance Piano Transcription for piano-solo recordings, including onset/offset modeling and sustain-pedal events.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
-- Arrange evidence into a right-hand melodic line and optional left-hand accompaniment.
+- Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a refreshed dark visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
