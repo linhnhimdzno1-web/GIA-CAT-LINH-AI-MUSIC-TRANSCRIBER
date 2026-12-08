@@ -222,6 +222,62 @@ def _transkun_evidence(
     return sorted(notes, key=lambda note: (note.start, note.pitch)), pedals, f"transkun_v2_{device}"
 
 
+def _yourmt3_evidence(
+    audio_path: Path,
+) -> tuple[list[NoteEvidence], list[dict[str, float]], str]:
+    """Run YourMT3 for full-mix multitrack transcription."""
+    try:
+        import torch
+        from mt3_infer import load_model
+    except ImportError as exc:
+        raise RuntimeError(
+            'Chưa cài YourMT3+. Cài bằng: pip install -e ".[multitrack]"'
+        ) from exc
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    audio, _ = librosa.load(str(audio_path), sr=16000, mono=True)
+    if audio.size == 0:
+        raise RuntimeError("Audio không có dữ liệu để nhận dạng.")
+
+    model = load_model("yourmt3", device=device)
+    prediction = model.transcribe(audio, sr=16000)
+    with tempfile.TemporaryDirectory(prefix="gcl_yourmt3_") as folder:
+        predicted_path = Path(folder) / "yourmt3_prediction.mid"
+        prediction.save(str(predicted_path))
+        predicted = pretty_midi.PrettyMIDI(str(predicted_path))
+
+    notes: list[NoteEvidence] = []
+    pedal_controls: list[pretty_midi.ControlChange] = []
+    for instrument in predicted.instruments:
+        if instrument.is_drum:
+            continue
+        for note in instrument.notes:
+            if 21 <= note.pitch <= 108 and note.end > note.start:
+                notes.append(NoteEvidence(
+                    pitch=note.pitch,
+                    start=max(0.0, note.start),
+                    end=note.end,
+                    confidence=0.96,
+                    velocity=int(np.clip(note.velocity, 1, 127)),
+                    salience=0.96,
+                ))
+        pedal_controls.extend(
+            control for control in instrument.control_changes
+            if control.number == 64
+        )
+
+    pedals: list[dict[str, float]] = []
+    pedal_start: float | None = None
+    for control in sorted(pedal_controls, key=lambda item: item.time):
+        if control.value >= 64 and pedal_start is None:
+            pedal_start = control.time
+        elif control.value < 64 and pedal_start is not None:
+            if control.time > pedal_start:
+                pedals.append({"start": pedal_start, "end": control.time})
+            pedal_start = None
+    return sorted(notes, key=lambda note: (note.start, note.pitch)), pedals, f"yourmt3_{device}"
+
+
 def _merge_adjacent_chords(
     chords: list[ChordEvidence], *, max_gap_seconds: float = 0.08
 ) -> list[ChordEvidence]:
@@ -353,8 +409,8 @@ def transcribe_audio(
     backend: str = "auto",
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
-    if backend not in ("auto", "basic_pitch", "spectral", "transkun"):
-        raise ValueError("backend must be auto, basic_pitch, spectral, or transkun")
+    if backend not in ("auto", "basic_pitch", "spectral", "transkun", "yourmt3"):
+        raise ValueError("backend must be auto, basic_pitch, spectral, transkun, or yourmt3")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
     # Tempo estimation is intentionally conservative for short clips: a few
@@ -376,6 +432,8 @@ def transcribe_audio(
     pedal_events: list[dict[str, float]] = []
     if backend == "transkun":
         raw_notes, pedal_events, selected_backend = _transkun_evidence(audio.source)
+    elif backend == "yourmt3":
+        raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
     elif backend in ("auto", "basic_pitch"):
         try:
             raw_notes = _basic_pitch_evidence(audio.source)
@@ -411,7 +469,8 @@ def transcribe_audio(
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
     warnings = (
-        "Transkun V2 chuyên piano solo; không nên dùng làm bộ nhận dạng chính cho bản phối nhiều nhạc cụ.",\n        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
+        "Transkun V2 chuyên piano solo; không nên dùng làm bộ nhận dạng chính cho bản phối nhiều nhạc cụ.",
+        "YourMT3 là mô hình đa nhạc cụ; kết quả nhiều bè cần được nghe và biên tập lại khi chuyển thành piano.",\n        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
         "Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.",
         "Hợp âm chỉ được thêm khi độ tin cậy đủ cao, không tự bịa đệm khi thiếu bằng chứng.",
         *((backend_warning,) if backend_warning else ()),
