@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import importlib.util
 import os
 import queue
 import sys
@@ -157,20 +158,31 @@ class TranscriberApp(tk.Tk):
         self.backend = tk.StringVar(value="auto")
         backend_row = ttk.Frame(settings)
         backend_row.grid(row=1, column=0, sticky="w", pady=(4, 12))
+        piano_ai_available = (
+            importlib.util.find_spec("piano_transcription_inference") is not None
+            and importlib.util.find_spec("torch") is not None
+        )
         for value, label in (
             ("auto", "Tự động (ưu tiên AI)"),
             ("basic_pitch", "Basic Pitch AI (đa âm)"),
             ("piano", "Piano AI chuyên piano solo"),
             ("spectral", "Phân tích phổ (dự phòng)"),
         ):
+            state = "normal" if value != "piano" or piano_ai_available else "disabled"
             ttk.Radiobutton(
-                backend_row, text=label, value=value, variable=self.backend
+                backend_row, text=label, value=value, variable=self.backend, state=state
             ).pack(side="left", padx=(0, 16))
+        if not piano_ai_available:
+            ttk.Label(
+                settings,
+                text="Piano AI chưa được cài trong môi trường này; đây là mô hình bổ sung riêng cho piano solo.",
+                style="Sub.TLabel",
+            ).grid(row=2, column=0, sticky="w", pady=(0, 8))
 
-        ttk.Label(settings, text="Mật độ bản phối").grid(row=2, column=0, sticky="w")
+        ttk.Label(settings, text="Mật độ bản phối").grid(row=3, column=0, sticky="w")
         self.level = tk.StringVar(value="balanced")
         level_row = ttk.Frame(settings)
-        level_row.grid(row=3, column=0, sticky="w", pady=(4, 10))
+        level_row.grid(row=4, column=0, sticky="w", pady=(4, 10))
         for value, label in (
             ("simple", "Đơn giản"),
             ("balanced", "Cân bằng"),
@@ -185,7 +197,7 @@ class TranscriberApp(tk.Tk):
             settings,
             text="Suy luận hợp âm và thêm đệm tay trái (có thể làm thay đổi bản gốc)",
             variable=self.chords,
-        ).grid(row=4, column=0, sticky="w")
+        ).grid(row=5, column=0, sticky="w")
 
         run_row = ttk.Frame(root)
         run_row.pack(fill="x", pady=(0, 10))
