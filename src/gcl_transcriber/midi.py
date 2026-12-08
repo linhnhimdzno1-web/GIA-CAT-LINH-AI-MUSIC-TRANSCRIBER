@@ -1,7 +1,10 @@
 """MIDI construction and round-trip validation."""
 
 from collections.abc import Iterable
+from copy import deepcopy
+import os
 from pathlib import Path
+import tempfile
 
 import pretty_midi
 
@@ -67,17 +70,28 @@ def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
         instrument.notes = sorted(normalized, key=lambda n: (n.start, n.pitch, n.end))
 
 def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) -> Path:
-    """Save, reopen and validate tracks plus every note event."""
+    """Atomically save and verify MIDI without mutating the caller's arrangement.
+
+    A failed round-trip must never delete or partially overwrite an existing
+    destination. The temporary file is created beside the destination so the
+    final os.replace stays on the same filesystem.
+    """
     path = Path(destination).expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
-    _normalize_same_pitch_overlaps(midi)
-    midi.write(str(path))
+    export_copy = deepcopy(midi)
+    _normalize_same_pitch_overlaps(export_copy)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.stem}.", suffix=".verify.mid", dir=path.parent
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
     try:
-        reopened = pretty_midi.PrettyMIDI(str(path))
+        export_copy.write(str(temporary))
+        reopened = pretty_midi.PrettyMIDI(str(temporary))
         # PrettyMIDI omits empty MIDI tracks on serialization/reload. Compare
         # only tracks that actually contain events, preserving event-bearing
         # track identity while allowing a melody-only arrangement.
-        expected_tracks = [track for track in midi.instruments if track.notes]
+        expected_tracks = [track for track in export_copy.instruments if track.notes]
         actual_tracks = [track for track in reopened.instruments if track.notes]
         if len(actual_tracks) != len(expected_tracks):
             raise RuntimeError(
@@ -116,7 +130,8 @@ def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) ->
                         f"start={actual.start:.4f}, end={actual.end:.4f}, "
                         f"velocity={actual.velocity})"
                     )
+        os.replace(temporary, path)
     except Exception:
-        path.unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)
         raise
     return path
