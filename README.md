@@ -95,7 +95,7 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Source-audio and MIDI preview controls through Windows MCI.
 - [x] Windows packaging workflow with GUI startup smoke test.
 - [x] Release-based update checker, SHA-256 package verification and staged Windows updater.
-- [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
+- [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.\n- [x] Experimental three-model evidence fusion with graceful backend degradation and real-audio smoke workflow.
 - [x] Add an optional dedicated piano transcription backend with onset/offset and pedal events.
 - [x] Add conservative beat-aware onset stabilization that avoids hard quantization.
 - [ ] Improve phrase and chord analysis, including inversion and harmonic-function modeling.
