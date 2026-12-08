@@ -19,3 +19,22 @@ def test_export_round_trip(tmp_path):
     reopened = pretty_midi.PrettyMIDI(str(target))
     assert len(reopened.instruments[0].notes) == 1
     assert reopened.instruments[0].notes[0].pitch == 60
+
+
+def test_export_verifies_track_identity_and_note_details(tmp_path):
+    midi = pretty_midi.PrettyMIDI(initial_tempo=96)
+    melody = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    accompaniment = pretty_midi.Instrument(program=0, name="Piano - Left Hand / Accompaniment")
+    melody.notes.append(pretty_midi.Note(91, 72, 0.125, 0.625))
+    accompaniment.notes.append(pretty_midi.Note(58, 48, 0.0, 0.75))
+    midi.instruments.extend([melody, accompaniment])
+
+    target = save_midi_verified(midi, tmp_path / "two_hands.mid")
+    reopened = pretty_midi.PrettyMIDI(str(target))
+
+    assert [track.name for track in reopened.instruments] == [
+        "Piano - Right Hand / Melody",
+        "Piano - Left Hand / Accompaniment",
+    ]
+    assert reopened.instruments[0].notes[0].velocity == 91
+    assert reopened.instruments[1].notes[0].pitch == 48
