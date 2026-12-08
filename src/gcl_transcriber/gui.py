@@ -262,8 +262,8 @@ class TranscriberApp(tk.Tk):
             self.status.set("Đã chọn audio. Hãy chọn cách phối rồi bắt đầu phân tích.")
             self._set_report(
                 "Chưa phân tích.\n\n"
-                "Piano AI dành cho bản thu piano solo; Basic Pitch phù hợp hơn với một nguồn đa âm. "
-                "bộ phân tích phổ là phương án dự phòng. Hợp âm suy luận đang tắt mặc định để không tự thêm nốt không có trong bản thu."
+                "Transkun V2 dành cho bản thu piano solo; Basic Pitch phù hợp hơn với một nguồn đa âm. "
+                "Bộ phân tích phổ là phương án dự phòng. Hợp âm suy luận đang tắt mặc định để không tự thêm nốt không có trong bản thu."
             )
 
     def _get_player(self) -> _WindowsMciPlayer:
