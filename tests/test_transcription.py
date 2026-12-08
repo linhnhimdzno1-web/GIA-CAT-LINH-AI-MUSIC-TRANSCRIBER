@@ -221,7 +221,7 @@ def test_transcription_preserves_simultaneous_upper_chord_voices(tmp_path, monke
     assert {60, 64, 67}.issubset(pitches)
 
 
-def test_dedicated_piano_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatch):
+def test_transkun_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatch):
     import pretty_midi
     import soundfile as sf
 
@@ -237,13 +237,13 @@ def test_dedicated_piano_backend_preserves_chord_and_sustain_pedal(tmp_path, mon
     ]
     monkeypatch.setattr(
         transcription,
-        "_piano_model_evidence",
-        lambda _path: (evidence, [{"start": 0.1, "end": 0.9}], "piano_ai_cpu"),
+        "_transkun_evidence",
+        lambda _path: (evidence, [{"start": 0.1, "end": 0.9}], "transkun_v2_cpu"),
     )
 
     destination = tmp_path / "piano.mid"
     result = transcription.transcribe_audio(
-        source, destination, backend="piano", use_chords=False
+        source, destination, backend="transkun", use_chords=False
     )
 
     midi = pretty_midi.PrettyMIDI(str(destination))
