@@ -185,7 +185,7 @@ def _merge_adjacent_chords(
 
 
 def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEvidence]:
-    """Estimate conservative major/minor chord regions from chroma templates."""
+    """Estimate supported triad and seventh-chord regions from chroma templates."""
     hop = 512
     # Very short clips do not contain enough harmonic context for a stable chord.
     if samples.size < int(sr * 1.25):
@@ -197,10 +197,21 @@ def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEv
     if chroma.size == 0:
         return []
     templates: list[tuple[int, str, np.ndarray]] = []
+    chord_intervals = (
+        ("major", (0, 4, 7)),
+        ("minor", (0, 3, 7)),
+        ("diminished", (0, 3, 6)),
+        ("augmented", (0, 4, 8)),
+        ("sus2", (0, 2, 7)),
+        ("sus4", (0, 5, 7)),
+        ("dominant7", (0, 4, 7, 10)),
+        ("major7", (0, 4, 7, 11)),
+        ("minor7", (0, 3, 7, 10)),
+    )
     for root in range(12):
-        for quality, intervals in (("major", (0, 4, 7)), ("minor", (0, 3, 7))):
+        for quality, intervals in chord_intervals:
             template = np.zeros(12, dtype=np.float32)
-            template[[(root + x) % 12 for x in intervals]] = 1.0
+            template[[(root + interval) % 12 for interval in intervals]] = 1.0
             templates.append((root, quality, template))
     beat_seconds = 60.0 / max(tempo, 40.0)
     window = max(4, round(beat_seconds * 2 * sr / hop))
