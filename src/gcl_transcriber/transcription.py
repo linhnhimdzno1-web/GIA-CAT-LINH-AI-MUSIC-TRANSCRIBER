@@ -55,7 +55,7 @@ def _get_yourmt3_model(device: str):
         if model is None:
             from mt3_infer import load_model
 
-            model = _get_yourmt3_model(device)
+            model = load_model("yourmt3", device=device)
             _YOURMT3_MODELS[device] = model
         return model
 
@@ -257,7 +257,7 @@ def _yourmt3_evidence(
     if audio.size == 0:
         raise RuntimeError("Audio không có dữ liệu để nhận dạng.")
 
-    model = load_model("yourmt3", device=device)
+    model = _get_yourmt3_model(device)
     prediction = model.transcribe(audio, sr=16000)
     with tempfile.TemporaryDirectory(prefix="gcl_yourmt3_") as folder:
         predicted_path = Path(folder) / "yourmt3_prediction.mid"
