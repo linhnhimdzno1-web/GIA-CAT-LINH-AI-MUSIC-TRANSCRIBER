@@ -264,3 +264,44 @@ def test_transkun_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatc
     assert [(event.value, event.time) for event in pedal] == [
         (127, 0.1), (0, 0.9)
     ]
+
+
+def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    import pretty_midi
+
+    from gcl_transcriber.transcription import _transkun_evidence
+
+    source = tmp_path / "input.wav"
+    source.write_bytes(b"mock audio")
+    torch_stub = types.ModuleType("torch")
+    torch_stub.cuda = types.SimpleNamespace(is_available=lambda: False)
+    transkun_stub = types.ModuleType("transkun")
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setitem(sys.modules, "transkun", transkun_stub)
+
+    def fake_run(command, **_kwargs):
+        predicted = pretty_midi.PrettyMIDI()
+        instrument = pretty_midi.Instrument(program=0)
+        instrument.notes.append(
+            pretty_midi.Note(velocity=83, pitch=72, start=0.25, end=0.75)
+        )
+        instrument.control_changes.extend((
+            pretty_midi.ControlChange(number=64, value=127, time=0.2),
+            pretty_midi.ControlChange(number=64, value=0, time=0.9),
+        ))
+        predicted.instruments.append(instrument)
+        predicted.write(command[4])
+        return types.SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    monkeypatch.setattr("gcl_transcriber.transcription.subprocess.run", fake_run)
+
+    notes, pedals, backend = _transkun_evidence(source)
+
+    assert [(note.pitch, note.start, note.end, note.velocity) for note in notes] == [
+        (72, 0.25, 0.75, 83)
+    ]
+    assert pedals == [{"start": 0.2, "end": 0.9}]
+    assert backend == "transkun_v2_cpu"
