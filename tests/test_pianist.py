@@ -20,6 +20,9 @@ def test_reduction_keeps_confident_melody_and_deduplicates():
     ]
     kept, report = reduce_to_musical_essentials(notes, level="balanced")
     assert [n.pitch for n in kept] == [60]
+    assert kept[0].start == 0.0
+    assert kept[0].end == 0.5
+    assert kept[0].velocity == 80
     assert report.removed_duplicates == 1
     assert report.removed_low_value == 2
 
