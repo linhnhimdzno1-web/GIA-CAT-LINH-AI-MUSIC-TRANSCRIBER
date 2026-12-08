@@ -7,6 +7,7 @@ from gcl_transcriber.pianist import (
     NoteEvidence,
     arrange_as_piano,
     reduce_to_musical_essentials,
+    select_melodic_line,
 )
 
 
@@ -65,3 +66,17 @@ def test_low_register_source_notes_are_assigned_to_left_hand():
     ])
     assert [note.pitch for note in midi.instruments[0].notes] == [72]
     assert [note.pitch for note in midi.instruments[1].notes] == [48]
+
+
+def test_melodic_line_prefers_coherent_contour_over_competing_notes():
+    notes = [
+        NoteEvidence(72, 0.00, 0.35, confidence=0.80, salience=0.80),
+        NoteEvidence(60, 0.02, 0.30, confidence=0.95, salience=0.95),
+        NoteEvidence(74, 0.50, 0.82, confidence=0.75, salience=0.75),
+        NoteEvidence(84, 0.52, 0.80, confidence=0.98, salience=0.98),
+        NoteEvidence(90, 1.00, 1.25, confidence=1.00, salience=1.00),
+    ]
+
+    melody = select_melodic_line(notes)
+
+    assert [note.pitch for note in melody] == [72, 74]
