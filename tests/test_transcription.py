@@ -112,3 +112,41 @@ def test_auto_backend_falls_back_when_ai_model_runtime_fails(tmp_path, monkeypat
 
     assert result.backend == "spectral_fallback"
     assert any("Basic Pitch không khả dụng" in warning for warning in result.warnings)
+
+
+def test_chord_estimator_recognizes_major_seventh_template(monkeypatch):
+    from gcl_transcriber import transcription
+
+    chroma = np.zeros((12, 48), dtype=np.float32)
+    chroma[[0, 4, 7, 11], :] = 1.0
+    monkeypatch.setattr(
+        transcription.librosa.feature,
+        "chroma_cqt",
+        lambda **_kwargs: chroma,
+    )
+
+    chords = transcription._estimate_chords(
+        np.ones(22050 * 3, dtype=np.float32), 22050, 120.0
+    )
+
+    assert chords
+    assert all(chord.root == 0 and chord.quality == "major7" for chord in chords)
+
+
+def test_chord_estimator_recognizes_dominant_seventh_template(monkeypatch):
+    from gcl_transcriber import transcription
+
+    chroma = np.zeros((12, 48), dtype=np.float32)
+    chroma[[7, 11, 2, 5], :] = 1.0
+    monkeypatch.setattr(
+        transcription.librosa.feature,
+        "chroma_cqt",
+        lambda **_kwargs: chroma,
+    )
+
+    chords = transcription._estimate_chords(
+        np.ones(22050 * 3, dtype=np.float32), 22050, 120.0
+    )
+
+    assert chords
+    assert all(chord.root == 7 and chord.quality == "dominant7" for chord in chords)
