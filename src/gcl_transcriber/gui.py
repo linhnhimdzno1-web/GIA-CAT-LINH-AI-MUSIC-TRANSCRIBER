@@ -161,6 +161,7 @@ class TranscriberApp(tk.Tk):
         self.backend = tk.StringVar(value="auto")
         backend_row = ttk.Frame(settings)
         backend_row.grid(row=1, column=0, sticky="w", pady=(4, 12))
+        basic_pitch_available = importlib.util.find_spec("basic_pitch") is not None
         torch_available = importlib.util.find_spec("torch") is not None
         transkun_available = (
             importlib.util.find_spec("transkun") is not None and torch_available
@@ -176,7 +177,8 @@ class TranscriberApp(tk.Tk):
             ("spectral", "Phân tích phổ (dự phòng)"),
         ):
             available = (
-                transkun_available if value == "transkun"
+                basic_pitch_available if value == "basic_pitch"
+                else transkun_available if value == "transkun"
                 else yourmt3_available if value == "yourmt3"
                 else True
             )
@@ -184,8 +186,10 @@ class TranscriberApp(tk.Tk):
             ttk.Radiobutton(
                 backend_row, text=label, value=value, variable=self.backend, state=state
             ).pack(side="left", padx=(0, 16))
-        if not transkun_available or not yourmt3_available:
+        if not basic_pitch_available or not transkun_available or not yourmt3_available:
             missing_models = []
+            if not basic_pitch_available:
+                missing_models.append("Basic Pitch (đa âm)")
             if not transkun_available:
                 missing_models.append("Transkun V2 (piano solo)")
             if not yourmt3_available:
