@@ -611,3 +611,36 @@ def test_auto_backend_prefers_ensemble_when_all_three_models_are_installed(tmp_p
 
     assert result.backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert result.detected_notes == 1
+
+
+def test_explicit_ensemble_backend_runs_three_model_fusion(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "explicit_ensemble.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    notes = [NoteEvidence(69, 0.15, 0.55, confidence=0.91, salience=0.9)]
+    calls = []
+
+    def ensemble(_path):
+        calls.append("ensemble")
+        return notes, [], "ensemble_yourmt3_basic_pitch_transkun", ()
+
+    monkeypatch.setattr(transcription, "_ensemble_evidence", ensemble)
+
+    def unexpected_single_model(_path):
+        raise AssertionError("Explicit Ensemble must not fall back to spectral or a single model")
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", unexpected_single_model)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", unexpected_single_model)
+
+    result = transcribe_audio(
+        source, tmp_path / "explicit_ensemble.mid",
+        use_chords=False, backend="ensemble",
+    )
+
+    assert calls == ["ensemble"]
+    assert result.backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert result.detected_notes == 1
