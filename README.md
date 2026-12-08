@@ -13,7 +13,7 @@ A local-first Windows desktop application for turning recorded audio into an edi
 - Optionally use Spotify Basic Pitch for polyphonic note evidence.
 - Reduce detections by confidence and salience rather than blindly preserving every peak.
 - Arrange evidence into right-hand melody and optional left-hand accompaniment.
-- Export MIDI, reopen it and verify the exported note count.
+- Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Start a Windows desktop GUI with backend, density and accompaniment controls.
 
 ## Install and run
@@ -69,7 +69,7 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
 - [ ] Improve onset, beat, phrase and chord analysis.
 - [ ] Add source separation for dense multi-instrument audio.
-- [ ] Add piano-roll editing, playback, undo/redo and visual review.
+- [ ] Add a dedicated musical review workspace, MIDI event editing, playback, undo/redo and audio overview (designed independently from NARAKA MIDI MASTER).
 - [ ] Validate packaged Windows application on real Windows hardware.
 
 ## Engineering principles
