@@ -8,7 +8,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 
 - Import MP3, WAV, FLAC, M4A, OGG and AIFF audio.
 - Load and normalize audio locally.
-- Estimate tempo and conservative major/minor chord regions.
+- Estimate tempo and conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities.
 - Extract simultaneous pitch candidates with a multi-peak spectral baseline.
 - Optionally use Spotify Basic Pitch for polyphonic note evidence.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
@@ -48,7 +48,7 @@ The arrangement layer is separate from the audio model. It receives note and cho
 
 - Prioritizes confident, salient musical events.
 - Offers three arrangement-density settings.
-- Builds a coherent upper melodic line and evidence-based left-hand accompaniment.
+- Builds a coherent upper melodic line, restores a small number of confidence-filtered consonant chord tones, and adds evidence-based left-hand accompaniment.
 - Adds accompaniment only when chord evidence is sufficiently confident.
 - Avoids pretending uncertain notes or harmony are known facts.
 
@@ -58,7 +58,7 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 
 - The spectral backend is a lightweight multi-peak baseline. It can mistake harmonics for notes and is not reliable on dense orchestral or heavily produced mixes.
 - Basic Pitch is a general polyphonic transcription model, not a piano arranger; its output still needs musical reduction and review.
-- Chord recognition currently compares chroma profiles against major/minor templates. It does not yet understand full harmonic function or complex extensions.
+- Chord recognition compares chroma profiles against a limited template library. It does not yet understand full harmonic function, inversions, borrowed chords, or complex extensions.
 - The preview controls rely on Windows' built-in media/MIDI support; unsupported audio codecs may need the external default player.
 - The app currently creates a piano arrangement and verifies its MIDI export; detailed note-level editing, waveform/spectrogram review, undo/redo and A/B comparison remain future work.
 - No objective claim of transcription quality is made until benchmark audio with aligned MIDI references has been evaluated.
@@ -75,7 +75,7 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Windows packaging workflow with GUI startup smoke test.
 - [x] Release-based update checker, SHA-256 package verification and staged Windows updater.
 - [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
-- [ ] Improve onset, beat, phrase and chord analysis.
+- [ ] Improve onset, beat, phrase and chord analysis, including inversion and harmonic-function modeling.
 - [ ] Add source separation for dense multi-instrument audio.
 - [ ] Add a dedicated musical review workspace and MIDI event editing.
 - [ ] Validate packaged application on real user hardware and diverse music.
