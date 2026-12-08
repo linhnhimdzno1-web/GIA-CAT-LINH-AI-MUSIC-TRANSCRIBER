@@ -183,3 +183,39 @@ def test_harmonic_support_does_not_duplicate_melody():
     result = _retain_harmonic_support([lead, octave_duplicate], [lead])
 
     assert result == [lead]
+
+
+
+def test_transcription_preserves_simultaneous_upper_chord_voices(tmp_path, monkeypatch):
+    import pretty_midi
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    sr = 22050
+    source = tmp_path / "polyphonic.wav"
+    samples = np.zeros(sr * 2, dtype=np.float32)
+    sf.write(source, samples, sr)
+
+    # Three notes at the same onset represent a piano chord. A melody-only
+    # selector would retain just one of these notes and destroy the voicing.
+    evidence = [
+        NoteEvidence(60, 0.2, 0.8, confidence=0.95, salience=0.95),
+        NoteEvidence(64, 0.2, 0.8, confidence=0.92, salience=0.90),
+        NoteEvidence(67, 0.2, 0.8, confidence=0.90, salience=0.88),
+    ]
+    monkeypatch.setattr(transcription, "_pitch_evidence", lambda _y, _sr: evidence)
+
+    destination = tmp_path / "polyphonic.mid"
+    transcription.transcribe_audio(
+        source, destination, backend="spectral", use_chords=False
+    )
+
+    exported = pretty_midi.PrettyMIDI(str(destination))
+    pitches = {
+        note.pitch
+        for instrument in exported.instruments
+        for note in instrument.notes
+    }
+    assert {60, 64, 67}.issubset(pitches)
