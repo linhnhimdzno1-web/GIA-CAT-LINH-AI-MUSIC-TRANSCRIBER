@@ -124,7 +124,6 @@ class PianoRollEditor(tk.Toplevel):
         c.configure(scrollregion=(0, 0, width + 40, height + 30))
         for pitch in range(self.MIN_PITCH, self.MAX_PITCH + 1):
             y = self._y(pitch)
-            black = pretty_midi.note_number_to_name(pitch).endswith(("#",))
             c.create_rectangle(0, y, width, y + self.ROW,
                                fill="#111d2e" if pitch % 12 in (1, 3, 6, 8, 10) else "#0d1727",
                                outline="")
@@ -187,6 +186,7 @@ class PianoRollEditor(tk.Toplevel):
         self.selected = (self.track_index, index)
         note = self.track.notes[index]
         self.drag_origin = (x, y, note.start, note.pitch, note.end - note.start)
+        self._drag_before = deepcopy(self.midi)
         self._draw()
 
     def _drag(self, event) -> None:
@@ -208,13 +208,13 @@ class PianoRollEditor(tk.Toplevel):
         self.drag_origin = None
 
     def _snapshot_from_drag(self) -> None:
-        # Capture the post-edit state as an undoable transition by restoring the
-        # original values from the drag origin into the previous history entry.
-        if not hasattr(self, "_drag_before"):
-            return
-        self.undo_stack.append(self._drag_before)
-        self._drag_before = None
-        self.redo_stack.clear()
+        before = getattr(self, "_drag_before", None)
+        if before is not None:
+            self.undo_stack.append(before)
+            if len(self.undo_stack) > 80:
+                self.undo_stack.pop(0)
+            self.redo_stack.clear()
+            self._drag_before = None
 
     def _double_click(self, event) -> None:
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
@@ -232,11 +232,10 @@ class PianoRollEditor(tk.Toplevel):
         self._snapshot()
         start = max((n.end for n in self.track.notes), default=0.0)
         start = round(start / self.snap) * self.snap
-        self.track.notes.append(pretty_midi.Note(76, 60, start, start + self.snap * 2))
+        new_note = pretty_midi.Note(76, 60, start, start + self.snap * 2)
+        self.track.notes.append(new_note)
         self.track.notes.sort(key=lambda n: (n.start, n.pitch))
-        self.selected = (self.track_index, self.track.notes.index(
-            min(self.track.notes, key=lambda n: abs(n.start - start) + abs(n.pitch - 60))
-        ))
+        self.selected = (self.track_index, self.track.notes.index(new_note))
         self._draw()
 
     def _delete(self) -> None:
