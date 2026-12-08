@@ -362,6 +362,7 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
     audio_segment.AudioSegment = types.SimpleNamespace(
         from_file=lambda _path: FakeAudio()
     )
+    soxr_stub = types.ModuleType("soxr")
     torch_stub = types.ModuleType("torch")
     torch_stub.cuda = types.SimpleNamespace(is_available=lambda: False)
     torch_stub.from_numpy = lambda _samples: FakeTensor()
