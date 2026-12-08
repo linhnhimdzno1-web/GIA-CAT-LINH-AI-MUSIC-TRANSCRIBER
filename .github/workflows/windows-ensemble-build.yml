@@ -1,0 +1,52 @@
+name: Windows Ensemble Desktop Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [development]
+    paths:
+      - "src/**"
+      - "pyproject.toml"
+      - "run_gui.py"
+      - "assets/**"
+      - ".github/workflows/windows-ensemble-build.yml"
+
+jobs:
+  build-ensemble:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install all three AI backends
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[ai,piano,multitrack]"
+          python -m pip install pyinstaller pillow
+          python scripts/build_icon.py
+      - name: Verify specialist model packages and Transkun resources
+        run: |
+          python -c "import importlib.util, pathlib, torch; assert importlib.util.find_spec('basic_pitch'); assert importlib.util.find_spec('transkun'); assert importlib.util.find_spec('mt3_infer'); import transkun; p=pathlib.Path(transkun.__file__).parent/'pretrained'; assert (p/'2.0.pt').is_file() and (p/'2.0.conf').is_file(); print('All three model packages present; torch', torch.__version__)"
+      - name: Build full Ensemble Windows application
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_ENSEMBLE_AI --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg --collect-all torch --collect-all torchaudio --collect-all transkun --collect-all mt3_infer --collect-all transformers --collect-all moduleconf --collect-all pydub --collect-all soxr --copy-metadata transkun --copy-metadata transformers run_gui.py
+      - name: Smoke test packaged GUI startup and model-enabled build
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/GIA_CAT_LINH_ENSEMBLE_AI/GIA_CAT_LINH_ENSEMBLE_AI.exe").Path
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          $app.Refresh()
+          if ($app.HasExited) {
+            throw "The packaged Ensemble AI desktop application exited during startup."
+          }
+          Stop-Process -Id $app.Id -Force
+      - name: Upload Ensemble AI portable application folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: GIA-CAT-LINH-Ensemble-Windows
+          path: dist/GIA_CAT_LINH_ENSEMBLE_AI/
+          if-no-files-found: error
