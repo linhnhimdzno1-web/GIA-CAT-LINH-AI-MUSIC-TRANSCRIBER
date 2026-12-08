@@ -9,6 +9,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,6 +40,24 @@ class TranscriptionResult:
     reduction: ReductionReport
     warnings: tuple[str, ...]
     backend: str
+
+
+# Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
+# repeatedly can cost minutes and unnecessarily allocate/free GPU memory.
+_YOURMT3_MODELS: dict[str, object] = {}
+_YOURMT3_MODEL_LOCK = threading.Lock()
+
+
+def _get_yourmt3_model(device: str):
+    """Load YourMT3 once per device for the lifetime of the desktop process."""
+    with _YOURMT3_MODEL_LOCK:
+        model = _YOURMT3_MODELS.get(device)
+        if model is None:
+            from mt3_infer import load_model
+
+            model = _get_yourmt3_model(device)
+            _YOURMT3_MODELS[device] = model
+        return model
 
 
 def _pitch_evidence(samples: np.ndarray, sr: int) -> list[NoteEvidence]:
@@ -228,7 +247,6 @@ def _yourmt3_evidence(
     """Run YourMT3 for full-mix multitrack transcription."""
     try:
         import torch
-        from mt3_infer import load_model
     except ImportError as exc:
         raise RuntimeError(
             'Chưa cài YourMT3+. Cài bằng: pip install -e ".[multitrack]"'
