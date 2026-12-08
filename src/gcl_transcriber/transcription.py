@@ -6,9 +6,9 @@ chords, then delegates musical reduction and arrangement to Pianist Intelligence
 """
 from __future__ import annotations
 
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-import urllib.request
 
 import librosa
 import numpy as np
@@ -215,6 +215,7 @@ def _piano_model_evidence(audio_path: Path) -> tuple[list[NoteEvidence], list[di
         if float(event.get("offset_time", 0)) > float(event.get("onset_time", 0))
     ]
     return notes, pedals, f"piano_ai_{device}"
+
 
 def _merge_adjacent_chords(
     chords: list[ChordEvidence], *, max_gap_seconds: float = 0.08
