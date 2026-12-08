@@ -6,7 +6,9 @@ chords, then delegates musical reduction and arrangement to Pianist Intelligence
 """
 from __future__ import annotations
 
-import urllib.request
+import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -161,61 +163,63 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
 
 
 
-def _piano_model_evidence(audio_path: Path) -> tuple[list[NoteEvidence], list[dict[str, float]], str]:
-    """Run ByteDance's onset/offset piano model and return note/pedal evidence.
-
-    This backend is intended for recordings dominated by acoustic piano, not
-    arbitrary full mixes. The pretrained checkpoint is downloaded on first use.
-    """
+def _transkun_evidence(
+    audio_path: Path,
+) -> tuple[list[NoteEvidence], list[dict[str, float]], str]:
+    """Run Transkun V2 for piano-solo audio and import its note/pedal MIDI."""
     try:
         import torch
-        from piano_transcription_inference import PianoTranscription, sample_rate
+        import transkun  # noqa: F401 - verify the optional model package exists
     except ImportError as exc:
         raise RuntimeError(
-            'Chưa cài mô hình Piano AI. Cài bằng: pip install -e ".[piano]"'
+            'Chưa cài Transkun V2. Cài bằng: pip install -e ".[piano]"'
         ) from exc
 
-    checkpoint = Path.home() / ".cache" / "gcl_transcriber" / "models" / "piano_transcription.pth"
-    checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    if not checkpoint.exists() or checkpoint.stat().st_size < 160_000_000:
-        temporary = checkpoint.with_suffix(".download")
-        url = (
-            "https://zenodo.org/record/4034264/files/"
-            "CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1"
-        )
-        try:
-            urllib.request.urlretrieve(url, temporary)
-            if temporary.stat().st_size < 160_000_000:
-                raise RuntimeError("Tệp mô hình tải về không đầy đủ.")
-            temporary.replace(checkpoint)
-        finally:
-            temporary.unlink(missing_ok=True)
-
-    audio, _ = librosa.load(str(audio_path), sr=sample_rate, mono=True)
-    if audio.size == 0:
-        raise RuntimeError("Audio không có dữ liệu để nhận dạng.")
-
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    transcriber = PianoTranscription(device=device, checkpoint_path=str(checkpoint))
-    prediction = transcriber.transcribe(audio, None)
-    notes: list[NoteEvidence] = []
-    for event in prediction.get("est_note_events", []):
-        start = float(event["onset_time"])
-        end = float(event["offset_time"])
-        pitch = int(event["midi_note"])
-        velocity = int(np.clip(event.get("velocity", 80), 1, 127))
-        if 0 <= pitch <= 127 and start >= 0 and end > start:
-            notes.append(NoteEvidence(
-                pitch=pitch, start=start, end=end,
-                confidence=0.98, velocity=velocity, salience=0.98,
-            ))
-    pedals = [
-        {"start": float(event["onset_time"]), "end": float(event["offset_time"])}
-        for event in prediction.get("est_pedal_events", [])
-        if float(event.get("offset_time", 0)) > float(event.get("onset_time", 0))
-    ]
-    return notes, pedals, f"piano_ai_{device}"
+    with tempfile.TemporaryDirectory(prefix="gcl_transkun_") as folder:
+        predicted_path = Path(folder) / "transkun_prediction.mid"
+        command = [
+            sys.executable, "-m", "transkun.transcribe",
+            str(audio_path), str(predicted_path), "--device", device,
+        ]
+        completed = subprocess.run(
+            command, check=False, capture_output=True, text=True
+        )
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout or "Không có log chi tiết")[-1800:]
+            raise RuntimeError(f"Transkun không thể phân tích audio: {detail}")
+        if not predicted_path.is_file():
+            raise RuntimeError("Transkun kết thúc nhưng không tạo được tệp MIDI.")
 
+        predicted = pretty_midi.PrettyMIDI(str(predicted_path))
+        notes: list[NoteEvidence] = []
+        pedal_controls: list[pretty_midi.ControlChange] = []
+        for instrument in predicted.instruments:
+            for note in instrument.notes:
+                if note.end > note.start:
+                    notes.append(NoteEvidence(
+                        pitch=note.pitch,
+                        start=max(0.0, note.start),
+                        end=note.end,
+                        confidence=0.98,
+                        velocity=int(np.clip(note.velocity, 1, 127)),
+                        salience=0.98,
+                    ))
+            pedal_controls.extend(
+                control for control in instrument.control_changes
+                if control.number == 64
+            )
+
+    pedals: list[dict[str, float]] = []
+    pedal_start: float | None = None
+    for control in sorted(pedal_controls, key=lambda item: item.time):
+        if control.value >= 64 and pedal_start is None:
+            pedal_start = control.time
+        elif control.value < 64 and pedal_start is not None:
+            if control.time > pedal_start:
+                pedals.append({"start": pedal_start, "end": control.time})
+            pedal_start = None
+    return sorted(notes, key=lambda note: (note.start, note.pitch)), pedals, f"transkun_v2_{device}"
 
 def _merge_adjacent_chords(
     chords: list[ChordEvidence], *, max_gap_seconds: float = 0.08
@@ -348,8 +352,8 @@ def transcribe_audio(
     backend: str = "auto",
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
-    if backend not in ("auto", "basic_pitch", "spectral", "piano"):
-        raise ValueError("backend must be auto, basic_pitch, spectral, or piano")
+    if backend not in ("auto", "basic_pitch", "spectral", "transkun"):
+        raise ValueError("backend must be auto, basic_pitch, spectral, or transkun")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
     # Tempo estimation is intentionally conservative for short clips: a few
@@ -369,8 +373,8 @@ def transcribe_audio(
     selected_backend = backend
     backend_warning: str | None = None
     pedal_events: list[dict[str, float]] = []
-    if backend == "piano":
-        raw_notes, pedal_events, selected_backend = _piano_model_evidence(audio.source)
+    if backend == "transkun":
+        raw_notes, pedal_events, selected_backend = _transkun_evidence(audio.source)
     elif backend in ("auto", "basic_pitch"):
         try:
             raw_notes = _basic_pitch_evidence(audio.source)
@@ -406,7 +410,7 @@ def transcribe_audio(
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
     warnings = (
-        "Piano AI chuyên piano solo; không nên dùng làm bộ nhận dạng chính cho bản phối nhiều nhạc cụ.",\n        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
+        "Transkun V2 chuyên piano solo; không nên dùng làm bộ nhận dạng chính cho bản phối nhiều nhạc cụ.",\n        "Basic Pitch là mô hình đa âm tùy chọn; kết quả vẫn cần nghe và chỉnh sửa.",
         "Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.",
         "Hợp âm chỉ được thêm khi độ tin cậy đủ cao, không tự bịa đệm khi thiếu bằng chứng.",
         *((backend_warning,) if backend_warning else ()),
