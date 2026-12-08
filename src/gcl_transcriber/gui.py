@@ -12,6 +12,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .transcription import TranscriptionResult, transcribe_audio
+from .editor import PianoRollEditor
 from .updater import APP_VERSION, check_for_update, install_update
 
 
@@ -243,6 +244,10 @@ class TranscriberApp(tk.Tk):
             footer, text="▶ PHÁT MIDI", command=self._play_midi, state="disabled"
         )
         self.play_midi_button.pack(side="left")
+        self.edit_midi_button = ttk.Button(
+            footer, text="✎ PIANO ROLL", command=self._edit_midi, state="disabled"
+        )
+        self.edit_midi_button.pack(side="left", padx=(8, 0))
         self.open_midi_button = ttk.Button(
             footer, text="MỞ MIDI", command=self._open_midi, state="disabled"
         )
@@ -307,6 +312,19 @@ class TranscriberApp(tk.Tk):
         if self.output:
             self._play_preview(self.output, midi=True)
 
+    def _edit_midi(self) -> None:
+        if not self.output or not self.output.exists():
+            messagebox.showinfo("Chưa có MIDI", "Hãy tạo hoặc mở một bản MIDI trước.")
+            return
+        try:
+            PianoRollEditor(self, self.output, on_saved=self._midi_edited)
+        except Exception as exc:  # noqa: BLE001 - report editor initialization failures
+            messagebox.showerror("Không thể mở Piano Roll", str(exc))
+
+    def _midi_edited(self, path: Path) -> None:
+        self.output = path
+        self.status.set("Đã lưu thay đổi Piano Roll và kiểm tra lại MIDI.")
+
     def _stop_preview(self) -> None:
         if self._player is not None:
             self._player.stop()
@@ -353,6 +371,7 @@ class TranscriberApp(tk.Tk):
         self.run_button.configure(state="disabled")
         self.play_midi_button.configure(state="disabled")
         self.open_midi_button.configure(state="disabled")
+        self.edit_midi_button.configure(state="disabled")
         self.open_folder_button.configure(state="disabled")
         if backend == "yourmt3":
             self.status.set("Đang khởi tạo YourMT3+; lần đầu có thể tải mô hình khoảng 536 MB…")
@@ -422,6 +441,7 @@ class TranscriberApp(tk.Tk):
     def _show_result(self, result: TranscriptionResult) -> None:
         self.output = result.midi_path
         self.play_midi_button.configure(state="normal")
+        self.edit_midi_button.configure(state="normal")
         self.open_midi_button.configure(state="normal")
         self.open_folder_button.configure(state="normal")
         self.status.set("Hoàn tất. MIDI đã được lưu và kiểm tra bằng cách mở lại.")
