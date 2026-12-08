@@ -11,7 +11,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Estimate tempo and conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities.
 - Extract simultaneous pitch candidates with a multi-peak spectral baseline.
 - Optionally use Spotify Basic Pitch for general polyphonic note evidence.
-- Optionally use ByteDance Piano Transcription for piano-solo recordings, including onset/offset modeling and sustain-pedal events.
+- Optionally use Transkun V2 for piano-solo recordings, including onset/offset modeling and sustain-pedal events.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
 - Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
 - Offer simple, balanced and performance density settings.
