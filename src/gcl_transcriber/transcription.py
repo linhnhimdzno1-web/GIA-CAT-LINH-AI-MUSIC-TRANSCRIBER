@@ -221,6 +221,7 @@ def _transkun_evidence(
             pedal_start = None
     return sorted(notes, key=lambda note: (note.start, note.pitch)), pedals, f"transkun_v2_{device}"
 
+
 def _merge_adjacent_chords(
     chords: list[ChordEvidence], *, max_gap_seconds: float = 0.08
 ) -> list[ChordEvidence]:
