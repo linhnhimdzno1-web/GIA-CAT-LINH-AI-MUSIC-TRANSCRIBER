@@ -1,0 +1,228 @@
+"""Pianist-minded musical reduction and piano arrangement.
+
+This deterministic layer does not pretend to transcribe audio. It turns
+probabilistic note/chord evidence from transcription backends into a playable,
+musically prioritized piano sketch.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+
+import pretty_midi
+
+
+@dataclass(frozen=True)
+class NoteEvidence:
+    pitch: int
+    start: float
+    end: float
+    confidence: float = 1.0
+    velocity: int = 80
+    salience: float = 1.0
+
+
+@dataclass(frozen=True)
+class ChordEvidence:
+    start: float
+    end: float
+    root: int
+    quality: str = "major"
+    confidence: float = 1.0
+
+
+@dataclass(frozen=True)
+class ArrangementOptions:
+    level: str = "balanced"
+    tempo_bpm: float = 100.0
+    beats_per_bar: int = 4
+    accompaniment: str = "broken"
+    melody_program: int = 0
+    accompaniment_program: int = 0
+
+
+@dataclass(frozen=True)
+class ReductionReport:
+    input_notes: int
+    kept_notes: int
+    removed_low_value: int
+    removed_duplicates: int
+
+
+_INTERVALS = {
+    "major": (0, 4, 7),
+    "minor": (0, 3, 7),
+    "diminished": (0, 3, 6),
+    "augmented": (0, 4, 8),
+    "sus2": (0, 2, 7),
+    "sus4": (0, 5, 7),
+    "dominant7": (0, 4, 7, 10),
+    "major7": (0, 4, 7, 11),
+    "minor7": (0, 3, 7, 10),
+}
+
+
+def _validate_note(note: NoteEvidence) -> None:
+    if not 0 <= note.pitch <= 127:
+        raise ValueError(f"Invalid MIDI pitch: {note.pitch}")
+    if note.start < 0 or note.end <= note.start:
+        raise ValueError(f"Invalid note interval: {note.start}..{note.end}")
+    if not 0.0 <= note.confidence <= 1.0:
+        raise ValueError("confidence must be between 0 and 1")
+    if not 1 <= note.velocity <= 127:
+        raise ValueError("velocity must be between 1 and 127")
+
+
+def reduce_to_musical_essentials(
+    notes: Iterable[NoteEvidence],
+    *,
+    level: str = "balanced",
+    min_confidence: float = 0.35,
+) -> tuple[list[NoteEvidence], ReductionReport]:
+    """Keep salient, confident notes while suppressing near-duplicate detections.
+
+    Levels trade density for simplicity; no notes are fabricated here.
+    """
+    limits = {"simple": 0.48, "balanced": 0.30, "performance": 0.18}
+    if level not in limits:
+        raise ValueError("level must be simple, balanced, or performance")
+    if not 0.0 <= min_confidence <= 1.0:
+        raise ValueError("min_confidence must be between 0 and 1")
+
+    source = list(notes)
+    for note in source:
+        _validate_note(note)
+
+    candidates = [
+        note for note in source
+        if note.confidence >= min_confidence and note.salience >= limits[level]
+    ]
+    candidates.sort(
+        key=lambda n: (n.start, -(n.confidence * n.salience), -n.end)
+    )
+
+    kept: list[NoteEvidence] = []
+    duplicates = 0
+    for note in candidates:
+        duplicate_index = next(
+            (
+                i for i, old in enumerate(kept)
+                if old.pitch == note.pitch
+                and abs(old.start - note.start) <= 0.045
+                and abs(old.end - note.end) <= 0.12
+            ),
+            None,
+        )
+        if duplicate_index is None:
+            kept.append(note)
+        else:
+            duplicates += 1
+            old = kept[duplicate_index]
+            if note.confidence * note.salience > old.confidence * old.salience:
+                kept[duplicate_index] = note
+
+    kept.sort(key=lambda n: (n.start, n.pitch))
+    return kept, ReductionReport(
+        input_notes=len(source),
+        kept_notes=len(kept),
+        removed_low_value=len(source) - len(candidates),
+        removed_duplicates=duplicates,
+    )
+
+
+def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
+    if quality not in _INTERVALS:
+        quality = "major"
+    root_pc = root % 12
+    base = center + ((root_pc - center) % 12)
+    if base > center + 6:
+        base -= 12
+    return [base + interval for interval in _INTERVALS[quality]]
+
+
+def arrange_as_piano(
+    melody: Sequence[NoteEvidence],
+    chords: Sequence[ChordEvidence] = (),
+    *,
+    options: ArrangementOptions | None = None,
+) -> pretty_midi.PrettyMIDI:
+    """Create a two-hand piano arrangement from selected melody and chord evidence.
+
+    Chord evidence is optional. When absent, the function deliberately avoids
+    inventing harmony and exports a melody-only piano sketch.
+    """
+    settings = options or ArrangementOptions()
+    if not 20 <= settings.tempo_bpm <= 300:
+        raise ValueError("tempo_bpm must be between 20 and 300")
+    if settings.beats_per_bar not in (3, 4, 5, 6, 7, 8, 9, 12):
+        raise ValueError("Unsupported beats_per_bar")
+    if settings.level not in ("simple", "balanced", "performance"):
+        raise ValueError("level must be simple, balanced, or performance")
+    if settings.accompaniment not in ("block", "broken"):
+        raise ValueError("accompaniment must be block or broken")
+
+    for note in melody:
+        _validate_note(note)
+    for chord in chords:
+        if chord.start < 0 or chord.end <= chord.start:
+            raise ValueError("Invalid chord interval")
+        if not 0 <= chord.root <= 11 or not 0 <= chord.confidence <= 1:
+            raise ValueError("Chord root must be pitch class 0..11 and confidence 0..1")
+
+    midi = pretty_midi.PrettyMIDI(initial_tempo=settings.tempo_bpm)
+    right = pretty_midi.Instrument(
+        program=settings.melody_program, name="Piano - Right Hand / Melody"
+    )
+    left = pretty_midi.Instrument(
+        program=settings.accompaniment_program, name="Piano - Left Hand / Accompaniment"
+    )
+
+    for note in sorted(melody, key=lambda n: (n.start, n.pitch)):
+        right.notes.append(
+            pretty_midi.Note(
+                velocity=note.velocity,
+                pitch=note.pitch,
+                start=note.start,
+                end=note.end,
+            )
+        )
+
+    beat = 60.0 / settings.tempo_bpm
+    density = {"simple": 1.0, "balanced": 0.5, "performance": 0.25}[settings.level]
+    for chord in sorted(chords, key=lambda c: c.start):
+        if chord.confidence < 0.4:
+            continue
+        tones = _voicing(chord.root, chord.quality)
+        bass_pitch = max(36, min(52, tones[0] - 12))
+        if settings.accompaniment == "block" or settings.level == "simple":
+            left.notes.append(
+                pretty_midi.Note(velocity=66, pitch=bass_pitch,
+                                 start=chord.start, end=min(chord.end, chord.start + beat * 1.8))
+            )
+            for pitch in tones:
+                left.notes.append(
+                    pretty_midi.Note(velocity=54, pitch=pitch,
+                                     start=chord.start, end=min(chord.end, chord.start + beat * 1.6))
+                )
+        else:
+            step = beat * (2.0 if settings.level == "performance" else 1.0)
+            cursor = chord.start
+            index = 0
+            pattern = [bass_pitch, *tones]
+            while cursor < chord.end - 0.03:
+                pitch = pattern[index % len(pattern)]
+                duration = min(step * 0.88, chord.end - cursor)
+                velocity = 64 if index % len(pattern) == 0 else 49
+                left.notes.append(
+                    pretty_midi.Note(velocity=velocity, pitch=pitch,
+                                     start=cursor, end=cursor + duration)
+                )
+                cursor += step
+                index += 1
+                if density >= 1.0:
+                    break
+
+    right.notes.sort(key=lambda n: (n.start, n.pitch))
+    left.notes.sort(key=lambda n: (n.start, n.pitch))
+    midi.instruments.extend([right, left])
+    return midi
