@@ -6,8 +6,8 @@ musically prioritized piano sketch.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 import pretty_midi
 
