@@ -110,7 +110,7 @@ def open_project(path: str | Path) -> ProjectSession:
                 midi_path.write_bytes(archive.read(midi_entry))
             settings = manifest.get("settings", {})
             if not isinstance(settings, dict):
-                raise ValueError("Project settings must be an object")
+                raise TypeError("Project settings must be an object")
             return ProjectSession(project, audio_path, midi_path, settings)
     except zipfile.BadZipFile as exc:
         raise ValueError("Project file is damaged or is not a valid .gclproj archive") from exc
