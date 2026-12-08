@@ -80,3 +80,15 @@ def test_melodic_line_prefers_coherent_contour_over_competing_notes():
     melody = select_melodic_line(notes)
 
     assert [note.pitch for note in melody] == [72, 74]
+
+
+def test_performance_accompaniment_is_denser_than_balanced():
+    chord = [ChordEvidence(0.0, 4.0, root=0, quality="major", confidence=0.95)]
+    balanced = arrange_as_piano(
+        [], chord, options=ArrangementOptions(level="balanced", tempo_bpm=120)
+    )
+    performance = arrange_as_piano(
+        [], chord, options=ArrangementOptions(level="performance", tempo_bpm=120)
+    )
+
+    assert len(performance.instruments[1].notes) > len(balanced.instruments[1].notes)
