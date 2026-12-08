@@ -72,7 +72,7 @@ class TranscriberApp(tk.Tk):
             return
         self.run_button.configure(state="disabled")
         self.status.set("Đang phân tích âm thanh… vui lòng chờ.")
-        thread = threading.Thread(target=self._worker, args=(output,), daemon=True)
+        level = self.level.get()\n        use_chords = self.chords.get()\n        thread = threading.Thread(\n            target=self._worker, args=(output, level, use_chords), daemon=True\n        )
         thread.start()
 
     def _worker(self, output: str) -> None:
