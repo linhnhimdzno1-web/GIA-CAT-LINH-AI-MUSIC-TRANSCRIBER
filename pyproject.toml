@@ -7,7 +7,7 @@ name = "gia-cat-linh-ai-music-transcriber"
 version = "0.1.0"
 description = "Local-first audio analysis and audio-to-MIDI workbench"
 readme = "README.md"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.10,<3.13"
 dependencies = ["numpy>=1.26,<3", "scipy>=1.12", "librosa>=0.10.2", "soundfile>=0.12", "pretty-midi>=0.2.10", "imageio-ffmpeg>=0.5"]
 
 [project.optional-dependencies]
