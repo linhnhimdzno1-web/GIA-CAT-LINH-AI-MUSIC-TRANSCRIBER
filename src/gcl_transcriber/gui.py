@@ -79,6 +79,7 @@ class TranscriberApp(tk.Tk):
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_worker)
+        self.after(1800, self._check_updates)
 
     def _build(self) -> None:
         style = ttk.Style(self)
