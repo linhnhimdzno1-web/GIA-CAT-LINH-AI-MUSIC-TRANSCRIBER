@@ -441,6 +441,20 @@ def _ensemble_evidence(
     for name, runner in runners:
         try:
             notes, model_pedals, _backend = runner()
+            if name == "transkun":
+                # It is a piano-solo specialist; on a full mix its detections
+                # are corroborating evidence, not high-confidence truth.
+                notes = [
+                    NoteEvidence(
+                        pitch=note.pitch,
+                        start=note.start,
+                        end=note.end,
+                        confidence=min(note.confidence, 0.72),
+                        velocity=note.velocity,
+                        salience=min(note.salience, 0.72),
+                    )
+                    for note in notes
+                ]
             if notes:
                 outputs.append((name, notes))
                 if name == "transkun":
