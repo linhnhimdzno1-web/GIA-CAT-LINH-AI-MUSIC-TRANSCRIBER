@@ -76,15 +76,20 @@ class TranscriberApp(tk.Tk):
         self._player: _WindowsMciPlayer | None = None
         self._worker_messages: queue.Queue[tuple[str, object]] = queue.Queue()
         self._busy = False
+        self._update_checking = False
+        self._silent_update_check = True
         self._build()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_worker)
-        self.after(1800, self._check_updates)
+        self.after(1800, lambda: self._check_updates(silent=True))
 
     def _build(self) -> None:
         style = ttk.Style(self)
         style.theme_use("clam")
         style.configure("TFrame", background="#0b1220")
+        style.configure("Hero.TFrame", background="#13263a")
+        style.configure("HeroTitle.TLabel", background="#13263a", foreground="#82e6d6", font=("Segoe UI", 28, "bold"))
+        style.configure("HeroSub.TLabel", background="#13263a", foreground="#b5c9dc", font=("Segoe UI", 10))
         style.configure("TButton", padding=(11, 9), font=("Segoe UI", 9))
         style.configure("Primary.TButton", padding=(16, 11), font=("Segoe UI", 10, "bold"), background="#167f78", foreground="#ffffff")
         style.map("Primary.TButton", background=[("active", "#21998e"), ("disabled", "#34495a")])
@@ -101,16 +106,16 @@ class TranscriberApp(tk.Tk):
 
         root = ttk.Frame(self, padding=28)
         root.pack(fill="both", expand=True)
-        header = ttk.Frame(root)
-        header.pack(fill="x", pady=(0, 4))
-        brand = ttk.Frame(header)
-        brand.pack(side="left", fill="x", expand=True)
-        ttk.Label(brand, text="GIA CAT LINH", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text=f"VERSION {APP_VERSION}", style="Sub.TLabel").pack(side="right", anchor="n", pady=8)
+        hero = ttk.Frame(root, style="Hero.TFrame", padding=(20, 17))
+        hero.pack(fill="x", pady=(0, 16))
+        hero_top = ttk.Frame(hero, style="Hero.TFrame")
+        hero_top.pack(fill="x")
+        ttk.Label(hero_top, text="GIA CAT LINH", style="HeroTitle.TLabel").pack(side="left")
+        ttk.Label(hero_top, text=f"BUILD {APP_VERSION}", style="HeroSub.TLabel").pack(side="right", anchor="s", pady=8)
         ttk.Label(
-            root, text="AI MUSIC TRANSCRIBER  •  PIANIST INTELLIGENCE",
-            style="Sub.TLabel",
-        ).pack(anchor="w", pady=(3, 18))
+            hero, text="AI MUSIC TRANSCRIBER     /     PIANIST INTELLIGENCE",
+            style="HeroSub.TLabel",
+        ).pack(anchor="w", pady=(2, 0))
 
         source_box = ttk.LabelFrame(root, text="  1. ÂM THANH ĐẦU VÀO  ", padding=12)
         source_box.pack(fill="x", pady=(0, 12))
@@ -344,19 +349,29 @@ class TranscriberApp(tk.Tk):
             self.after(100, self._poll_worker)
             return
 
+        if kind in {"update", "update_error"}:
+            if self._busy:
+                self._worker_messages.put((kind, payload))
+                self.after(500, self._poll_worker)
+                return
+            self._update_checking = False
+            if kind == "update":
+                self._offer_update(payload)
+            elif not self._silent_update_check:
+                messagebox.showerror("Lỗi cập nhật", str(payload))
+            self._silent_update_check = False
+            self.after(100, self._poll_worker)
+            return
+
         self.progress.stop()
         self._busy = False
         self.run_button.configure(state="normal")
-        if kind == "update":
-            self._offer_update(payload)
-        elif kind == "update_error":
-            messagebox.showerror("Lỗi cập nhật", str(payload))
-        elif kind == "success" and isinstance(payload, TranscriptionResult):
+        if kind == "success" and isinstance(payload, TranscriptionResult):
             self._show_result(payload)
         else:
             error = str(payload)
             self.status.set("Phân tích thất bại.")
-            self._set_report(f"Không thể hoàn tất phân tích.\n\nChi tiết: {error}")
+            self._set_report(f"Không thể hoàn tất phân tích.\\n\\nChi tiết: {error}")
             messagebox.showerror("Lỗi phân tích", error)
         self.after(100, self._poll_worker)
 
@@ -395,19 +410,27 @@ class TranscriberApp(tk.Tk):
             f"File: {result.midi_path}",
         )
 
-    def _check_updates(self) -> None:
-        self.status.set("Đang kiểm tra bản cập nhật trên GitHub…")
+    def _check_updates(self, *, silent: bool = False) -> None:
+        if self._update_checking:
+            return
+        self._update_checking = True
+        self._silent_update_check = silent
+        if not silent:
+            self.status.set("Đang kiểm tra bản cập nhật trên GitHub…")
+
         def worker() -> None:
             try:
                 self._worker_messages.put(("update", check_for_update()))
             except Exception as exc:
                 self._worker_messages.put(("update_error", str(exc)))
+
         threading.Thread(target=worker, daemon=True).start()
 
     def _offer_update(self, update: object) -> None:
         if update is None:
-            self.status.set(f"Bạn đang dùng phiên bản mới nhất ({APP_VERSION}).")
-            messagebox.showinfo("Không có bản mới", f"GIA CAT LINH {APP_VERSION} đang là phiên bản mới nhất.")
+            self.status.set(f"Đang dùng phiên bản {APP_VERSION}.")
+            if not self._silent_update_check:
+                messagebox.showinfo("Không có bản mới", f"GIA CAT LINH {APP_VERSION} đang là phiên bản mới nhất.")
             return
         version = getattr(update, "version", "mới")
         if not messagebox.askyesno("Có bản cập nhật mới", f"Đã tìm thấy phiên bản {version}.\\n\\nTải xuống, xác minh SHA-256, sao lưu và cài đặt?"):
@@ -417,6 +440,7 @@ class TranscriberApp(tk.Tk):
             self.destroy()
         except Exception as exc:
             messagebox.showerror("Không thể cập nhật", str(exc))
+            self.status.set("Cập nhật thất bại; phiên bản hiện tại vẫn được giữ nguyên.")
 
     def _on_close(self) -> None:
         if self._player is not None:
