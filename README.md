@@ -48,8 +48,8 @@ The arrangement layer is separate from the audio model. It receives note and cho
 
 - Prioritizes confident, salient musical events.
 - Offers three arrangement-density settings.
-- Builds a coherent upper melodic line, restores a small number of confidence-filtered consonant chord tones, and adds evidence-based left-hand accompaniment.
-- Adds accompaniment only when chord evidence is sufficiently confident.
+- Preserves the complete polyphonic note set returned by the selected transcription backend instead of collapsing simultaneous upper notes into one melody line.
+- Keeps inferred chord accompaniment opt-in, because inferred backing must never silently overwrite the notes actually detected in the recording.
 - Avoids pretending uncertain notes or harmony are known facts.
 
 The intended product is a pianist-like reduction and arrangement, not a forced transcription of every sound in a mix.
