@@ -33,12 +33,17 @@ def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) ->
     midi.write(str(path))
     try:
         reopened = pretty_midi.PrettyMIDI(str(path))
-        if len(reopened.instruments) != len(midi.instruments):
+        # PrettyMIDI omits empty MIDI tracks on serialization/reload. Compare
+        # only tracks that actually contain events, preserving event-bearing
+        # track identity while allowing a melody-only arrangement.
+        expected_tracks = [track for track in midi.instruments if track.notes]
+        actual_tracks = [track for track in reopened.instruments if track.notes]
+        if len(actual_tracks) != len(expected_tracks):
             raise RuntimeError(
-                "MIDI round-trip validation failed: instrument track count changed"
+                "MIDI round-trip validation failed: event-bearing track count changed"
             )
         for index, (expected_track, actual_track) in enumerate(
-            zip(midi.instruments, reopened.instruments, strict=True)
+            zip(expected_tracks, actual_tracks, strict=True)
         ):
             if (
                 expected_track.name != actual_track.name
