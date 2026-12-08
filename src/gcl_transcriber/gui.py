@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import os
 import queue
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -71,6 +72,7 @@ class TranscriberApp(tk.Tk):
         self.geometry("1120x780")
         self.minsize(940, 700)
         self.configure(bg="#101b2b")
+        self._apply_icon()
         self.source: Path | None = None
         self.output: Path | None = None
         self._player: _WindowsMciPlayer | None = None
@@ -82,6 +84,16 @@ class TranscriberApp(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_worker)
         self.after(1800, lambda: self._check_updates(silent=True))
+
+    def _apply_icon(self) -> None:
+        """Load the branded ICO from source checkout or PyInstaller bundle."""
+        bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+        icon_path = bundle_root / "assets" / "gcl_icon.ico"
+        if icon_path.is_file():
+            try:
+                self.iconbitmap(default=str(icon_path))
+            except tk.TclError:
+                pass
 
     def _build(self) -> None:
         style = ttk.Style(self)
