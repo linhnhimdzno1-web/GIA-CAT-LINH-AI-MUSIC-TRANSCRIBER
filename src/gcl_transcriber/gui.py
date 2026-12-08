@@ -1,32 +1,40 @@
-"""Tkinter desktop front end for local audio-to-piano transcription."""
+"""Desktop workbench for local audio-to-piano transcription."""
 from __future__ import annotations
 
+import os
+import queue
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from .transcription import transcribe_audio
+from .transcription import TranscriptionResult, transcribe_audio
 
 
 class TranscriberApp(tk.Tk):
+    """Small, self-contained Windows UI; worker threads never touch Tk widgets."""
+
     def __init__(self) -> None:
         super().__init__()
         self.title("GIA CAT LINH — AI MUSIC TRANSCRIBER")
-        self.geometry("780x540")
-        self.minsize(680, 460)
+        self.geometry("940x720")
+        self.minsize(780, 620)
         self.configure(bg="#101b2b")
         self.source: Path | None = None
+        self.output: Path | None = None
+        self._worker_messages: queue.Queue[tuple[str, object]] = queue.Queue()
+        self._busy = False
         self._build()
+        self.after(100, self._poll_worker)
 
     def _build(self) -> None:
         style = ttk.Style(self)
         style.theme_use("clam")
         style.configure("TFrame", background="#101b2b")
         style.configure("TLabel", background="#101b2b", foreground="#e6edf7")
-        style.configure("Title.TLabel", font=("Segoe UI", 21, "bold"), foreground="#65d6c4")
+        style.configure("Title.TLabel", font=("Segoe UI", 22, "bold"), foreground="#65d6c4")
         style.configure("Sub.TLabel", font=("Segoe UI", 10), foreground="#9db0c8")
-        style.configure("TButton", padding=10)
+        style.configure("TButton", padding=9)
         style.configure("TRadiobutton", background="#101b2b", foreground="#e6edf7")
         style.configure("TCheckbutton", background="#101b2b", foreground="#e6edf7")
 
@@ -35,33 +43,45 @@ class TranscriberApp(tk.Tk):
         ttk.Label(root, text="GIA CAT LINH", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             root, text="AI MUSIC TRANSCRIBER  •  PIANIST INTELLIGENCE",
-            style="Sub.TLabel"
-        ).pack(anchor="w", pady=(3, 24))
+            style="Sub.TLabel",
+        ).pack(anchor="w", pady=(3, 18))
 
-        ttk.Label(root, text="TỆP ÂM THANH").pack(anchor="w")
-        file_row = ttk.Frame(root)
-        file_row.pack(fill="x", pady=(6, 16))
-        self.file_label = ttk.Label(file_row, text="Chưa chọn tệp âm thanh", wraplength=520)
-        self.file_label.pack(side="left", fill="x", expand=True, padx=(0, 12))
-        ttk.Button(file_row, text="MỞ AUDIO", command=self._choose).pack(side="right")
+        source_box = ttk.LabelFrame(root, text="  1. ÂM THANH ĐẦU VÀO  ", padding=12)
+        source_box.pack(fill="x", pady=(0, 12))
+        source_row = ttk.Frame(source_box)
+        source_row.pack(fill="x")
+        self.file_label = ttk.Label(
+            source_row, text="Chưa chọn tệp âm thanh", wraplength=650
+        )
+        self.file_label.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        ttk.Button(source_row, text="MỞ AUDIO", command=self._choose).pack(side="right")
+        action_row = ttk.Frame(source_box)
+        action_row.pack(fill="x", pady=(8, 0))
+        self.play_source_button = ttk.Button(
+            action_row, text="MỞ / NGHE AUDIO GỐC", command=self._open_source,
+            state="disabled",
+        )
+        self.play_source_button.pack(side="left")
 
-        ttk.Label(root, text="BỘ PHÂN TÍCH").pack(anchor="w", pady=(2, 6))
+        settings = ttk.LabelFrame(root, text="  2. CÁCH PHÂN TÍCH VÀ PHỐI  ", padding=12)
+        settings.pack(fill="x", pady=(0, 12))
+        ttk.Label(settings, text="Bộ phân tích").grid(row=0, column=0, sticky="w")
         self.backend = tk.StringVar(value="auto")
-        backend_row = ttk.Frame(root)
-        backend_row.pack(anchor="w")
+        backend_row = ttk.Frame(settings)
+        backend_row.grid(row=1, column=0, sticky="w", pady=(4, 12))
         for value, label in (
             ("auto", "Tự động (ưu tiên AI)"),
             ("basic_pitch", "Basic Pitch AI"),
-            ("spectral", "Phổ âm thanh"),
+            ("spectral", "Phân tích phổ"),
         ):
             ttk.Radiobutton(
                 backend_row, text=label, value=value, variable=self.backend
             ).pack(side="left", padx=(0, 16))
 
-        ttk.Label(root, text="MẬT ĐỘ BẢN PHỐI").pack(anchor="w", pady=(22, 6))
+        ttk.Label(settings, text="Mật độ bản phối").grid(row=2, column=0, sticky="w")
         self.level = tk.StringVar(value="balanced")
-        level_row = ttk.Frame(root)
-        level_row.pack(anchor="w")
+        level_row = ttk.Frame(settings)
+        level_row.grid(row=3, column=0, sticky="w", pady=(4, 10))
         for value, label in (
             ("simple", "Đơn giản"),
             ("balanced", "Cân bằng"),
@@ -73,26 +93,55 @@ class TranscriberApp(tk.Tk):
 
         self.chords = tk.BooleanVar(value=True)
         ttk.Checkbutton(
-            root,
-            text="Nhận diện hợp âm và tạo đệm tay trái khi có đủ bằng chứng",
+            settings,
+            text="Nhận diện hợp âm; chỉ tạo đệm tay trái khi đủ bằng chứng",
             variable=self.chords,
-        ).pack(anchor="w", pady=(20, 16))
+        ).grid(row=4, column=0, sticky="w")
 
+        run_row = ttk.Frame(root)
+        run_row.pack(fill="x", pady=(0, 10))
         self.run_button = ttk.Button(
-            root, text="PHÂN TÍCH VÀ XUẤT PIANO MIDI", command=self._run
+            run_row, text="PHÂN TÍCH VÀ TẠO PIANO MIDI", command=self._run
         )
-        self.run_button.pack(anchor="w", pady=4)
-        self.progress = ttk.Progressbar(root, mode="indeterminate")
-        self.progress.pack(fill="x", pady=(14, 6))
+        self.run_button.pack(side="left")
+        self.progress = ttk.Progressbar(run_row, mode="indeterminate", length=220)
+        self.progress.pack(side="left", fill="x", expand=True, padx=(14, 0))
+
+        report_box = ttk.LabelFrame(root, text="  3. BÁO CÁO PHÂN TÍCH  ", padding=12)
+        report_box.pack(fill="both", expand=True)
         self.status = tk.StringVar(
-            value="Sẵn sàng. Âm thanh được xử lý trực tiếp trên máy tính."
+            value="Sẵn sàng. Chọn audio để bắt đầu; tệp được xử lý trực tiếp trên máy."
         )
-        ttk.Label(root, textvariable=self.status, wraplength=700).pack(anchor="w")
+        ttk.Label(report_box, textvariable=self.status, style="Sub.TLabel").pack(
+            anchor="w", pady=(0, 8)
+        )
+        self.report = tk.Text(
+            report_box, height=12, wrap="word", bg="#0b1421", fg="#e6edf7",
+            insertbackground="#e6edf7", relief="flat", padx=12, pady=10,
+            font=("Segoe UI", 10), state="disabled",
+        )
+        self.report.pack(fill="both", expand=True)
+        footer = ttk.Frame(root)
+        footer.pack(fill="x", pady=(10, 0))
+        self.open_midi_button = ttk.Button(
+            footer, text="MỞ MIDI", command=self._open_midi, state="disabled"
+        )
+        self.open_midi_button.pack(side="left")
+        self.open_folder_button = ttk.Button(
+            footer, text="MỞ THƯ MỤC KẾT QUẢ", command=self._open_output_folder,
+            state="disabled",
+        )
+        self.open_folder_button.pack(side="left", padx=(8, 0))
         ttk.Label(
-            root,
-            text="Gia Cát Linh  |  Basic Pitch là mô hình tùy chọn; có thể cài riêng.",
+            footer, text="Gia Cát Linh  |  Audio → AI → Piano Arrangement → MIDI",
             style="Sub.TLabel",
-        ).pack(side="bottom", anchor="w", pady=(20, 0))
+        ).pack(side="right")
+
+    def _set_report(self, content: str) -> None:
+        self.report.configure(state="normal")
+        self.report.delete("1.0", "end")
+        self.report.insert("1.0", content)
+        self.report.configure(state="disabled")
 
     def _choose(self) -> None:
         name = filedialog.askopenfilename(
@@ -105,9 +154,36 @@ class TranscriberApp(tk.Tk):
         if name:
             self.source = Path(name)
             self.file_label.configure(text=str(self.source))
+            self.play_source_button.configure(state="normal")
+            self.status.set("Đã chọn audio. Hãy chọn cách phối rồi bắt đầu phân tích.")
+            self._set_report(
+                "Chưa phân tích.\n\n"
+                "Ứng dụng sẽ ưu tiên đường giai điệu, giữ hòa âm khi có bằng chứng "
+                "và tránh tự thêm hợp âm khi tín hiệu không đủ rõ."
+            )
+
+    def _open_path(self, path: Path) -> None:
+        try:
+            os.startfile(str(path))  # type: ignore[attr-defined]  # Windows desktop target
+        except (OSError, AttributeError) as exc:
+            messagebox.showerror("Không thể mở tệp", str(exc))
+
+    def _open_source(self) -> None:
+        if self.source and self.source.exists():
+            self._open_path(self.source)
+
+    def _open_midi(self) -> None:
+        if self.output and self.output.exists():
+            self._open_path(self.output)
+
+    def _open_output_folder(self) -> None:
+        if self.output and self.output.parent.exists():
+            self._open_path(self.output.parent)
 
     def _run(self) -> None:
-        if self.source is None:
+        if self._busy:
+            return
+        if self.source is None or not self.source.exists():
             messagebox.showinfo("Chưa có audio", "Hãy chọn một file audio trước.")
             return
         output = filedialog.asksaveasfilename(
@@ -118,53 +194,95 @@ class TranscriberApp(tk.Tk):
         )
         if not output:
             return
+
+        # Snapshot every Tk variable on the UI thread before starting the worker.
         source = self.source
         level = self.level.get()
         use_chords = self.chords.get()
         backend = self.backend.get()
+        self._busy = True
         self.run_button.configure(state="disabled")
-        self.status.set("Đang phân tích âm thanh và xây dựng bản piano…")
-        self.progress.start(12)
-        thread = threading.Thread(
-            target=self._worker,
-            args=(source, output, level, use_chords, backend),
-            daemon=True,
+        self.open_midi_button.configure(state="disabled")
+        self.open_folder_button.configure(state="disabled")
+        self.status.set("Đang phân tích… Có thể mất vài phút với audio dài.")
+        self._set_report(
+            "Đang xử lý audio…\n\n"
+            "1. Trích xuất bằng chứng nốt nhạc\n"
+            "2. Ước lượng nhịp và hòa âm\n"
+            "3. Chọn giai điệu và sắp xếp hai tay\n"
+            "4. Xuất MIDI và kiểm tra khả năng mở lại"
         )
-        thread.start()
+        self.progress.start(12)
+        threading.Thread(
+            target=self._worker,
+            args=(source, Path(output), level, use_chords, backend),
+            daemon=True,
+        ).start()
 
     def _worker(
-        self, source: Path, output: str, level: str,
-        use_chords: bool, backend: str
+        self, source: Path, output: Path, level: str,
+        use_chords: bool, backend: str,
     ) -> None:
         try:
             result = transcribe_audio(
                 source, output, level=level, use_chords=use_chords, backend=backend
             )
-            message = (
-                "Hoàn tất và đã kiểm tra MIDI.\n"
-                f"Bộ phân tích: {result.backend}\n"
-                f"Tempo ước tính: {result.tempo_bpm:.1f} BPM\n"
-                f"Nốt phát hiện: {result.detected_notes} | "
-                f"Nốt MIDI: {result.exported_notes}\n"
-                f"Hợp âm: {result.detected_chords}\n"
-                f"File: {result.midi_path}"
-            )
-            self.after(0, lambda: self._done(message))
-        except Exception as exc:  # noqa: BLE001 - surface backend failures to the user
-            error = str(exc)
-            self.after(0, lambda error=error: self._failed(error))
+            self._worker_messages.put(("success", result))
+        except Exception as exc:  # noqa: BLE001 - display actionable backend errors
+            self._worker_messages.put(("error", str(exc)))
 
-    def _done(self, message: str) -> None:
-        self.progress.stop()
-        self.run_button.configure(state="normal")
-        self.status.set("Đã xuất MIDI và kiểm tra khả năng mở lại file.")
-        messagebox.showinfo("Hoàn tất", message)
+    def _poll_worker(self) -> None:
+        try:
+            kind, payload = self._worker_messages.get_nowait()
+        except queue.Empty:
+            self.after(100, self._poll_worker)
+            return
 
-    def _failed(self, error: str) -> None:
         self.progress.stop()
+        self._busy = False
         self.run_button.configure(state="normal")
-        self.status.set("Phân tích thất bại.")
-        messagebox.showerror("Lỗi phân tích", error)
+        if kind == "success" and isinstance(payload, TranscriptionResult):
+            self._show_result(payload)
+        else:
+            error = str(payload)
+            self.status.set("Phân tích thất bại.")
+            self._set_report(f"Không thể hoàn tất phân tích.\n\nChi tiết: {error}")
+            messagebox.showerror("Lỗi phân tích", error)
+        self.after(100, self._poll_worker)
+
+    def _show_result(self, result: TranscriptionResult) -> None:
+        self.output = result.midi_path
+        self.open_midi_button.configure(state="normal")
+        self.open_folder_button.configure(state="normal")
+        self.status.set("Hoàn tất. MIDI đã được lưu và kiểm tra bằng cách mở lại.")
+        report = [
+            "KẾT QUẢ PHÂN TÍCH",
+            f"Audio dài: {result.duration_seconds:.1f} giây",
+            f"Tempo ước tính: {result.tempo_bpm:.1f} BPM",
+            f"Bộ phân tích thực tế: {result.backend}",
+            "",
+            "BẢN PHỐI PIANO",
+            f"Nốt bằng chứng ban đầu: {result.detected_notes}",
+            f"Nốt sau khi sắp xếp: {result.exported_notes}",
+            f"Vùng hợp âm nhận diện: {result.detected_chords}",
+            f"Nốt giữ lại sau lọc: {result.reduction.kept_notes}",
+            f"Nốt loại do độ tin cậy / giá trị thấp: {result.reduction.removed_low_value}",
+            f"Nốt trùng đã gộp: {result.reduction.removed_duplicates}",
+            "",
+            "TỆP MIDI",
+            str(result.midi_path),
+            "",
+            "LƯU Ý",
+            *[f"• {warning}" for warning in result.warnings],
+        ]
+        self._set_report("\n".join(report))
+        messagebox.showinfo(
+            "Đã tạo Piano MIDI",
+            "Đã xuất và kiểm tra MIDI thành công.\n\n"
+            f"Tempo: {result.tempo_bpm:.1f} BPM\n"
+            f"Nốt MIDI: {result.exported_notes}\n"
+            f"File: {result.midi_path}",
+        )
 
 
 def main() -> None:
