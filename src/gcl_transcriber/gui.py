@@ -415,7 +415,7 @@ class TranscriberApp(tk.Tk):
         else:
             error = str(payload)
             self.status.set("Phân tích thất bại.")
-            self._set_report(f"Không thể hoàn tất phân tích.\\n\\nChi tiết: {error}")
+            self._set_report(f"Không thể hoàn tất phân tích.\n\nChi tiết: {error}")
             messagebox.showerror("Lỗi phân tích", error)
         self.after(100, self._poll_worker)
 
@@ -477,7 +477,7 @@ class TranscriberApp(tk.Tk):
                 messagebox.showinfo("Không có bản mới", f"GIA CAT LINH {APP_VERSION} đang là phiên bản mới nhất.")
             return
         version = getattr(update, "version", "mới")
-        if not messagebox.askyesno("Có bản cập nhật mới", f"Đã tìm thấy phiên bản {version}.\\n\\nTải xuống, xác minh SHA-256, sao lưu và cài đặt?"):
+        if not messagebox.askyesno("Có bản cập nhật mới", f"Đã tìm thấy phiên bản {version}.\n\nTải xuống, xác minh SHA-256, sao lưu và cài đặt?"):
             return
         try:
             install_update(update)
