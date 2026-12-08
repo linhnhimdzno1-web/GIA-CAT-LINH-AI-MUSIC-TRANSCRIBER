@@ -167,10 +167,10 @@ class TranscriberApp(tk.Tk):
                 level_row, text=label, value=value, variable=self.level
             ).pack(side="left", padx=(0, 20))
 
-        self.chords = tk.BooleanVar(value=True)
+        self.chords = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             settings,
-            text="Nhận diện hợp âm; chỉ tạo đệm tay trái khi đủ bằng chứng",
+            text="Suy luận hợp âm và thêm đệm tay trái (có thể làm thay đổi bản gốc)",
             variable=self.chords,
         ).grid(row=4, column=0, sticky="w")
 
