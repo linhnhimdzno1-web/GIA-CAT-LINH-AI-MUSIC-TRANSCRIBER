@@ -108,28 +108,58 @@ def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) ->
                 raise RuntimeError(
                     f"MIDI round-trip validation failed in track {index + 1}"
                 )
+            # MIDI time is quantized to ticks during serialization. Two
+            # events whose source times differ by less than one tick can reopen
+            # at the same timestamp and appear in a different sort order.
+            # Match by event identity and timing tolerance, not list position.
+            unmatched = list(actual_track.notes)
             expected_notes = sorted(
                 expected_track.notes, key=lambda note: (note.start, note.pitch, note.end)
             )
-            actual_notes = sorted(
-                actual_track.notes, key=lambda note: (note.start, note.pitch, note.end)
-            )
-            for expected, actual in zip(expected_notes, actual_notes, strict=True):
-                same_event = (
-                    expected.pitch == actual.pitch
-                    and expected.velocity == actual.velocity
+            for expected in expected_notes:
+                candidates = [
+                    actual for actual in unmatched
+                    if actual.pitch == expected.pitch
+                    and actual.velocity == expected.velocity
                     and abs(expected.start - actual.start) <= 0.012
                     and abs(expected.end - actual.end) <= 0.012
-                )
-                if not same_event:
-                    raise RuntimeError(
-                        "MIDI round-trip validation failed: note mismatch "
-                        f"in track {index + 1} (expected pitch={expected.pitch}, "
-                        f"start={expected.start:.4f}, end={expected.end:.4f}, "
-                        f"velocity={expected.velocity}; actual pitch={actual.pitch}, "
-                        f"start={actual.start:.4f}, end={actual.end:.4f}, "
-                        f"velocity={actual.velocity})"
+                ]
+                if candidates:
+                    actual = min(
+                        candidates,
+                        key=lambda note: abs(expected.start - note.start)
+                        + abs(expected.end - note.end),
                     )
+                    unmatched.remove(actual)
+                    continue
+                actual = min(
+                    unmatched,
+                    key=lambda note: abs(expected.start - note.start)
+                    + abs(expected.end - note.end),
+                    default=None,
+                )
+                if actual is None:
+                    raise RuntimeError(
+                        f"MIDI round-trip validation failed: missing note in track {index + 1} "
+                        f"(pitch={expected.pitch}, start={expected.start:.4f}, "
+                        f"end={expected.end:.4f}, velocity={expected.velocity})"
+                    )
+                raise RuntimeError(
+                    "MIDI round-trip validation failed: note mismatch "
+                    f"in track {index + 1} (expected pitch={expected.pitch}, "
+                    f"start={expected.start:.4f}, end={expected.end:.4f}, "
+                    f"velocity={expected.velocity}; actual pitch={actual.pitch}, "
+                    f"start={actual.start:.4f}, end={actual.end:.4f}, "
+                    f"velocity={actual.velocity})"
+                )
+            if unmatched:
+                extra = unmatched[0]
+                raise RuntimeError(
+                    "MIDI round-trip validation failed: unexpected extra note "
+                    f"in track {index + 1} (pitch={extra.pitch}, "
+                    f"start={extra.start:.4f}, end={extra.end:.4f}, "
+                    f"velocity={extra.velocity})"
+                )
         os.replace(temporary, path)
     except Exception:
         temporary.unlink(missing_ok=True)
