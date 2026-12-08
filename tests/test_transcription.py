@@ -20,6 +20,7 @@ def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     assert result.tempo_bpm >= 40
     assert result.detected_notes >= 1
     assert result.exported_notes >= 1
+    assert result.backend in {"spectral_fallback", "basic_pitch"}
 
 
 def test_pitch_evidence_keeps_simultaneous_chord_tones():
@@ -36,3 +37,13 @@ def test_pitch_evidence_keeps_simultaneous_chord_tones():
 def test_pitch_evidence_ignores_silence():
     notes = _pitch_evidence(np.zeros(22050, dtype=np.float32), 22050)
     assert notes == []
+
+
+def test_transcribe_rejects_unknown_backend(tmp_path):
+    import pytest
+    import soundfile as sf
+
+    source = tmp_path / "silent.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    with pytest.raises(ValueError, match="backend"):
+        transcribe_audio(source, tmp_path / "bad.mid", backend="unknown")
