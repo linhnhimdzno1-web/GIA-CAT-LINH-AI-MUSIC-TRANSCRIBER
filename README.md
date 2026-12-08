@@ -18,7 +18,7 @@ A local-first Windows desktop application for turning recorded audio into an edi
 
 ## Install and run
 
-Python 3.11 is the initial supported development target.
+Python 3.10–3.12 are supported. The Windows portable build uses Python 3.10 so Basic Pitch can use its lighter ONNX runtime instead of pulling in TensorFlow.
 
 ```powershell
 py -3.11 -m venv .venv
