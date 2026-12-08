@@ -408,6 +408,24 @@ def _ensemble_consensus(
     return sorted(fused, key=lambda note: (note.start, note.pitch))
 
 
+
+def _release_ensemble_model_memory(name: str) -> None:
+    """Free each heavyweight model before loading the next one on a 6 GB GPU."""
+    import gc
+
+    if name == "yourmt3":
+        _YOURMT3_MODELS.clear()
+    elif name == "transkun":
+        _TRANSKUN_MODELS.clear()
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except ImportError:
+        pass
+
+
 def _ensemble_evidence(
     audio_path: Path,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
@@ -431,6 +449,8 @@ def _ensemble_evidence(
                 warnings.append(f"{name}: mô hình không phát hiện nốt.")
         except Exception as exc:  # noqa: BLE001 - ensemble degrades gracefully
             warnings.append(f"{name}: không chạy được ({type(exc).__name__}: {exc}).")
+        finally:
+            _release_ensemble_model_memory(name)
     if not outputs:
         raise RuntimeError(
             "Cả ba mô hình trong Ensemble AI đều không chạy được. "
