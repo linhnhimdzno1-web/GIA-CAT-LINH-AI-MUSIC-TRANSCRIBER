@@ -1,10 +1,11 @@
 import numpy as np
-import soundfile as sf
 
-from gcl_transcriber.transcription import transcribe_audio
+from gcl_transcriber.transcription import _pitch_evidence, transcribe_audio
 
 
 def test_transcribe_sine_audio_to_verified_midi(tmp_path):
+    import soundfile as sf
+
     sr = 22050
     time = np.arange(sr * 2) / sr
     audio = 0.3 * np.sin(2 * np.pi * 440 * time)
@@ -19,3 +20,19 @@ def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     assert result.tempo_bpm >= 40
     assert result.detected_notes >= 1
     assert result.exported_notes >= 1
+
+
+def test_pitch_evidence_keeps_simultaneous_chord_tones():
+    sr = 22050
+    time = np.arange(sr * 2) / sr
+    frequencies = (261.63, 329.63, 392.00)
+    audio = sum(0.2 * np.sin(2 * np.pi * hz * time) for hz in frequencies)
+    notes = _pitch_evidence(audio.astype(np.float32), sr)
+
+    pitches = {note.pitch for note in notes if note.end - note.start > 0.5}
+    assert {60, 64, 67}.issubset(pitches)
+
+
+def test_pitch_evidence_ignores_silence():
+    notes = _pitch_evidence(np.zeros(22050, dtype=np.float32), 22050)
+    assert notes == []
