@@ -10,7 +10,8 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Load and normalize audio locally.
 - Estimate tempo and conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities.
 - Extract simultaneous pitch candidates with a multi-peak spectral baseline.
-- Optionally use Spotify Basic Pitch for polyphonic note evidence.
+- Optionally use Spotify Basic Pitch for general polyphonic note evidence.
+- Optionally use ByteDance Piano Transcription for piano-solo recordings, including onset/offset modeling and sustain-pedal events.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
 - Arrange evidence into a right-hand melodic line and optional left-hand accompaniment.
 - Offer simple, balanced and performance density settings.
@@ -75,7 +76,8 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Windows packaging workflow with GUI startup smoke test.
 - [x] Release-based update checker, SHA-256 package verification and staged Windows updater.
 - [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.
-- [ ] Improve onset, beat, phrase and chord analysis, including inversion and harmonic-function modeling.
+- [x] Add an optional dedicated piano transcription backend with onset/offset and pedal events.
+- [ ] Improve beat, phrase and chord analysis, including inversion and harmonic-function modeling.
 - [ ] Add source separation for dense multi-instrument audio.
 - [ ] Add a dedicated musical review workspace and MIDI event editing.
 - [ ] Validate packaged application on real user hardware and diverse music.
