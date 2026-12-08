@@ -89,7 +89,29 @@ def test_adjacent_identical_chords_merge_into_one_harmonic_phrase():
     assert merged[1].root == 7
 
 
-def test_auto_backend_falls_back_when_ai_model_runtime_fails(tmp_path, monkeypatch):
+def test_auto_backend_falls_back_to_basic_pitch_when_multitrack_fails(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "fallback.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    evidence = [NoteEvidence(69, 0.0, 0.5)]
+
+    def fail_multitrack(_path):
+        raise OSError("multitrack runtime unavailable")
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", fail_multitrack)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", lambda _path: evidence)
+
+    result = transcribe_audio(source, tmp_path / "fallback.mid", use_chords=False)
+
+    assert result.backend == "basic_pitch"
+    assert any("YourMT3+ không khả dụng" in warning for warning in result.warnings)
+
+
+def test_auto_backend_falls_back_to_spectral_when_all_ai_models_fail(tmp_path, monkeypatch):
     import soundfile as sf
 
     from gcl_transcriber import transcription
@@ -101,6 +123,7 @@ def test_auto_backend_falls_back_when_ai_model_runtime_fails(tmp_path, monkeypat
     def fail_ai(_path):
         raise OSError("model runtime unavailable")
 
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", fail_ai)
     monkeypatch.setattr(transcription, "_basic_pitch_evidence", fail_ai)
     monkeypatch.setattr(
         transcription,
@@ -111,7 +134,33 @@ def test_auto_backend_falls_back_when_ai_model_runtime_fails(tmp_path, monkeypat
     result = transcribe_audio(source, tmp_path / "fallback.mid", use_chords=False)
 
     assert result.backend == "spectral_fallback"
-    assert any("Basic Pitch không khả dụng" in warning for warning in result.warnings)
+    assert any("YourMT3+ và Basic Pitch" in warning for warning in result.warnings)
+
+
+def test_auto_backend_prefers_full_mix_model_when_available(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "full_mix.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    evidence = [NoteEvidence(64, 0.0, 0.5)]
+    monkeypatch.setattr(
+        transcription,
+        "_yourmt3_evidence",
+        lambda _path: (evidence, [], "yourmt3_cpu"),
+    )
+
+    def unexpected_basic_pitch(_path):
+        raise AssertionError("Basic Pitch must not run when YourMT3+ succeeds")
+
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", unexpected_basic_pitch)
+
+    result = transcribe_audio(source, tmp_path / "full_mix.mid", use_chords=False)
+
+    assert result.backend == "yourmt3_cpu"
+    assert result.detected_notes == 1
 
 
 def test_chord_estimator_recognizes_major_seventh_template(monkeypatch):
