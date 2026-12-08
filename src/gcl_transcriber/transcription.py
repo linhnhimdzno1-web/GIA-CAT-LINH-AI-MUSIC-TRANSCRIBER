@@ -21,6 +21,7 @@ from .pianist import (
     ReductionReport,
     arrange_as_piano,
     reduce_to_musical_essentials,
+    select_melodic_line,
 )
 
 
@@ -264,9 +265,15 @@ def transcribe_audio(
     else:
         raw_notes = _pitch_evidence(samples, audio.sample_rate)
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
+    # Keep low-register evidence as bass, but reduce the upper register to a
+    # coherent melodic voice. Chords remain a separate evidence-based layer.
+    bass_notes = [note for note in selected if note.pitch < 55]
+    upper_notes = [note for note in selected if note.pitch >= 55]
+    melody_line = select_melodic_line(upper_notes)
+    arrangement_notes = [*bass_notes, *melody_line]
     chords = _estimate_chords(samples, audio.sample_rate, tempo) if use_chords else []
     midi = arrange_as_piano(
-        selected, chords,
+        arrangement_notes, chords,
         options=ArrangementOptions(level=level, tempo_bpm=tempo, accompaniment="broken"),
     )
     destination = save_midi_verified(midi, output_path)
