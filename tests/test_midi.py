@@ -94,8 +94,8 @@ def test_export_collapses_duplicate_same_pitch_same_onset(tmp_path):
     assert reopened.instruments[0].notes[0].end == pytest.approx(0.8, abs=0.005)
 
 def test_failed_round_trip_keeps_existing_destination_and_cleans_temp(tmp_path, monkeypatch):
-    from unittest.mock import patch
     import gcl_transcriber.midi as midi_module
+    from unittest.mock import patch
 
     midi = build_midi([(60, 0.0, 0.5, 90)])
     target = tmp_path / "already-good.mid"
@@ -105,9 +105,8 @@ def test_failed_round_trip_keeps_existing_destination_and_cleans_temp(tmp_path, 
         midi_module.pretty_midi,
         "PrettyMIDI",
         side_effect=RuntimeError("forced read-back failure"),
-    ):
-        with pytest.raises(RuntimeError, match="forced read-back failure"):
-            save_midi_verified(midi, target)
+    ), pytest.raises(RuntimeError, match="forced read-back failure"):
+        save_midi_verified(midi, target)
 
     assert target.read_bytes() == b"previous-valid-output"
     assert sorted(path.name for path in tmp_path.iterdir()) == ["already-good.mid"]
