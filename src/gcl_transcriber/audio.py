@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+import subprocess
 
 import librosa
 import numpy as np
@@ -36,7 +37,32 @@ def load_audio(path: str | Path, sample_rate: int = 22050) -> AudioBuffer:
         raise FileNotFoundError(f"Audio file does not exist: {source}")
     if source.suffix.lower() not in SUPPORTED_SUFFIXES:
         raise ValueError(f"Unsupported audio format: {source.suffix}")
-    samples, actual_rate = librosa.load(source, sr=sample_rate, mono=True)
+    try:
+        samples, actual_rate = librosa.load(source, sr=sample_rate, mono=True)
+    except Exception as decode_error:  # noqa: BLE001 - retry with bundled FFmpeg
+        try:
+            import imageio_ffmpeg
+
+            command = [
+                imageio_ffmpeg.get_ffmpeg_exe(),
+                "-v", "error",
+                "-i", str(source),
+                "-f", "f32le",
+                "-acodec", "pcm_f32le",
+                "-ac", "1",
+                "-ar", str(sample_rate),
+                "pipe:1",
+            ]
+            decoded = subprocess.run(
+                command, check=True, capture_output=True, timeout=900
+            )
+            samples = np.frombuffer(decoded.stdout, dtype="<f4").copy()
+            actual_rate = sample_rate
+        except Exception as ffmpeg_error:  # noqa: BLE001 - return a useful combined error
+            raise RuntimeError(
+                f"Không thể giải mã audio bằng librosa hoặc FFmpeg: "
+                f"{decode_error}; {ffmpeg_error}"
+            ) from ffmpeg_error
     if samples.size == 0:
         raise ValueError("Audio file contains no decodable samples")
     samples = np.asarray(samples, dtype=np.float32)
