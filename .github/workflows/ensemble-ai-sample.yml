@@ -27,7 +27,7 @@ jobs:
       - name: Run unit tests
         run: python -m pip install pytest && python -m pytest
       - name: Transcribe committed MP3 with Ensemble AI
-        run: python scripts/smoke_transcribe_yourmt3_sample.py --backend ensemble
+        run: python scripts/smoke_transcribe_yourmt3_sample.py --backend ensemble --output artifacts/sample-transcription/Du_Thien_Te_Ensemble.mid
       - name: Upload ensemble MIDI and diagnostics
         uses: actions/upload-artifact@v4
         with:
