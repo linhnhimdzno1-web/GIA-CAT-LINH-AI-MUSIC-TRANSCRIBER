@@ -421,7 +421,7 @@ class TranscriberApp(tk.Tk):
         def worker() -> None:
             try:
                 self._worker_messages.put(("update", check_for_update()))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - surfaced to the desktop UI
                 self._worker_messages.put(("update_error", str(exc)))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -438,7 +438,7 @@ class TranscriberApp(tk.Tk):
         try:
             install_update(update)
             self.destroy()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - show updater failure in the UI
             messagebox.showerror("Không thể cập nhật", str(exc))
             self.status.set("Cập nhật thất bại; phiên bản hiện tại vẫn được giữ nguyên.")
 
