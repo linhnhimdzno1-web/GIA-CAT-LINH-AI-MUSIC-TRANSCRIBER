@@ -15,6 +15,7 @@ dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5"]
 ml = ["torch>=2.3", "torchaudio>=2.3"]
 ai = ["basic-pitch>=0.3.3"]
 piano = ["transkun==2.0.1"]
+multitrack = ["mt3-infer[torch] @ git+https://github.com/openmirlab/mt3-infer.git"]
 
 [project.scripts]
 gcl-transcriber = "gcl_transcriber.cli:main"
