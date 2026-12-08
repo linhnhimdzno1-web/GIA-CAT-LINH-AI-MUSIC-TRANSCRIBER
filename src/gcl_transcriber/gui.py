@@ -12,6 +12,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .editor import PianoRollEditor
+from .project import open_project, save_project
 from .transcription import TranscriptionResult, transcribe_audio
 from .updater import APP_VERSION, check_for_update, install_update
 
@@ -83,6 +84,7 @@ class TranscriberApp(tk.Tk):
         self._update_checking = False
         self._silent_update_check = True
         self._build()
+        self._build_project_menu()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_worker)
         self.after(1800, lambda: self._check_updates(silent=True))
@@ -259,6 +261,86 @@ class TranscriberApp(tk.Tk):
         self.open_folder_button.pack(side="left", padx=(8, 0))
         ttk.Button(footer, text="KIỂM TRA CẬP NHẬT", command=self._check_updates, style="Quiet.TButton").pack(side="right")
         ttk.Label(footer, text="Gia Cát Linh  |  Audio → AI → Piano Arrangement → MIDI", style="Sub.TLabel").pack(side="right", padx=(0, 14))
+
+    def _build_project_menu(self) -> None:
+        menu = tk.Menu(self)
+        project_menu = tk.Menu(menu, tearoff=False)
+        project_menu.add_command(label="Mở dự án…", command=self._open_project)
+        project_menu.add_command(label="Lưu dự án…", command=self._save_project)
+        menu.add_cascade(label="Dự án", menu=project_menu)
+        self.configure(menu=menu)
+
+    def _save_project(self) -> None:
+        if self._busy:
+            messagebox.showinfo("Đang phân tích", "Hãy đợi quá trình phân tích hoàn tất.")
+            return
+        if self.source is None or not self.source.is_file():
+            messagebox.showinfo("Chưa có audio", "Hãy chọn audio trước khi lưu dự án.")
+            return
+        destination = filedialog.asksaveasfilename(
+            title="Lưu dự án GIA CAT LINH",
+            defaultextension=".gclproj",
+            initialfile=f"{self.source.stem}_GiaCatLinh.gclproj",
+            filetypes=[("GIA CAT LINH Project", "*.gclproj")],
+        )
+        if not destination:
+            return
+        try:
+            project = save_project(
+                destination,
+                audio_path=self.source,
+                midi_path=self.output if self.output and self.output.is_file() else None,
+                settings={
+                    "backend": self.backend.get(),
+                    "level": self.level.get(),
+                    "chords": self.chords.get(),
+                },
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("Không thể lưu dự án", str(exc))
+            return
+        self.status.set(f"Đã lưu dự án độc lập: {project}")
+        messagebox.showinfo(
+            "Đã lưu dự án",
+            "Dự án đã đóng gói audio gốc, MIDI hiện tại (nếu có) và thiết lập phân tích. "
+            "Bạn có thể chuyển tệp .gclproj sang máy khác.",
+        )
+
+    def _open_project(self) -> None:
+        if self._busy:
+            messagebox.showinfo("Đang phân tích", "Hãy đợi quá trình phân tích hoàn tất.")
+            return
+        name = filedialog.askopenfilename(
+            title="Mở dự án GIA CAT LINH",
+            filetypes=[("GIA CAT LINH Project", "*.gclproj"), ("All files", "*.*")],
+        )
+        if not name:
+            return
+        try:
+            session = open_project(name)
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("Không thể mở dự án", str(exc))
+            return
+        self.source = session.audio_path
+        self.output = session.midi_path
+        self.file_label.configure(text=f"{self.source.name}  ·  Dự án: {session.project_path.name}")
+        self.play_source_button.configure(state="normal")
+        self.backend.set(session.settings.get("backend", "auto"))
+        self.level.set(session.settings.get("level", "balanced"))
+        self.chords.set(bool(session.settings.get("chords", False)))
+        has_midi = self.output is not None and self.output.is_file()
+        for button in (self.play_midi_button, self.edit_midi_button,
+                       self.open_midi_button, self.open_folder_button):
+            button.configure(state="normal" if has_midi else "disabled")
+        self.status.set("Đã mở dự án. Audio và MIDI đã được khôi phục từ tệp đóng gói.")
+        self._set_report(
+            "DỰ ÁN ĐÃ MỞ\\n\\n"
+            f"Audio: {self.source}\\n"
+            f"MIDI: {self.output if has_midi else 'Chưa có MIDI'}\\n"
+            f"Bộ phân tích: {self.backend.get()}\\n"
+            f"Mật độ bản phối: {self.level.get()}\\n"
+            f"Suy luận hợp âm: {'Bật' if self.chords.get() else 'Tắt'}"
+        )
 
     def _set_report(self, content: str) -> None:
         self.report.configure(state="normal")
