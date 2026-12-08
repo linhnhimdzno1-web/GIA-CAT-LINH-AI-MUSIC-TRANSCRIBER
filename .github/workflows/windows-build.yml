@@ -12,6 +12,7 @@ on:
       - "src/**"
       - "pyproject.toml"
       - "run_gui.py"
+      - "scripts/**"
       - ".github/workflows/windows-build.yml"
 
 jobs:
@@ -29,6 +30,8 @@ jobs:
           python -m pip install -e ".[ai]"
           python -m pip install pyinstaller pillow
           python scripts/build_icon.py
+      - name: Transcribe committed real-world MP3 sample
+        run: python scripts/smoke_transcribe_sample.py
       - name: Build Windows executable
         run: |
           pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg run_gui.py
@@ -43,6 +46,14 @@ jobs:
             throw "The packaged desktop application exited during startup."
           }
           Stop-Process -Id $app.Id -Force
+      - name: Upload real-audio MIDI smoke-test result
+        uses: actions/upload-artifact@v4
+        with:
+          name: GIA-CAT-LINH-Sample-MIDI
+          path: |
+            artifacts/sample-transcription/Du_Thien_Te_BasicPitch.mid
+            artifacts/sample-transcription/Du_Thien_Te_BasicPitch.json
+          if-no-files-found: error
       - name: Upload portable application folder
         uses: actions/upload-artifact@v4
         with:
