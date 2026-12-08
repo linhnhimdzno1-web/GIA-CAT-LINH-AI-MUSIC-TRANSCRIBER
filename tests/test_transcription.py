@@ -90,9 +90,9 @@ def test_adjacent_identical_chords_merge_into_one_harmonic_phrase():
 
 
 def test_auto_backend_falls_back_when_ai_model_runtime_fails(tmp_path, monkeypatch):
-    import soundfile as sf
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
+    import soundfile as sf
 
     source = tmp_path / "fallback.wav"
     sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
