@@ -199,6 +199,24 @@ def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
     return [base + interval for interval in _INTERVALS[quality]]
 
 
+
+def _expressive_velocity(
+    velocity: int, start: float, beat_seconds: float, beats_per_bar: int
+) -> int:
+    """Apply restrained metrical accents while preserving source dynamics."""
+    beat_position = start / beat_seconds
+    beat_index = round(beat_position)
+    phase_error = abs(beat_position - beat_index)
+    if phase_error > 0.22:
+        adjustment = -2
+    elif beat_index % beats_per_bar == 0:
+        adjustment = 6
+    elif beat_index % beats_per_bar == 2:
+        adjustment = 3
+    else:
+        adjustment = 0
+    return max(1, min(127, velocity + adjustment))
+
 def arrange_as_piano(
     melody: Sequence[NoteEvidence],
     chords: Sequence[ChordEvidence] = (),
@@ -242,7 +260,9 @@ def arrange_as_piano(
         target = left if note.pitch < 55 else right
         target.notes.append(
             pretty_midi.Note(
-                velocity=note.velocity,
+                velocity=_expressive_velocity(
+                    note.velocity, note.start, beat, settings.beats_per_bar
+                ),
                 pitch=note.pitch,
                 start=note.start,
                 end=note.end,
