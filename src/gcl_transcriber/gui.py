@@ -169,15 +169,20 @@ class TranscriberApp(tk.Tk):
         yourmt3_available = (
             importlib.util.find_spec("mt3_infer") is not None and torch_available
         )
+        ensemble_available = (
+            basic_pitch_available and transkun_available and yourmt3_available
+        )
         for value, label in (
             ("auto", "Tự động (ưu tiên AI)"),
+            ("ensemble", "Ensemble AI (3 mô hình)"),
             ("basic_pitch", "Basic Pitch AI (đa âm)"),
             ("transkun", "Transkun V2 — piano solo"),
             ("yourmt3", "YourMT3+ — full mix"),
             ("spectral", "Phân tích phổ (dự phòng)"),
         ):
             available = (
-                basic_pitch_available if value == "basic_pitch"
+                ensemble_available if value == "ensemble"
+                else basic_pitch_available if value == "basic_pitch"
                 else transkun_available if value == "transkun"
                 else yourmt3_available if value == "yourmt3"
                 else True
@@ -459,7 +464,9 @@ class TranscriberApp(tk.Tk):
         self.open_midi_button.configure(state="disabled")
         self.edit_midi_button.configure(state="disabled")
         self.open_folder_button.configure(state="disabled")
-        if backend == "yourmt3":
+        if backend == "ensemble":
+            self.status.set("Đang chạy Ensemble AI: YourMT3+ → Basic Pitch → Transkun…")
+        elif backend == "yourmt3":
             self.status.set("Đang khởi tạo YourMT3+; lần đầu có thể tải mô hình khoảng 536 MB…")
         elif backend == "transkun":
             self.status.set("Đang khởi tạo Transkun V2 cho piano solo…")
