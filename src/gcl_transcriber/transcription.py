@@ -158,6 +158,31 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
     return notes
 
 
+def _merge_adjacent_chords(
+    chords: list[ChordEvidence], *, max_gap_seconds: float = 0.08
+) -> list[ChordEvidence]:
+    """Join adjacent windows with identical harmony into one phrase-level region."""
+    if not chords:
+        return []
+    merged: list[ChordEvidence] = [chords[0]]
+    for chord in chords[1:]:
+        previous = merged[-1]
+        same_harmony = (
+            chord.root == previous.root and chord.quality == previous.quality
+        )
+        if same_harmony and chord.start <= previous.end + max_gap_seconds:
+            merged[-1] = ChordEvidence(
+                start=previous.start,
+                end=max(previous.end, chord.end),
+                root=previous.root,
+                quality=previous.quality,
+                confidence=min(previous.confidence, chord.confidence),
+            )
+        else:
+            merged.append(chord)
+    return merged
+
+
 def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEvidence]:
     """Estimate conservative major/minor chord regions from chroma templates."""
     hop = 512
@@ -196,7 +221,7 @@ def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEv
             end_time = float(librosa.frames_to_time(end, sr=sr, hop_length=hop))
             chords.append(ChordEvidence(start_time, max(end_time, start_time + 0.1),
                                         root, quality, min(1.0, score)))
-    return chords
+    return _merge_adjacent_chords(chords)
 
 
 def transcribe_audio(
