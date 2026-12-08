@@ -87,3 +87,27 @@ def test_adjacent_identical_chords_merge_into_one_harmonic_phrase():
     assert (merged[0].start, merged[0].end) == (0.0, 4.0)
     assert merged[0].confidence == 0.86
     assert merged[1].root == 7
+
+
+def test_auto_backend_falls_back_when_ai_model_runtime_fails(tmp_path, monkeypatch):
+    import soundfile as sf
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "fallback.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+
+    def fail_ai(_path):
+        raise OSError("model runtime unavailable")
+
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", fail_ai)
+    monkeypatch.setattr(
+        transcription,
+        "_pitch_evidence",
+        lambda _samples, _sr: [NoteEvidence(69, 0.0, 0.5)],
+    )
+
+    result = transcribe_audio(source, tmp_path / "fallback.mid", use_chords=False)
+
+    assert result.backend == "spectral_fallback"
+    assert any("Basic Pitch không khả dụng" in warning for warning in result.warnings)
