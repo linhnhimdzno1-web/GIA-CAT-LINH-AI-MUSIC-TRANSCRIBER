@@ -1,9 +1,9 @@
 """Interactive piano-roll editor for reviewing and correcting generated MIDI."""
 from __future__ import annotations
 
+import tkinter as tk
 from copy import deepcopy
 from pathlib import Path
-import tkinter as tk
 from tkinter import messagebox, ttk
 
 import pretty_midi
@@ -290,7 +290,7 @@ class PianoRollEditor(tk.Toplevel):
     def _save(self) -> None:
         try:
             save_midi_verified(self.midi, self.path)
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             messagebox.showerror("Không thể lưu MIDI", str(exc), parent=self)
             return
         if self.on_saved:
