@@ -172,7 +172,7 @@ def _piano_model_evidence(audio_path: Path) -> tuple[list[NoteEvidence], list[di
         from piano_transcription_inference import PianoTranscription, sample_rate
     except ImportError as exc:
         raise RuntimeError(
-            "Chưa cài mô hình Piano AI. Cài bằng: pip install -e ".[piano]""
+            'Chưa cài mô hình Piano AI. Cài bằng: pip install -e ".[piano]"'
         ) from exc
 
     checkpoint = Path.home() / ".cache" / "gcl_transcriber" / "models" / "piano_transcription.pth"
