@@ -161,7 +161,13 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
 def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEvidence]:
     """Estimate conservative major/minor chord regions from chroma templates."""
     hop = 512
-    chroma = librosa.feature.chroma_cqt(y=samples, sr=sr, hop_length=hop)
+    # Very short clips do not contain enough harmonic context for a stable chord.
+    if samples.size < int(sr * 1.25):
+        return []
+    try:
+        chroma = librosa.feature.chroma_cqt(y=samples, sr=sr, hop_length=hop)
+    except (ValueError, librosa.util.exceptions.ParameterError):
+        return []
     if chroma.size == 0:
         return []
     templates: list[tuple[int, str, np.ndarray]] = []
@@ -206,8 +212,20 @@ def transcribe_audio(
         raise ValueError("backend must be auto, basic_pitch, or spectral")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
-    tempo_values = librosa.feature.tempo(y=samples, sr=audio.sample_rate, aggregate=np.median)
-    tempo = float(np.clip(tempo_values[0] if len(tempo_values) else 100.0, 40.0, 220.0))
+    # Tempo estimation is intentionally conservative for short clips: a few
+    # seconds of audio can produce octave/double-time ambiguities.
+    if samples.size < audio.sample_rate * 3:
+        tempo = 100.0
+    else:
+        try:
+            tempo_values = librosa.feature.tempo(
+                y=samples, sr=audio.sample_rate, aggregate=np.median
+            )
+            tempo = float(np.clip(
+                tempo_values[0] if len(tempo_values) else 100.0, 40.0, 220.0
+            ))
+        except (ValueError, librosa.util.exceptions.ParameterError):
+            tempo = 100.0
     selected_backend = backend
     if backend in ("auto", "basic_pitch"):
         try:
