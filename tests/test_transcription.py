@@ -69,3 +69,21 @@ def test_chord_estimator_skips_too_short_audio():
     chords = _estimate_chords(np.zeros(5000, dtype=np.float32), 22050, 100.0)
 
     assert chords == []
+
+
+def test_adjacent_identical_chords_merge_into_one_harmonic_phrase():
+    from gcl_transcriber.pianist import ChordEvidence
+    from gcl_transcriber.transcription import _merge_adjacent_chords
+
+    regions = [
+        ChordEvidence(0.0, 2.0, 0, "major", 0.92),
+        ChordEvidence(2.0, 4.0, 0, "major", 0.86),
+        ChordEvidence(4.0, 6.0, 7, "major", 0.81),
+    ]
+
+    merged = _merge_adjacent_chords(regions)
+
+    assert len(merged) == 2
+    assert (merged[0].start, merged[0].end) == (0.0, 4.0)
+    assert merged[0].confidence == 0.86
+    assert merged[1].root == 7
