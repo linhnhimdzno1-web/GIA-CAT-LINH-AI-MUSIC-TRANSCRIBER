@@ -17,7 +17,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
-- Interactive Piano Roll editor: track selection, note creation, drag-to-move/pitch, delete, semitone transpose, undo/redo, and round-trip-verified save.
+- Interactive Piano Roll editor: track selection, note creation, drag-to-move/pitch, duration-edge resizing, per-note velocity, delete, semitone transpose, undo/redo, and round-trip-verified save. Velocity slider gestures are grouped into one undo action.
 - Manual update check for published GitHub Releases; downloaded packages are SHA-256 checked before installation, with a backup/rollback helper.
 
 The built-in preview uses the Windows Media Control Interface. Audio format support depends on the Windows codecs installed on the computer; MIDI playback depends on the Windows MIDI synthesizer.
@@ -78,7 +78,7 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - Basic Pitch is a general polyphonic transcription model, not a piano arranger; its output still needs musical reduction and review.
 - Chord recognition compares chroma profiles against a limited template library. It does not yet understand full harmonic function, inversions, borrowed chords, or complex extensions.
 - The preview controls rely on Windows' built-in media/MIDI support; unsupported audio codecs may need the external default player.
-- The Piano Roll currently edits note position and pitch, creates/deletes notes, and supports undo/redo. Per-note velocity editing, duration-edge resizing, waveform/spectrogram alignment and A/B comparison remain future work.
+- The Piano Roll supports note position/pitch, duration-edge resizing, per-note velocity, note creation/deletion, semitone transpose and undo/redo. It does not yet provide waveform/spectrogram alignment, multi-note selection, project/session save-load or A/B comparison.
 - No objective claim of transcription quality is made until benchmark audio with aligned MIDI references has been evaluated.
 
 ## Engineering roadmap
@@ -97,7 +97,8 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [ ] Improve beat, phrase and chord analysis, including inversion and harmonic-function modeling.
 - [ ] Add source separation for dense multi-instrument audio.
 - [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.
-- [ ] Add per-note velocity/duration editing, waveform/spectrogram alignment and A/B comparison.
+- [x] Add per-note velocity and duration-edge editing to the Piano Roll.
+- [ ] Add waveform/spectrogram alignment, multi-note editing, project/session save-load and A/B comparison.
 - [ ] Validate packaged application on real user hardware and diverse music.
 
 ## Engineering principles
