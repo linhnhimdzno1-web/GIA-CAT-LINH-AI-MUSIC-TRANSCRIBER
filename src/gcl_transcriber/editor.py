@@ -75,9 +75,14 @@ class PianoRollEditor(tk.Toplevel):
         ttk.Button(toolbar, text="LƯU MIDI", command=self._save).pack(side="right", padx=3)
         ttk.Label(toolbar, text="VELOCITY").pack(side="right", padx=(10, 4))
         self.velocity_var = tk.IntVar(value=76)
-        self.velocity_scale = ttk.Scale(toolbar, from_=1, to=127, orient="horizontal", length=105, command=self._velocity_changed)
-        self.velocity_scale.set(76)
+        self._velocity_before: pretty_midi.PrettyMIDI | None = None
+        self.velocity_scale = ttk.Scale(
+            toolbar, from_=1, to=127, orient="horizontal", length=105,
+            variable=self.velocity_var, command=self._velocity_changed,
+        )
         self.velocity_scale.pack(side="right", padx=3)
+        self.velocity_scale.bind("<ButtonPress-1>", self._velocity_begin, add="+")
+        self.velocity_scale.bind("<ButtonRelease-1>", self._velocity_end, add="+")
 
         body = ttk.Frame(self, style="Editor.TFrame", padding=(10, 0, 10, 8))
         body.pack(fill="both", expand=True)
@@ -218,7 +223,7 @@ class PianoRollEditor(tk.Toplevel):
         else:
             note.start = max(0.0, start + delta_time)
             note.end = note.start + duration
-            note.pitch = max(0, min(127, pitch + delta_pitch))
+            note.pitch = max(self.MIN_PITCH, min(self.MAX_PITCH, pitch + delta_pitch))
         self._drag_changed = self._drag_changed or abs(x - ox) > 1 or abs(y - oy) > 1
         self._draw()
 
@@ -239,6 +244,27 @@ class PianoRollEditor(tk.Toplevel):
             self.redo_stack.clear()
             self._drag_before = None
 
+    def _velocity_begin(self, _event=None) -> None:
+        if self.selected and self.selected[0] == self.track_index:
+            self._velocity_before = deepcopy(self.midi)
+        else:
+            self._velocity_before = None
+
+    def _velocity_end(self, _event=None) -> None:
+        before = self._velocity_before
+        self._velocity_before = None
+        if before is None or not self.selected:
+            return
+        index = self.selected[1]
+        if index >= len(self.track.notes):
+            return
+        old_note = before.instruments[self.track_index].notes[index]
+        if old_note.velocity != self.track.notes[index].velocity:
+            self.undo_stack.append(before)
+            if len(self.undo_stack) > 80:
+                self.undo_stack.pop(0)
+            self.redo_stack.clear()
+
     def _velocity_changed(self, value: str) -> None:
         if not self.selected or self.selected[0] != self.track_index:
             return
@@ -246,10 +272,8 @@ class PianoRollEditor(tk.Toplevel):
         if index >= len(self.track.notes):
             return
         velocity = max(1, min(127, round(float(value))))
-        self.velocity_var.set(velocity)
         note = self.track.notes[index]
         if note.velocity != velocity:
-            self._snapshot()
             note.velocity = velocity
             self._draw()
 
@@ -257,7 +281,9 @@ class PianoRollEditor(tk.Toplevel):
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
         if self._note_at(x, y) is not None:
             return
-        pitch = max(0, min(127, self.MAX_PITCH - int((y - self.TOP) // self.ROW)))
+        if y < self.TOP or y >= self.TOP + (self.MAX_PITCH - self.MIN_PITCH + 1) * self.ROW:
+            return
+        pitch = self.MAX_PITCH - int((y - self.TOP) // self.ROW)
         start = max(0.0, round(((x - self.LEFT) / self.PX_PER_SECOND) / self.snap) * self.snap)
         self._snapshot()
         self.track.notes.append(pretty_midi.Note(velocity=self.velocity_var.get(), pitch=pitch,
@@ -269,7 +295,7 @@ class PianoRollEditor(tk.Toplevel):
         self._snapshot()
         start = max((n.end for n in self.track.notes), default=0.0)
         start = round(start / self.snap) * self.snap
-        new_note = pretty_midi.Note(76, 60, start, start + self.snap * 2)
+        new_note = pretty_midi.Note(self.velocity_var.get(), 60, start, start + self.snap * 2)
         self.track.notes.append(new_note)
         self.track.notes.sort(key=lambda n: (n.start, n.pitch))
         self.selected = (self.track_index, self.track.notes.index(new_note))
