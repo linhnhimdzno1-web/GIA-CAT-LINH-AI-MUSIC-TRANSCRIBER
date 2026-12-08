@@ -16,7 +16,8 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
-- Desktop GUI with a refreshed dark visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
+- Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
+- Interactive Piano Roll editor: track selection, note creation, drag-to-move/pitch, delete, semitone transpose, undo/redo, and round-trip-verified save.
 - Manual update check for published GitHub Releases; downloaded packages are SHA-256 checked before installation, with a backup/rollback helper.
 
 The built-in preview uses the Windows Media Control Interface. Audio format support depends on the Windows codecs installed on the computer; MIDI playback depends on the Windows MIDI synthesizer.
@@ -77,7 +78,7 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - Basic Pitch is a general polyphonic transcription model, not a piano arranger; its output still needs musical reduction and review.
 - Chord recognition compares chroma profiles against a limited template library. It does not yet understand full harmonic function, inversions, borrowed chords, or complex extensions.
 - The preview controls rely on Windows' built-in media/MIDI support; unsupported audio codecs may need the external default player.
-- The app currently creates a piano arrangement and verifies its MIDI export; detailed note-level editing, waveform/spectrogram review, undo/redo and A/B comparison remain future work.
+- The Piano Roll currently edits note position and pitch, creates/deletes notes, and supports undo/redo. Per-note velocity editing, duration-edge resizing, waveform/spectrogram alignment and A/B comparison remain future work.
 - No objective claim of transcription quality is made until benchmark audio with aligned MIDI references has been evaluated.
 
 ## Engineering roadmap
@@ -95,7 +96,8 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Add an optional dedicated piano transcription backend with onset/offset and pedal events.
 - [ ] Improve beat, phrase and chord analysis, including inversion and harmonic-function modeling.
 - [ ] Add source separation for dense multi-instrument audio.
-- [ ] Add a dedicated musical review workspace and MIDI event editing.
+- [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.
+- [ ] Add per-note velocity/duration editing, waveform/spectrogram alignment and A/B comparison.
 - [ ] Validate packaged application on real user hardware and diverse music.
 
 ## Engineering principles
