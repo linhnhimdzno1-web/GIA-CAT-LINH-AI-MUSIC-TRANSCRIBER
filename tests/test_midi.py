@@ -38,3 +38,17 @@ def test_export_verifies_track_identity_and_note_details(tmp_path):
     ]
     assert reopened.instruments[0].notes[0].velocity == 91
     assert reopened.instruments[1].notes[0].pitch == 48
+
+
+def test_round_trip_allows_intentionally_empty_hand_track(tmp_path):
+    midi = pretty_midi.PrettyMIDI()
+    empty_hand = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    active_hand = pretty_midi.Instrument(program=0, name="Piano - Left Hand / Accompaniment")
+    active_hand.notes.append(pretty_midi.Note(72, 48, 0.0, 0.5))
+    midi.instruments.extend([empty_hand, active_hand])
+
+    target = save_midi_verified(midi, tmp_path / "melody_only.mid")
+    reopened = pretty_midi.PrettyMIDI(str(target))
+
+    assert len(reopened.instruments) == 1
+    assert reopened.instruments[0].name == "Piano - Left Hand / Accompaniment"
