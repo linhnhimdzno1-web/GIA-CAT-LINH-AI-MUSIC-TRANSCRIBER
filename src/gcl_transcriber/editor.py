@@ -35,6 +35,8 @@ class PianoRollEditor(tk.Toplevel):
         self.track_index = 0
         self.selected: tuple[int, int] | None = None
         self.drag_origin: tuple[float, float, float, int, float] | None = None
+        self.drag_mode = "move"
+        self._drag_changed = False
         self.undo_stack: list[pretty_midi.PrettyMIDI] = []
         self.redo_stack: list[pretty_midi.PrettyMIDI] = []
         tempos, _ = self.midi.get_tempo_changes()
@@ -71,6 +73,11 @@ class PianoRollEditor(tk.Toplevel):
         ttk.Button(toolbar, text="UNDO", command=self._undo).pack(side="left", padx=3)
         ttk.Button(toolbar, text="REDO", command=self._redo).pack(side="left", padx=3)
         ttk.Button(toolbar, text="LƯU MIDI", command=self._save).pack(side="right", padx=3)
+        ttk.Label(toolbar, text="VELOCITY").pack(side="right", padx=(10, 4))
+        self.velocity_var = tk.IntVar(value=76)
+        self.velocity_scale = ttk.Scale(toolbar, from_=1, to=127, orient="horizontal", length=105, command=self._velocity_changed)
+        self.velocity_scale.set(76)
+        self.velocity_scale.pack(side="right", padx=3)
 
         body = ttk.Frame(self, style="Editor.TFrame", padding=(10, 0, 10, 8))
         body.pack(fill="both", expand=True)
@@ -167,7 +174,11 @@ class PianoRollEditor(tk.Toplevel):
         self.redo_stack.clear()
 
     def _note_at(self, x: float, y: float) -> int | None:
+        if y < self.TOP or y >= self.TOP + (self.MAX_PITCH - self.MIN_PITCH + 1) * self.ROW:
+            return None
         pitch = self.MAX_PITCH - int((y - self.TOP) // self.ROW)
+        if pitch < self.MIN_PITCH or pitch > self.MAX_PITCH:
+            return None
         time = (x - self.LEFT) / self.PX_PER_SECOND
         for index in range(len(self.track.notes) - 1, -1, -1):
             note = self.track.notes[index]
@@ -186,6 +197,10 @@ class PianoRollEditor(tk.Toplevel):
         self.selected = (self.track_index, index)
         note = self.track.notes[index]
         self.drag_origin = (x, y, note.start, note.pitch, note.end - note.start)
+        self.drag_mode = "resize" if abs(x - self._x(note.end)) <= 9 else "move"
+        self._drag_changed = False
+        self.velocity_scale.set(note.velocity)
+        self.velocity_var.set(note.velocity)
         self._drag_before = deepcopy(self.midi)
         self._draw()
 
@@ -197,15 +212,23 @@ class PianoRollEditor(tk.Toplevel):
         delta_time = round((x - ox) / self.PX_PER_SECOND / self.snap) * self.snap
         delta_pitch = round((oy - y) / self.ROW)
         note = self.track.notes[self.selected[1]]
-        note.start = max(0.0, start + delta_time)
-        note.end = note.start + duration
-        note.pitch = max(0, min(127, pitch + delta_pitch))
+        if self.drag_mode == "resize":
+            note.start = start
+            note.end = max(start + self.snap / 4, start + duration + delta_time * self.snap)
+        else:
+            note.start = max(0.0, start + delta_time * self.snap)
+            note.end = note.start + duration
+            note.pitch = max(0, min(127, pitch + delta_pitch))
+        self._drag_changed = self._drag_changed or abs(x - ox) > 1 or abs(y - oy) > 1
         self._draw()
 
     def _release(self, _event=None) -> None:
-        if self.drag_origin and self.selected:
+        if self.drag_origin and self.selected and self._drag_changed:
             self._snapshot_from_drag()
+        else:
+            self._drag_before = None
         self.drag_origin = None
+        self._drag_changed = False
 
     def _snapshot_from_drag(self) -> None:
         before = getattr(self, "_drag_before", None)
@@ -216,6 +239,20 @@ class PianoRollEditor(tk.Toplevel):
             self.redo_stack.clear()
             self._drag_before = None
 
+    def _velocity_changed(self, value: str) -> None:
+        if not self.selected or self.selected[0] != self.track_index:
+            return
+        index = self.selected[1]
+        if index >= len(self.track.notes):
+            return
+        velocity = max(1, min(127, round(float(value))))
+        self.velocity_var.set(velocity)
+        note = self.track.notes[index]
+        if note.velocity != velocity:
+            self._snapshot()
+            note.velocity = velocity
+            self._draw()
+
     def _double_click(self, event) -> None:
         x, y = self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
         if self._note_at(x, y) is not None:
@@ -223,7 +260,7 @@ class PianoRollEditor(tk.Toplevel):
         pitch = max(0, min(127, self.MAX_PITCH - int((y - self.TOP) // self.ROW)))
         start = max(0.0, round(((x - self.LEFT) / self.PX_PER_SECOND) / self.snap) * self.snap)
         self._snapshot()
-        self.track.notes.append(pretty_midi.Note(velocity=76, pitch=pitch,
+        self.track.notes.append(pretty_midi.Note(velocity=self.velocity_var.get(), pitch=pitch,
                                                  start=start, end=start + self.snap * 2))
         self.track.notes.sort(key=lambda n: (n.start, n.pitch))
         self._draw()
