@@ -250,7 +250,6 @@ def arrange_as_piano(
         )
 
     beat = 60.0 / settings.tempo_bpm
-    density = {"simple": 1.0, "balanced": 0.5, "performance": 0.25}[settings.level]
     for chord in sorted(chords, key=lambda c: c.start):
         if chord.confidence < 0.4:
             continue
@@ -267,7 +266,7 @@ def arrange_as_piano(
                                      start=chord.start, end=min(chord.end, chord.start + beat * 1.6))
                 )
         else:
-            step = beat * (2.0 if settings.level == "performance" else 1.0)
+            step = beat * (0.5 if settings.level == "performance" else 1.0)
             cursor = chord.start
             index = 0
             pattern = [bass_pitch, *tones]
@@ -281,8 +280,6 @@ def arrange_as_piano(
                 )
                 cursor += step
                 index += 1
-                if density >= 1.0:
-                    break
 
     right.notes.sort(key=lambda n: (n.start, n.pitch))
     left.notes.sort(key=lambda n: (n.start, n.pitch))
