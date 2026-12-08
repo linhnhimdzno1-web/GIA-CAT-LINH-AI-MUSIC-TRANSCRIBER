@@ -37,58 +37,88 @@ class TranscriptionResult:
 
 
 def _pitch_evidence(samples: np.ndarray, sr: int) -> list[NoteEvidence]:
-    """Extract conservative predominant-pitch note segments using piptrack."""
+    """Extract conservative polyphonic note segments from spectral peaks.
+
+    Multiple simultaneous local peaks are retained per frame. This is a
+    lightweight signal baseline; harmonic overtones can still cause false
+    positives on dense mixes, so downstream reduction remains conservative.
+    """
+    from scipy.ndimage import median_filter
+
     hop = 256
     spectrum = np.abs(librosa.stft(samples, n_fft=4096, hop_length=hop))
     pitches, magnitudes = librosa.piptrack(
         S=spectrum, sr=sr, n_fft=4096, hop_length=hop,
         fmin=librosa.note_to_hz("C2"), fmax=librosa.note_to_hz("C7"),
-        threshold=0.12,
+        threshold=0.10,
     )
-    peak_bins = np.argmax(magnitudes, axis=0)
-    frame_mag = magnitudes[peak_bins, np.arange(magnitudes.shape[1])]
-    frequencies = pitches[peak_bins, np.arange(pitches.shape[1])]
-    midi_float = librosa.hz_to_midi(np.maximum(frequencies, 1e-6))
-    midi_pitch = np.rint(midi_float).astype(int)
-    valid = (frequencies > 0) & (frame_mag > max(float(frame_mag.max()) * 0.035, 1e-5))
-    # Suppress octave/pitch flicker with a short median filter.
-    from scipy.ndimage import median_filter
-    midi_pitch = median_filter(midi_pitch, size=5)
-    valid = median_filter(valid.astype(np.uint8), size=3).astype(bool)
-    frame_times = librosa.frames_to_time(np.arange(len(midi_pitch)), sr=sr, hop_length=hop)
+    frame_count = magnitudes.shape[1]
+    if frame_count == 0 or float(magnitudes.max()) < 1e-7:
+        return []
+
+    # Pitch activation is accumulated from several strongest local peaks,
+    # rather than selecting only one predominant pitch for the whole frame.
+    activations = np.zeros((49, frame_count), dtype=np.float32)  # MIDI 36..84
+    global_peak = float(magnitudes.max())
+    for frame in range(frame_count):
+        frame_mags = magnitudes[:, frame]
+        if not np.any(frame_mags):
+            continue
+        peak_indices = np.argpartition(frame_mags, -min(8, len(frame_mags)))[-min(8, len(frame_mags)):]
+        peak_indices = peak_indices[np.argsort(frame_mags[peak_indices])[::-1]]
+        frame_peak = float(frame_mags[peak_indices[0]])
+        for bin_index in peak_indices:
+            magnitude = float(frame_mags[bin_index])
+            frequency = float(pitches[bin_index, frame])
+            if magnitude < max(frame_peak * 0.13, global_peak * 0.002):
+                continue
+            if frequency <= 0:
+                continue
+            pitch = int(round(float(librosa.hz_to_midi(frequency))))
+            if 36 <= pitch <= 84:
+                activations[pitch - 36, frame] = max(
+                    activations[pitch - 36, frame], magnitude
+                )
+
+    # Smooth isolated FFT-bin flicker without merging separate musical events.
+    activations = median_filter(activations, size=(1, 3))
+    frame_times = librosa.frames_to_time(
+        np.arange(frame_count), sr=sr, hop_length=hop
+    )
     notes: list[NoteEvidence] = []
-    active_pitch: int | None = None
-    start = 0
-    values: list[float] = []
+    for pitch_index, row in enumerate(activations):
+        peak = float(row.max())
+        if peak < global_peak * 0.012:
+            continue
+        threshold = max(peak * 0.22, global_peak * 0.003)
+        active = row >= threshold
+        # Bridge a single silent frame to avoid chopping sustained piano notes.
+        for frame in range(1, frame_count - 1):
+            if active[frame - 1] and active[frame + 1]:
+                active[frame] = True
 
-    def finish(stop: int) -> None:
-        nonlocal active_pitch, values, start
-        if active_pitch is not None and values:
-            begin_time = float(frame_times[start])
-            end_time = float(frame_times[max(start, stop - 1)] + hop / sr)
-            if end_time - begin_time >= 0.075:
-                confidence = float(np.clip(np.median(values), 0.0, 1.0))
-                notes.append(NoteEvidence(
-                    pitch=int(active_pitch), start=max(0.0, begin_time),
-                    end=end_time, confidence=confidence,
-                    velocity=int(np.clip(48 + confidence * 70, 1, 127)),
-                    salience=confidence,
-                ))
-        active_pitch = None
-        values = []
-
-    for i, pitch in enumerate(midi_pitch):
-        current = int(pitch) if valid[i] and 36 <= pitch <= 96 else None
-        strength = float(frame_mag[i] / (float(frame_mag.max()) + 1e-9))
-        if current != active_pitch:
-            finish(i)
-            active_pitch = current
-            start = i
-            values = [strength] if current is not None else []
-        elif current is not None:
-            values.append(strength)
-    finish(len(midi_pitch))
-    return notes
+        edges = np.diff(np.pad(active.astype(np.int8), (1, 1)))
+        starts = np.flatnonzero(edges == 1)
+        stops = np.flatnonzero(edges == -1)
+        for begin, stop in zip(starts, stops, strict=True):
+            duration = (stop - begin) * hop / sr
+            if duration < 0.075:
+                continue
+            segment = row[begin:stop]
+            strength = float(np.median(segment) / (global_peak + 1e-9))
+            persistence = min(1.0, duration / 0.18)
+            confidence = float(np.clip(0.35 + 0.55 * strength + 0.10 * persistence, 0.0, 1.0))
+            start_time = float(frame_times[begin])
+            end_time = float(frame_times[min(stop - 1, frame_count - 1)] + hop / sr)
+            notes.append(NoteEvidence(
+                pitch=pitch_index + 36,
+                start=max(0.0, start_time),
+                end=max(start_time + 0.06, end_time),
+                confidence=confidence,
+                velocity=int(np.clip(48 + confidence * 70, 1, 127)),
+                salience=float(np.clip(0.25 + 0.75 * strength / max(peak / global_peak, 1e-6), 0.0, 1.0)),
+            ))
+    return sorted(notes, key=lambda note: (note.start, note.pitch))
 
 
 def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEvidence]:
@@ -101,10 +131,10 @@ def _estimate_chords(samples: np.ndarray, sr: int, tempo: float) -> list[ChordEv
     for root in range(12):
         for quality, intervals in (("major", (0, 4, 7)), ("minor", (0, 3, 7))):
             template = np.zeros(12, dtype=np.float32)
-            template[list((root + x) % 12 for x in intervals)] = 1.0
+            template[[(root + x) % 12 for x in intervals]] = 1.0
             templates.append((root, quality, template))
     beat_seconds = 60.0 / max(tempo, 40.0)
-    window = max(4, int(round(beat_seconds * 2 * sr / hop)))
+    window = max(4, round(beat_seconds * 2 * sr / hop))
     chords: list[ChordEvidence] = []
     for begin in range(0, chroma.shape[1], window):
         end = min(chroma.shape[1], begin + window)
