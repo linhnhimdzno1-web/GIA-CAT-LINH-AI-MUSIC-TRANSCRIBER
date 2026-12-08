@@ -36,10 +36,18 @@ gcl-transcriber-gui
 The built-in spectral analyzer works without a separate AI model. To enable Spotify Basic Pitch:
 
 ```powershell
-pip install basic-pitch
+pip install -e ".[ai]"
 ```
 
-Choose **Tự động (ưu tiên AI)** to use Basic Pitch when installed and fall back to spectral analysis otherwise, or explicitly select either backend.
+For piano-solo recordings, install the specialist Transkun V2 backend:
+
+```powershell
+pip install -e ".[piano]"
+```
+
+Transkun V2 uses its published piano transcription checkpoint and selects CUDA when the installed PyTorch build supports it; otherwise it runs on CPU. It is designed for piano performances, not full multi-instrument mixes. The standard portable Windows build does not bundle Transkun or its PyTorch runtime, so the app disables that option when the optional dependency is absent.
+
+Choose **Tự động (ưu tiên AI)** to use Basic Pitch when installed and fall back to spectral analysis otherwise, or explicitly select the specialist piano backend for solo piano.
 
 A Windows desktop build is produced by the GitHub Actions workflow **Windows Desktop Build** on the `development` branch. The development workflow artifact is a portable application folder, not an installer or a single-file EXE. The release workflow publishes a ZIP plus a SHA-256 manifest when a `v*` tag is pushed. In the app, use **KIỂM TRA CẬP NHẬT** to check the latest published release. Updates are applied to the portable app folder after the app exits; keep the app folder intact and back up any custom files stored inside it.
 
