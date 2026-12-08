@@ -453,16 +453,34 @@ def transcribe_audio(
         raw_notes, pedal_events, selected_backend = _transkun_evidence(audio.source)
     elif backend == "yourmt3":
         raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
-    elif backend in ("auto", "basic_pitch"):
+    elif backend == "auto":
+        # Full-mix transcription is the strongest general-purpose route when
+        # YourMT3+ is installed. Keep the lighter Basic Pitch and spectral
+        # routes as automatic fallbacks so a missing model never blocks export.
+        try:
+            raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
+        except Exception as multitrack_exc:
+            try:
+                raw_notes = _basic_pitch_evidence(audio.source)
+                selected_backend = "basic_pitch"
+                backend_warning = (
+                    "YourMT3+ không khả dụng; đã chuyển sang Basic Pitch "
+                    f"({type(multitrack_exc).__name__})."
+                )
+            except Exception as basic_pitch_exc:
+                raw_notes = _pitch_evidence(samples, audio.sample_rate)
+                selected_backend = "spectral_fallback"
+                backend_warning = (
+                    "YourMT3+ và Basic Pitch không khả dụng; đã chuyển sang "
+                    "bộ phân tích phổ "
+                    f"({type(multitrack_exc).__name__}, {type(basic_pitch_exc).__name__})."
+                )
+    elif backend == "basic_pitch":
         try:
             raw_notes = _basic_pitch_evidence(audio.source)
             selected_backend = "basic_pitch"
         except Exception as exc:
-            if backend == "basic_pitch":
-                raise RuntimeError(f"Basic Pitch không thể phân tích tệp này: {exc}") from exc
-            raw_notes = _pitch_evidence(samples, audio.sample_rate)
-            selected_backend = "spectral_fallback"
-            backend_warning = f"Basic Pitch không khả dụng trong phiên này; đã chuyển sang bộ phân tích phổ ({type(exc).__name__})."
+            raise RuntimeError(f"Basic Pitch không thể phân tích tệp này: {exc}") from exc
     else:
         raw_notes = _pitch_evidence(samples, audio.sample_rate)
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
