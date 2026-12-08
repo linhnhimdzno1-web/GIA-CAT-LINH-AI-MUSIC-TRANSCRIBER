@@ -3,14 +3,13 @@ name: Full-Mix Model Sample
 on:
   workflow_dispatch:
   push:
-    branches: [development]
+    branches:
+      - development
     paths:
-      - ".github/workflows/fullmix-model-sample.yml"
-      - "scripts/smoke_transcribe_yourmt3_sample.py"
-      - "src/gcl_transcriber/transcription.py"
-      - "src/gcl_transcriber/pianist.py"
+      - ".github/workflows/**"
+      - "scripts/**"
+      - "src/**"
       - "pyproject.toml"
-      - "[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - Chỉ Tiêm Tiếu - 指尖笑.mp3"
 
 permissions:
   contents: read
@@ -21,11 +20,14 @@ concurrency:
 
 jobs:
   yourmt3-sample:
+    name: Transcribe committed full-mix sample
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out source and sample audio
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.10"
           cache: pip
