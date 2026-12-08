@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from gcl_transcriber.transcription import _pitch_evidence, transcribe_audio
 
