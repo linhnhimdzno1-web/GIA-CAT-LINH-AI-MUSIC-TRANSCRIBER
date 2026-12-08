@@ -150,3 +150,36 @@ def test_chord_estimator_recognizes_dominant_seventh_template(monkeypatch):
 
     assert chords
     assert all(chord.root == 7 and chord.quality == "dominant7" for chord in chords)
+
+
+
+def test_harmonic_support_restores_consonant_piano_chord_tones():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _retain_harmonic_support
+
+    lead = NoteEvidence(72, 1.0, 1.5, confidence=0.9, salience=0.9)
+    support_third = NoteEvidence(68, 1.01, 1.45, confidence=0.8, salience=0.8)
+    support_fifth = NoteEvidence(67, 1.02, 1.4, confidence=0.75, salience=0.7)
+    weak_peak = NoteEvidence(70, 1.01, 1.3, confidence=0.2, salience=0.9)
+    dissonant_peak = NoteEvidence(71, 1.01, 1.3, confidence=0.9, salience=0.9)
+    late_note = NoteEvidence(64, 1.3, 1.6, confidence=0.9, salience=0.9)
+
+    result = _retain_harmonic_support(
+        [lead, support_third, support_fifth, weak_peak, dissonant_peak, late_note],
+        [lead],
+    )
+
+    assert {note.pitch for note in result} == {67, 68, 72}
+    assert len(result) == 3
+
+
+def test_harmonic_support_does_not_duplicate_melody():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _retain_harmonic_support
+
+    lead = NoteEvidence(72, 0.0, 0.5)
+    octave_duplicate = NoteEvidence(72, 0.01, 0.48)
+
+    result = _retain_harmonic_support([lead, octave_duplicate], [lead])
+
+    assert result == [lead]
