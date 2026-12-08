@@ -26,7 +26,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("artifacts/yourmt3-sample.mid"),
+        default=Path("artifacts/sample-transcription/Du_Thien_Te_YourMT3.mid"),
     )
     parser.add_argument(
         "--backend",
