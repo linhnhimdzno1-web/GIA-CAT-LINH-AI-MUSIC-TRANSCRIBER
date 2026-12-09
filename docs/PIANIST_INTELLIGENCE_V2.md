@@ -99,3 +99,22 @@ This borrows the principle of audio-feedback MIDI refinement used by current res
 - Do not inflate note count to make the result look more complete.
 - Do not assign hand/track roles by pitch threshold alone.
 - Do not call a MIDI "high quality" based only on file export success, CI, note count or a heuristic structure score.
+
+## First source-aware listening milestone and pianist reduction
+
+The committed Dữ thiên tề experiment completed end-to-end on 2026-12-09:
+- Unblend produced synchronized 44.1 kHz vocal and instrumental stems, each 137.555 seconds.
+- Dettato processed the vocal and instrumental stems independently. The resulting report contained 493 vocal-track notes, 583 synth-lead notes, 270 piano notes, 314 electric-piano notes, 227 guitar notes, 214 bass notes, and two separately inferred drum tracks.
+- The two drum tracks are not two independent performances. The new pianist reducer ignores drum tracks entirely instead of accidentally turning both drum predictions into piano notes.
+- The first combined source-aware MIDI contained 3,188 notes. User listening assessment: 6.5/10. This is a useful baseline, not a quality guarantee.
+
+The first **Pianist Arrangement Engine** is now implemented in `src/gcl_transcriber/pianist_arrangement.py`, with the CLI in `scripts/build_pianist_arrangement.py`. It creates three source-labelled piano parts:
+1. Vocal-stem voice track → right-hand melody.
+2. Instrumental-stem bass track → left-hand bass.
+3. Piano, electric piano, guitar and synth-lead tracks → piano accompaniment.
+
+The reducer removes near-identical same-pitch detections, caps only dense near-simultaneous accompaniment bursts, preserves sequential/arpeggiated notes, source velocities and note timing, and ignores drum tracks. It deliberately does not invent harmony or claim model confidence from MIDI velocity.
+
+**Tempo correction:** Dettato's combined MIDI container used a default 120 BPM. A full-mix beat-tracking pass on this sample found a stable pulse of approximately 123.05 BPM (median beat interval about 0.488 seconds). The new build writes this measured tempo into the pianist MIDI metadata while preserving note times in seconds. Tempo is estimated from the audio, not copied from the transcription MIDI.
+
+The Unblend workflow now runs this arrangement stage after stem transcription and includes the pianist MIDI plus JSON report in its artifact. The first artifact from this updated workflow must still pass CI and be listened to before we call it a release candidate. The arrangement is a conservative first piano reduction: it is not yet the final expressive performance engine, and the vocal track may need melodic contour repair, phrase-aware articulation, chord voicing and audio-feedback refinement.
