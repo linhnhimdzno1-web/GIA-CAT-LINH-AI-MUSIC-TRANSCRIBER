@@ -1,7 +1,10 @@
 import pretty_midi
 import pytest
 
-from gcl_transcriber.pianist_arrangement import arrange_source_aware_midi
+from gcl_transcriber.pianist_arrangement import (
+    ChordHypothesis,
+    arrange_source_aware_midi,
+)
 
 
 def _note(pitch, start, end, velocity=80):
@@ -68,3 +71,28 @@ def test_simultaneous_accompaniment_bursts_are_limited_not_arpeggios():
 def test_invalid_tempo_is_rejected():
     with pytest.raises(ValueError):
         arrange_source_aware_midi(pretty_midi.PrettyMIDI(), tempo_bpm=20.0)
+
+
+
+def test_audio_supported_chords_add_a_separate_piano_harmony_track():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="voice")
+    voice.notes = [_note(72, 0.0, 0.4)]
+    source.instruments = [voice]
+    chords = [
+        ChordHypothesis(0.0, 2.0, root=0, quality="major", score=0.78, margin=0.09),
+        # An ambiguous chord is not allowed to create notes.
+        ChordHypothesis(2.0, 4.0, root=5, quality="minor", score=0.62, margin=0.02),
+    ]
+
+    result, report = arrange_source_aware_midi(
+        source, tempo_bpm=120.0, chord_hypotheses=chords
+    )
+
+    harmony = next(
+        track for track in result.instruments
+        if track.name == "Piano - Audio-Supported Harmony"
+    )
+    assert report.inferred_chords == 1
+    assert report.inferred_harmony_notes > 0
+    assert all(note.velocity < 65 for note in harmony.notes)
