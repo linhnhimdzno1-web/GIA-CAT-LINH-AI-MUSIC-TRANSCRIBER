@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 
 import librosa
 import numpy as np
@@ -128,7 +129,7 @@ def analyze_sections(
     )
     cuts = (0.0, *boundaries, duration)
     sections: list[SectionSegment] = []
-    for index, (start, end) in enumerate(zip(cuts, cuts[1:])):
+    for index, (start, end) in enumerate(pairwise(cuts)):
         selected = [item for item in windows if start <= item[0] < end]
         if not selected:
             continue
@@ -144,7 +145,6 @@ def analyze_sections(
 
     # Similarity groups are deliberately conservative: they suggest recurring
     # material without deciding whether it is a verse, chorus or bridge.
-    recurrence: dict[int, list[int]] = {}
     section_vectors = []
     for section in sections:
         selected = [item for item in windows if section.start <= item[0] < section.end]
