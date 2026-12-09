@@ -7,6 +7,7 @@ snapshots for preview, project save and export.
 from __future__ import annotations
 
 import copy
+import ctypes
 import shutil
 import sys
 from pathlib import Path
@@ -199,7 +200,7 @@ class _StudioMciPlayer(_WindowsMciPlayer):
     def position_ms(self) -> int | None:
         if self._alias is None:
             return None
-        buffer = __import__("ctypes").create_unicode_buffer(64)
+        buffer = ctypes.create_unicode_buffer(64)
         error = self._winmm.mciSendStringW(
             "status gcl_preview position", buffer, len(buffer), None
         )
@@ -267,6 +268,8 @@ class PianoRollView(QGraphicsView):
         self._items: list[_PianoNoteItem] = []
         self._instrument_index: int | None = None
         self._press_positions = {}
+        self._playhead_seconds = 0.0
+        self._playhead_item = None
         self._undo_stack: list[list[pretty_midi.Instrument]] = []
         self._redo_stack: list[list[pretty_midi.Instrument]] = []
 
@@ -488,6 +491,21 @@ class PianoRollView(QGraphicsView):
                     item.setSelected(True)
                 self._items.append(item)
         scene.setSceneRect(0, 0, width, height)
+        self._playhead_item = scene.addLine(
+            0, 0, 0, height, QPen(QColor("#e7c27a"), 2)
+        )
+        self._playhead_item.setZValue(1000)
+        self.set_playhead(self._playhead_seconds)
+
+    def set_playhead(self, seconds: float) -> None:
+        self._playhead_seconds = max(0.0, float(seconds))
+        if self._playhead_item is not None:
+            x = self._playhead_seconds * PX_PER_SECOND
+            line = self._playhead_item.line()
+            self._playhead_item.setLine(x, 0, x, line.y2())
+            rect = self.scene().sceneRect()
+            if x > rect.right() - 8:
+                self.scene().setSceneRect(rect.united(self._playhead_item.boundingRect()))
 
     def select_all_notes(self) -> None:
         for item in self._items:
@@ -928,6 +946,7 @@ class StudioWindow(QMainWindow):
         try:
             self._ensure_player().seek_audio(self.audio_path, round(seconds * 1000))
             self.waveform.set_position(seconds)
+            self.piano_roll.set_playhead(seconds)
             self._transport_timer.start()
         except Exception as exc:  # noqa: BLE001 - surface seek failures to the user
             QMessageBox.warning(self, "Tua audio", str(exc))
@@ -941,6 +960,7 @@ class StudioWindow(QMainWindow):
             self._transport_timer.stop()
             return
         self.waveform.set_position(position / 1000.0)
+        self.piano_roll.set_playhead(position / 1000.0)
 
     def play_audio(self) -> None:
         if self.audio_path is None:
