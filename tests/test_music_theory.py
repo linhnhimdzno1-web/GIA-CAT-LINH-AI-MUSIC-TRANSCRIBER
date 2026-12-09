@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from types import SimpleNamespace
 
 from gcl_transcriber.music_theory import (
     analyze_chords,
@@ -58,3 +59,18 @@ def test_music_theory_analysis_returns_unknown_for_silence():
 def test_music_theory_rejects_invalid_audio_shape():
     with pytest.raises(ValueError, match="mono"):
         analyze_music_theory(np.zeros((2, 22050), dtype=np.float32), 22050)
+
+
+
+def test_chord_analysis_uses_low_register_bass_for_inversion():
+    chroma = _chroma_for_chord(9, "minor")
+    bass = SimpleNamespace(
+        pitch=48, start=0.0, end=2.0, confidence=0.95
+    )
+    segments = analyze_chords(
+        chroma, sample_rate=22050, hop_length=512, note_evidence=[bass]
+    )
+    assert segments
+    assert segments[0].chord == "Am"
+    assert segments[0].bass_pitch_class == 0
+    assert segments[0].inversion == "first"
