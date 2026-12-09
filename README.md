@@ -129,7 +129,7 @@ Install the desktop dependencies and launch from a source checkout:
 
 ```powershell
 python -m pip install -e ".[desktop]"
-python run_studio.py
+python run_gui.py
 ```
 
 The Qt workspace provides local audio import, strict three-model ensemble analysis on a background thread, a note-level Piano Roll with drag editing, verified MIDI snapshots, original-audio/MIDI preview on Windows, project bundles and MIDI export. It is an actively developed first Studio iteration; do not treat its UI smoke test as proof of full model inference or musical accuracy.
