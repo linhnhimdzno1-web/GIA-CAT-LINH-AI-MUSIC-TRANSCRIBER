@@ -1,0 +1,85 @@
+from types import SimpleNamespace
+
+from gcl_transcriber.pianist import NoteEvidence
+from gcl_transcriber.vocal_guidance import analyze_vocal_guidance
+
+
+def _note(pitch, start, confidence=0.95, salience=0.9, end=None):
+    return NoteEvidence(
+        pitch=pitch,
+        start=start,
+        end=end if end is not None else start + 0.22,
+        confidence=confidence,
+        velocity=72,
+        salience=salience,
+    )
+
+
+def test_vocal_guidance_suggests_supported_correction_for_weak_note():
+    notes = [
+        _note(60, 0.0),
+        _note(65, 0.5, confidence=0.48, salience=0.35),
+        _note(67, 1.0),
+    ]
+    chord = SimpleNamespace(
+        start=0.0, end=1.5, root=0, quality="major",
+        confidence=0.92, margin=0.12,
+    )
+    report = analyze_vocal_guidance(
+        notes, key="C major", key_confidence=0.9, key_margin=0.12,
+        chord_segments=[chord],
+    )
+    assert report.anchor_count == 2
+    assert report.inspected_candidates == 1
+    assert len(report.suggestions) == 1
+    suggestion = report.suggestions[0]
+    assert suggestion.source_pitch == 65
+    assert suggestion.suggested_pitch == 64
+    assert suggestion.score >= 0.74
+    assert suggestion.margin >= 0.12
+    assert suggestion.improvement >= 0.12
+    assert any("hợp âm" in reason for reason in suggestion.reasons)
+
+
+def test_vocal_guidance_never_fills_a_silent_breath_gap():
+    report = analyze_vocal_guidance([_note(60, 0.0), _note(67, 3.0)])
+    assert not report.suggestions
+    assert not report.inspected_candidates
+    assert any("khoảng nghỉ" in warning for warning in report.warnings)
+
+
+def test_vocal_guidance_refuses_candidates_without_reliable_anchors():
+    notes = [
+        _note(65, 0.5, confidence=0.4, salience=0.3),
+        _note(66, 0.9, confidence=0.42, salience=0.31),
+    ]
+    report = analyze_vocal_guidance(notes)
+    assert not report.suggestions
+    assert report.anchor_count == 0
+    assert report.tessitura_low is None
+    assert report.warnings
+
+
+def test_vocal_guidance_does_not_force_note_with_uncertain_key_and_no_chord():
+    notes = [
+        _note(59, 0.0),
+        _note(61, 0.5, confidence=0.46, salience=0.35),
+        _note(63, 1.0),
+    ]
+    report = analyze_vocal_guidance(
+        notes, key="C major", key_confidence=0.55, key_margin=0.01,
+        chord_segments=[],
+    )
+    assert not report.suggestions
+
+
+def test_vocal_guidance_validates_ranges_and_thresholds():
+    notes = [_note(60, 0.0), _note(67, 1.0)]
+    import pytest
+
+    with pytest.raises(ValueError):
+        analyze_vocal_guidance(notes, voice_low=90, voice_high=40)
+    with pytest.raises(ValueError):
+        analyze_vocal_guidance(notes, candidate_min_confidence=0.8)
+    with pytest.raises(ValueError):
+        analyze_vocal_guidance(notes, minimum_score=1.2)
