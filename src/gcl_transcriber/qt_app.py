@@ -15,9 +15,9 @@ from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPen
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFileDialog,
     QFrame,
-    QComboBox,
     QGraphicsRectItem,
     QGraphicsScene,
     QGraphicsView,
@@ -679,7 +679,7 @@ class StudioWindow(QMainWindow):
             return
         try:
             self._ensure_player().play(self.audio_path)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface player failures in the UI
             QMessageBox.warning(self, "Phát audio", str(exc))
 
     def stop_preview(self) -> None:
@@ -694,7 +694,7 @@ class StudioWindow(QMainWindow):
             if not self._save_edited_midi():
                 return
             self._ensure_player().play(self.midi_path, midi=True)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface player failures in the UI
             QMessageBox.warning(self, "Phát MIDI", str(exc))
 
     def save_session(self) -> None:
@@ -712,7 +712,7 @@ class StudioWindow(QMainWindow):
                 settings={"backend": "ensemble", "arrangement": "faithful_to_source"},
             )
             self.statusBar().showMessage(f"Đã lưu dự án: {path}")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface project/export failures in the UI
             QMessageBox.critical(self, "Lưu dự án thất bại", str(exc))
 
     def open_session(self) -> None:
@@ -734,7 +734,7 @@ class StudioWindow(QMainWindow):
             self._refresh_track_selector()
             self.timeline_label.setText(f"DỰ ÁN: {Path(name).name}")
             self.statusBar().showMessage("Đã mở dự án.")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface project/export failures in the UI
             QMessageBox.critical(self, "Không thể mở dự án", str(exc))
 
     def export_midi(self) -> None:
@@ -753,7 +753,7 @@ class StudioWindow(QMainWindow):
                 destination = destination.with_suffix(".mid")
             shutil.copy2(self.midi_path, destination)
             self.statusBar().showMessage(f"Đã xuất MIDI: {destination}")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface project/export failures in the UI
             QMessageBox.critical(self, "Xuất MIDI thất bại", str(exc))
 
     def closeEvent(self, event) -> None:
