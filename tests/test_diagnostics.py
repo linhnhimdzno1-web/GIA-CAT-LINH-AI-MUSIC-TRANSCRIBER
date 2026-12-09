@@ -88,3 +88,19 @@ def test_midi_diagnostics_flag_fragmented_notes_retriggers_and_flat_dynamics():
     assert any("ngắn hơn 80 ms" in warning for warning in warnings)
     assert any("đánh lại cùng cao độ" in warning for warning in warnings)
     assert any("dynamics gần như phẳng" in warning for warning in warnings)
+
+
+def test_midi_diagnostics_report_a_bounded_quality_score():
+    midi = pretty_midi.PrettyMIDI()
+    track = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    track.notes.extend([
+        _note(64, 0.0, 0.3, 70),
+        _note(67, 0.5, 0.9, 78),
+        _note(69, 1.0, 1.4, 74),
+    ])
+    midi.instruments.append(track)
+
+    summary, _warnings = summarize_midi_structure(midi, audio_duration=2.0)
+
+    assert "quality_score" in summary
+    assert 0 <= summary["quality_score"] <= 100
