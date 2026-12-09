@@ -117,3 +117,38 @@ def test_melody_velocity_gets_subtle_bar_downbeat_accent():
     assert velocities[1] == 70
     assert velocities[2] == 73
     assert max(velocities) - min(velocities) <= 6
+
+
+def test_melodic_line_uses_whole_phrase_to_reject_a_loud_upper_chord_tone():
+    notes = [
+        NoteEvidence(72, 0.00, 0.45, confidence=0.91, salience=0.90),
+        NoteEvidence(86, 0.01, 0.70, confidence=1.00, salience=1.00),
+        NoteEvidence(74, 0.50, 0.88, confidence=0.90, salience=0.90),
+        NoteEvidence(76, 1.00, 1.35, confidence=0.90, salience=0.90),
+        NoteEvidence(77, 1.50, 1.85, confidence=0.90, salience=0.90),
+    ]
+    melody = select_melodic_line(notes)
+    assert [note.pitch for note in melody] == [72, 74, 76, 77]
+
+
+def test_melodic_line_keeps_a_real_high_register_melody_with_strong_evidence():
+    notes = [
+        NoteEvidence(60, 0.00, 0.25, confidence=0.65, salience=0.60),
+        NoteEvidence(84, 0.02, 0.30, confidence=0.99, salience=0.99),
+        NoteEvidence(62, 0.50, 0.75, confidence=0.65, salience=0.60),
+        NoteEvidence(86, 0.52, 0.82, confidence=0.99, salience=0.99),
+        NoteEvidence(64, 1.00, 1.25, confidence=0.65, salience=0.60),
+        NoteEvidence(87, 1.02, 1.30, confidence=0.99, salience=0.99),
+    ]
+    melody = select_melodic_line(notes)
+    assert [note.pitch for note in melody] == [84, 86, 87]
+
+
+def test_melodic_line_allows_a_supported_octave_leap():
+    notes = [
+        NoteEvidence(68, 0.00, 0.30, confidence=0.94, salience=0.92),
+        NoteEvidence(80, 0.50, 0.80, confidence=0.98, salience=0.96),
+        NoteEvidence(81, 1.00, 1.30, confidence=0.96, salience=0.95),
+    ]
+    melody = select_melodic_line(notes)
+    assert [note.pitch for note in melody] == [68, 80, 81]

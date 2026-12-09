@@ -152,12 +152,13 @@ def select_melodic_line(
     maximum_pitch: int = 88,
     onset_tolerance: float = 0.085,
 ) -> list[NoteEvidence]:
-    """Select a coherent upper voice from polyphonic note evidence.
+    """Select a coherent melodic path from polyphonic note evidence.
 
-    Notes beginning within a short onset window are treated as one vertical
-    event. One candidate is chosen using confidence, salience, register and
-    melodic continuity. This is intentionally a conservative melody guide,
-    not a claim that every source arrangement has a single-note melody.
+    Simultaneous onsets form candidate groups. A Viterbi-style dynamic program
+    scores complete paths rather than greedily selecting the loudest/highest
+    note at each onset. Evidence remains the primary signal; register is only a
+    weak prior, and large leaps are penalized rather than forbidden so genuine
+    octave jumps and phrase changes remain possible.
     """
     if not notes:
         return []
@@ -167,7 +168,11 @@ def select_melodic_line(
         raise ValueError("onset_tolerance must not be negative")
 
     candidates = sorted(
-        (note for note in notes if minimum_pitch <= note.pitch <= maximum_pitch),
+        (
+            note for note in notes
+            if minimum_pitch <= note.pitch <= maximum_pitch
+            and note.end > note.start
+        ),
         key=lambda note: (note.start, note.pitch),
     )
     if not candidates:
@@ -180,28 +185,73 @@ def select_melodic_line(
         else:
             groups[-1].append(note)
 
-    melody: list[NoteEvidence] = []
-    previous_pitch: int | None = None
-    for group in groups:
-        def score(note: NoteEvidence, prior_pitch: int | None = previous_pitch) -> float:
-            register = 1.0 - min(abs(note.pitch - 72), 24) / 48
-            continuity = 0.0
-            if prior_pitch is not None:
-                distance = abs(note.pitch - prior_pitch)
-                continuity = 0.30 * max(0.0, 1.0 - distance / 19.0)
-                if distance > 19:
-                    continuity -= 0.18
-            return (
-                0.52 * note.confidence
-                + 0.33 * note.salience
-                + 0.15 * register
-                + continuity
-            )
+    def evidence_score(note: NoteEvidence) -> float:
+        register = max(0.0, 1.0 - abs(note.pitch - 72) / 36.0)
+        duration = min(1.0, (note.end - note.start) / 0.45)
+        return (
+            0.48 * note.confidence
+            + 0.34 * note.salience
+            + 0.10 * register
+            + 0.08 * duration
+        )
 
-        chosen = max(group, key=score)
-        melody.append(chosen)
-        previous_pitch = chosen.pitch
-    return melody
+    def transition_score(previous: NoteEvidence, current: NoteEvidence) -> float:
+        interval = abs(current.pitch - previous.pitch)
+        elapsed = max(0.08, current.start - previous.start)
+        # A step or modest leap is common in a melodic line. Permit wider
+        # leaps at longer rhythmic intervals; never hard-reject octave jumps.
+        expected_span = min(24.0, 7.0 + 6.0 * elapsed)
+        excess = max(0.0, interval - expected_span)
+        if interval <= 4:
+            contour = 0.12
+        elif interval <= 9:
+            contour = 0.05
+        elif interval <= 12:
+            contour = 0.0
+        else:
+            contour = -min(0.42, 0.035 * (interval - 12))
+        return contour - min(0.30, 0.018 * excess)
+
+    # Dynamic programming over all candidates in each onset group.
+    path_scores: list[list[float]] = [
+        [evidence_score(note) for note in groups[0]]
+    ]
+    backpointers: list[list[int]] = [[-1] * len(groups[0])]
+    for group_index in range(1, len(groups)):
+        previous_group = groups[group_index - 1]
+        current_group = groups[group_index]
+        current_scores: list[float] = []
+        current_backpointers: list[int] = []
+        for note in current_group:
+            options = [
+                (
+                    path_scores[-1][previous_index]
+                    + transition_score(previous_note, note)
+                    + evidence_score(note),
+                    previous_index,
+                )
+                for previous_index, previous_note in enumerate(previous_group)
+            ]
+            best_score, best_previous = max(options, key=lambda item: item[0])
+            current_scores.append(best_score)
+            current_backpointers.append(best_previous)
+        path_scores.append(current_scores)
+        backpointers.append(current_backpointers)
+
+    selected_indices = [0] * len(groups)
+    selected_indices[-1] = max(
+        range(len(path_scores[-1])),
+        key=lambda index: path_scores[-1][index],
+    )
+    for group_index in range(len(groups) - 1, 0, -1):
+        selected_indices[group_index - 1] = backpointers[group_index][
+            selected_indices[group_index]
+        ]
+
+    return [
+        group[selected_index]
+        for group, selected_index in zip(groups, selected_indices, strict=True)
+    ]
 
 def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
     if quality not in _INTERVALS:
