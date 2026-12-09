@@ -157,53 +157,30 @@ class TranscriberApp(tk.Tk):
 
         settings = ttk.LabelFrame(root, text="  2. CÁCH PHÂN TÍCH VÀ PHỐI  ", padding=12)
         settings.pack(fill="x", pady=(0, 12))
-        ttk.Label(settings, text="Bộ phân tích").grid(row=0, column=0, sticky="w")
-        self.backend = tk.StringVar(value="auto")
-        backend_row = ttk.Frame(settings)
-        backend_row.grid(row=1, column=0, sticky="w", pady=(4, 12))
-        basic_pitch_available = importlib.util.find_spec("basic_pitch") is not None
-        torch_available = importlib.util.find_spec("torch") is not None
-        transkun_available = (
-            importlib.util.find_spec("transkun") is not None and torch_available
-        )
-        yourmt3_available = (
-            importlib.util.find_spec("mt3_infer") is not None and torch_available
-        )
-        ensemble_available = (
-            basic_pitch_available and transkun_available and yourmt3_available
-        )
-        for index, (value, label) in enumerate((
-            ("auto", "Tự động (ưu tiên AI)"),
-            ("ensemble", "Ensemble AI (3 mô hình)"),
-            ("basic_pitch", "Basic Pitch AI (đa âm)"),
-            ("transkun", "Transkun V2 — piano solo"),
-            ("yourmt3", "YourMT3+ — full mix"),
-            ("spectral", "Phân tích phổ (dự phòng)"),
-        )):
-            available = (
-                ensemble_available if value == "ensemble"
-                else basic_pitch_available if value == "basic_pitch"
-                else transkun_available if value == "transkun"
-                else yourmt3_available if value == "yourmt3"
-                else True
-            )
-            state = "normal" if available else "disabled"
-            ttk.Radiobutton(
-                backend_row, text=label, value=value, variable=self.backend, state=state
-            ).grid(row=index // 3, column=index % 3, sticky="w", padx=(0, 18), pady=(0, 4))
-        if not basic_pitch_available or not transkun_available or not yourmt3_available:
-            missing_models = []
-            if not basic_pitch_available:
-                missing_models.append("Basic Pitch (đa âm)")
-            if not transkun_available:
-                missing_models.append("Transkun V2 (piano solo)")
-            if not yourmt3_available:
-                missing_models.append("YourMT3+ (bản phối nhiều nhạc cụ)")
-            ttk.Label(
-                settings,
-                text="Chưa cài: " + " và ".join(missing_models) + ". Cài gói mô hình bổ sung để bật lựa chọn này.",
-                style="Sub.TLabel",
-            ).grid(row=2, column=0, sticky="w", pady=(0, 8))
+        # The product has one required analysis path: a strict collaborative
+        # ensemble. Individual model selection is intentionally not exposed.
+        self.backend = tk.StringVar(value="ensemble")
+        ensemble_panel = ttk.Frame(settings)
+        ensemble_panel.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        ttk.Label(
+            ensemble_panel,
+            text="COLLABORATIVE AI ENSEMBLE",
+            foreground="#75e2d0",
+            font=("Segoe UI", 11, "bold"),
+        ).pack(anchor="w")
+        ttk.Label(
+            ensemble_panel,
+            text="YourMT3+  •  Basic Pitch  •  TransKun V2",
+            style="Sub.TLabel",
+        ).pack(anchor="w", pady=(3, 0))
+        ttk.Label(
+            ensemble_panel,
+            text="Cả 3 mô hình cùng phân tích một audio, chạy tuần tự để tiết kiệm VRAM "
+                 "và hợp nhất thành một bản MIDI duy nhất. Nếu thiếu hoặc lỗi một mô hình, "
+                 "ứng dụng sẽ báo lỗi thay vì âm thầm dùng mô hình khác.",
+            style="Sub.TLabel",
+            wraplength=900,
+        ).pack(anchor="w", pady=(5, 0))
 
         ttk.Label(settings, text="Mật độ bản phối").grid(row=3, column=0, sticky="w")
         self.level = tk.StringVar(value="balanced")
@@ -300,7 +277,7 @@ class TranscriberApp(tk.Tk):
                 audio_path=self.source,
                 midi_path=self.output if self.output and self.output.is_file() else None,
                 settings={
-                    "backend": self.backend.get(),
+                    "backend": "ensemble",
                     "level": self.level.get(),
                     "chords": self.chords.get(),
                 },
@@ -334,7 +311,7 @@ class TranscriberApp(tk.Tk):
         self.output = session.midi_path
         self.file_label.configure(text=f"{self.source.name}  ·  Dự án: {session.project_path.name}")
         self.play_source_button.configure(state="normal")
-        self.backend.set(session.settings.get("backend", "auto"))
+        self.backend.set("ensemble")
         self.level.set(session.settings.get("level", "balanced"))
         self.chords.set(bool(session.settings.get("chords", False)))
         has_midi = self.output is not None and self.output.is_file()
@@ -346,7 +323,7 @@ class TranscriberApp(tk.Tk):
             "DỰ ÁN ĐÃ MỞ\\n\\n"
             f"Audio: {self.source}\\n"
             f"MIDI: {self.output if has_midi else 'Chưa có MIDI'}\\n"
-            f"Bộ phân tích: {self.backend.get()}\\n"
+            "Bộ phân tích: Collaborative AI Ensemble (YourMT3+ + Basic Pitch + TransKun V2)\\n"
             f"Mật độ bản phối: {self.level.get()}\\n"
             f"Suy luận hợp âm: {'Bật' if self.chords.get() else 'Tắt'}"
         )
@@ -457,21 +434,17 @@ class TranscriberApp(tk.Tk):
         source = self.source
         level = self.level.get()
         use_chords = self.chords.get()
-        backend = self.backend.get()
+        backend = "ensemble"
         self._busy = True
         self.run_button.configure(state="disabled")
         self.play_midi_button.configure(state="disabled")
         self.open_midi_button.configure(state="disabled")
         self.edit_midi_button.configure(state="disabled")
         self.open_folder_button.configure(state="disabled")
-        if backend == "ensemble":
-            self.status.set("Đang chạy Ensemble AI: YourMT3+ → Basic Pitch → Transkun…")
-        elif backend == "yourmt3":
-            self.status.set("Đang khởi tạo YourMT3+; lần đầu có thể tải mô hình khoảng 536 MB…")
-        elif backend == "transkun":
-            self.status.set("Đang khởi tạo Transkun V2 cho piano solo…")
-        else:
-            self.status.set("Đang phân tích… Có thể mất vài phút với audio dài.")
+        self.status.set(
+            "Đang chạy Collaborative AI Ensemble: YourMT3+ → Basic Pitch → TransKun V2… "
+            "Cả 3 mô hình sẽ cùng phân tích audio trước khi hợp nhất MIDI."
+        )
         self._set_report(
             "Đang xử lý audio…\n\n"
             "1. Trích xuất bằng chứng nốt nhạc\n"
