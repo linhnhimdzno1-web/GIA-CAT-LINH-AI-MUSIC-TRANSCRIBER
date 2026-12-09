@@ -361,7 +361,7 @@ def _ensemble_consensus(
     contribute isolated events only when their own confidence is strong.
     Matching is pitch- and onset-aware; one event per source can join a cluster.
     """
-    weights = {"yourmt3": 1.0, "basic_pitch": 0.85, "transkun": 0.70}
+    weights = {"yourmt3": 1.0, "basic_pitch": 0.90, "transkun": 0.85}
     ordered = sorted(
         ((name, note) for name, notes in sources for note in notes),
         key=lambda item: (item[1].start, item[1].pitch),
@@ -392,10 +392,16 @@ def _ensemble_consensus(
         weighted_support = sum(weights.get(name, 0.0) for name in names)
         primary = [note for name, note in cluster if name == "yourmt3"]
         strongest = max(note.confidence * note.salience for _, note in cluster)
-        # Preserve the full-mix model's detections; accept solo-model-only
-        # detections only when unusually strong, to limit harmonic false positives.
-        if not primary and weighted_support < 1.55 and strongest < 0.78:
-            continue
+        # YourMT3 anchors full-mix detections. Cross-model agreement is the
+        # strongest evidence; specialist-only events remain eligible under
+        # source-calibrated gates so TransKun can contribute real piano notes.
+        if not primary and len(names) < 2:
+            only_source = next(iter(names))
+            duration = max(note.end - note.start for _, note in cluster)
+            solo_threshold = {"basic_pitch": 0.70, "transkun": 0.80}.get(only_source, 1.1)
+            minimum_duration = 0.075 if only_source == "transkun" else 0.045
+            if strongest < solo_threshold or duration < minimum_duration:
+                continue
         total = sum(weights.get(name, 0.0) for name, _ in cluster)
         start = sum(note.start * weights.get(name, 0.0) for name, note in cluster) / total
         end = sum(note.end * weights.get(name, 0.0) for name, note in cluster) / total
@@ -456,56 +462,54 @@ def _ensemble_evidence(
     """Run all three specialist models sequentially and fuse their evidence."""
     outputs: list[tuple[str, list[NoteEvidence]]] = []
     pedals: list[dict[str, float]] = []
-    warnings: list[str] = []
+    failures: list[str] = []
     runners = (
         ("yourmt3", lambda: _yourmt3_evidence(audio_path)),
         ("basic_pitch", lambda: (_basic_pitch_evidence(audio_path), [], "basic_pitch")),
         ("transkun", lambda: _transkun_evidence(audio_path)),
     )
+
+    # Every backend receives the exact same original audio path. Continue
+    # attempting the remaining models after a failure, but never return a
+    # partial ensemble as if it were a complete three-model result.
     for name, runner in runners:
         try:
             notes, model_pedals, _backend = runner()
-            if name == "transkun":
-                # It is a piano-solo specialist; on a full mix its detections
-                # are corroborating evidence, not high-confidence truth.
-                notes = [
-                    NoteEvidence(
-                        pitch=note.pitch,
-                        start=note.start,
-                        end=note.end,
-                        confidence=min(note.confidence, 0.72),
-                        velocity=note.velocity,
-                        salience=min(note.salience, 0.72),
-                    )
-                    for note in notes
-                ]
-            if notes:
+            if not notes:
+                failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
+            else:
                 outputs.append((name, notes))
                 if name == "transkun":
                     pedals.extend(model_pedals)
-            else:
-                warnings.append(f"{name}: mô hình không phát hiện nốt.")
-        except Exception as exc:  # noqa: BLE001 - ensemble degrades gracefully
-            warnings.append(f"{name}: không chạy được ({type(exc).__name__}: {exc}).")
+        except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
+            failures.append(f"{name}: {type(exc).__name__}: {exc}")
         finally:
             _release_ensemble_model_memory(name)
-    if not outputs:
+
+    completed = {name for name, _ in outputs}
+    required = {"yourmt3", "basic_pitch", "transkun"}
+    missing = sorted(required - completed)
+    if failures or missing:
+        details = " | ".join(failures)
+        if missing:
+            details = (details + " | " if details else "") + "Thiếu kết quả: " + ", ".join(missing)
         raise RuntimeError(
-            "Cả ba mô hình trong Ensemble AI đều không chạy được. "
-            + " | ".join(warnings)
+            "Ensemble AI bắt buộc cả 3 mô hình (YourMT3+, Basic Pitch, TransKun V2). "
+            "Không tạo MIDI từ kết quả thiếu mô hình. " + details
         )
+
     fused = _ensemble_consensus(outputs)
     if not fused:
         raise RuntimeError(
-            "Ba mô hình đã chạy nhưng không có nốt nào đạt ngưỡng đồng thuận. "
-            "Thử Full Mix hoặc Piano Solo để kiểm tra riêng từng mô hình."
+            "Cả 3 mô hình đã chạy thành công nhưng bộ hợp nhất không tìm được nốt phù hợp. "
+            "Không xuất MIDI một phần; cần kiểm tra audio hoặc hiệu chỉnh bộ hợp nhất."
         )
     counts = ", ".join(f"{name}: {len(notes)}" for name, notes in outputs)
-    warnings.append(
-        f"Thống kê bằng chứng trước hợp nhất — {counts}; "
+    summary = (
+        f"Đã chạy đủ 3 mô hình trên cùng audio — {counts}; "
         f"sau hợp nhất: {len(fused)} nốt."
     )
-    return fused, pedals, "ensemble_" + "_".join(name for name, _ in outputs), tuple(warnings)
+    return fused, pedals, "ensemble_yourmt3_basic_pitch_transkun", (summary,)
 
 
 def _stabilize_note_onsets(
@@ -687,11 +691,11 @@ def transcribe_audio(
     *,
     level: str = "balanced",
     use_chords: bool = True,
-    backend: str = "auto",
+    backend: str = "ensemble",
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
     if backend not in ("auto", "basic_pitch", "spectral", "transkun", "yourmt3", "ensemble"):
-        raise ValueError("backend must be auto, basic_pitch, spectral, transkun, yourmt3, or ensemble")
+        raise ValueError("backend must be ensemble (auto is a strict-ensemble compatibility alias)")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
     # Tempo estimation is intentionally conservative for short clips: a few
@@ -718,58 +722,14 @@ def transcribe_audio(
         raw_notes, pedal_events, selected_backend = _transkun_evidence(audio.source)
     elif backend == "yourmt3":
         raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
-    elif backend == "ensemble":
+    elif backend in ("ensemble", "auto"):
+        # "auto" remains a compatibility alias only; it no longer falls back
+        # to a single model or the spectral baseline.
         raw_notes, pedal_events, selected_backend, ensemble_warnings = (
             _ensemble_evidence(audio.source)
         )
         if ensemble_warnings:
             backend_warning = "Ensemble AI: " + " | ".join(ensemble_warnings)
-    elif backend == "auto":
-        # When all specialist runtimes are installed, auto selects the three-
-        # model ensemble. Otherwise retain the predictable single-model fallback.
-        if _all_ensemble_backends_available():
-            try:
-                raw_notes, pedal_events, selected_backend, ensemble_warnings = (
-                    _ensemble_evidence(audio.source)
-                )
-                if not raw_notes:
-                    raise RuntimeError("Ensemble AI không tạo ra nốt nhạc.")
-                if ensemble_warnings:
-                    backend_warning = "Ensemble AI: " + " | ".join(ensemble_warnings)
-            except Exception as ensemble_exc:  # noqa: BLE001 - automatic fallback must survive model/runtime failures
-                backend_warning = (
-                    "Ensemble AI không khả dụng; chuyển sang mô hình đơn "
-                    f"({type(ensemble_exc).__name__})."
-                )
-        if selected_backend == "auto":
-            try:
-                raw_notes, pedal_events, selected_backend = _yourmt3_evidence(audio.source)
-                if not raw_notes:
-                    raise RuntimeError("YourMT3+ không phát hiện được nốt nhạc.")
-            except Exception as multitrack_exc:  # noqa: BLE001 - automatic fallback must survive model/runtime failures
-                try:
-                    raw_notes = _basic_pitch_evidence(audio.source)
-                    if not raw_notes:
-                        raise RuntimeError("Basic Pitch không phát hiện được nốt nhạc.")
-                    selected_backend = "basic_pitch"
-                    fallback_warning = (
-                        "YourMT3+ không khả dụng; đã chuyển sang Basic Pitch "
-                        f"({type(multitrack_exc).__name__})."
-                    )
-                    backend_warning = " | ".join(
-                        part for part in (backend_warning, fallback_warning) if part
-                    )
-                except Exception as basic_pitch_exc:  # noqa: BLE001 - continue to deterministic fallback
-                    raw_notes = _pitch_evidence(samples, audio.sample_rate)
-                    selected_backend = "spectral_fallback"
-                    fallback_warning = (
-                        "YourMT3+ và Basic Pitch không khả dụng; đã chuyển sang "
-                        "bộ phân tích phổ "
-                        f"({type(multitrack_exc).__name__}, {type(basic_pitch_exc).__name__})."
-                    )
-                    backend_warning = " | ".join(
-                        part for part in (backend_warning, fallback_warning) if part
-                    )
     elif backend == "basic_pitch":
         try:
             raw_notes = _basic_pitch_evidence(audio.source)
