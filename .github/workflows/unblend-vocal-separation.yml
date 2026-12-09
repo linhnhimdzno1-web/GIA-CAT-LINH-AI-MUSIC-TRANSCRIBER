@@ -12,6 +12,10 @@ on:
       - "docs/PIANIST_INTELLIGENCE_V2.md"
       - ".github/workflows/unblend-vocal-separation.yml"
 
+concurrency:
+  group: unblend-pianist-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   unblend-separation:
     runs-on: ubuntu-latest
