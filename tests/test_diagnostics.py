@@ -1,5 +1,5 @@
-import pytest
 import pretty_midi
+import pytest
 
 from gcl_transcriber.diagnostics import summarize_midi_structure
 
