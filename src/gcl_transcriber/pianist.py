@@ -415,10 +415,16 @@ def select_piano_voices(
                 and note.pitch != lead.pitch
                 and note.confidence >= 0.86
                 and note.salience >= 0.84
-                and lead.confidence >= 0.86
-                and lead.salience >= 0.84
+                and lead.confidence >= 0.95
+                and lead.salience >= 0.95
                 and abs(note.start - lead.start) <= onset_tolerance
                 and note.end > lead.start
+                # Without reliable chord evidence, simultaneous attacks alone
+                # are not enough: competing short notes often overlap a melody.
+                # Require comparable sustain to the lead before treating the
+                # cluster as a performed piano chord.
+                and (note.end - note.start)
+                >= 0.85 * (lead.end - lead.start)
                 and (note.pitch, round(note.start * 1000)) not in claimed
             ]
             cluster_pitch_classes = {
