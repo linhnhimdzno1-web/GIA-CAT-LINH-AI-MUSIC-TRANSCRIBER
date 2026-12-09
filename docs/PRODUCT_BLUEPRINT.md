@@ -33,6 +33,7 @@ A local-first Windows music workbench that turns a full recording into a coheren
 ### P0 — Trustworthy musical output
 - [x] First continuity-aware melody/bass reduction prototype.
 - [x] Distinguish source chord evidence from optional generated accompaniment.
+- [x] Use source chord evidence to validate already-detected inner voices even when synthetic accompaniment is off.
 - [ ] Phrase-local multi-voice tracking with rests and re-entry.
 - [ ] Beat/subdivision-aware timing repair that preserves expressive timing.
 - [ ] Density/polyphony and same-pitch retrigger diagnostics as quality warnings.
@@ -40,6 +41,7 @@ A local-first Windows music workbench that turns a full recording into a coheren
 
 ### P1 — Studio experience
 - [x] Refined visual identity, app avatar and dark studio visual system.
+- [x] Expose simple / balanced / performance density and optional generated chord backing in the UI; persist both choices in .gclproj sessions.
 - [ ] Dedicated transport strip with A/B source-vs-MIDI audition.
 - [ ] Velocity lane, note-edge resizing, zoom and bar/beat ruler.
 - [ ] Clear arrangement modes: Faithful, Balanced and Performance — each with explainable changes.
