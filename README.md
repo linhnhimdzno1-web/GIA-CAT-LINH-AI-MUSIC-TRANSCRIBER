@@ -62,11 +62,11 @@ The arrangement layer is separate from the audio model. It receives note and cho
 - Keeps inferred chord accompaniment opt-in, because inferred backing must never silently overwrite the notes actually detected in the recording.
 - Avoids pretending uncertain notes or harmony are known facts.
 
-The intended product is a pianist-like reduction and arrangement, not a forced transcription of every sound in a mix.
+The default product target is a **faithful-to-source piano reduction**, not a creative performance arrangement. Preserve the complete song structure from intro to ending; do not trim sections or invent showy fills, climaxes or extra outro notes. Translate the salient melody, bass and harmony into playable piano writing. Do not turn every drum, vocal or transient into piano notes. Keep any inferred supporting accompaniment conservative and distinguishable from source-derived notes.
 
 ## Reference MIDI evaluation
 
-A first-pass evaluator can estimate the reference lead-in/time scale from the original audio, then compare a predicted MIDI with the aligned piano reference. It reports note precision/recall/F1, onset/offset/duration errors and velocity error.
+A first-pass evaluator can estimate the reference lead-in/time scale from the original audio, then compare a predicted MIDI with the aligned piano reference. It reports note precision/recall/F1, onset/offset/duration errors and velocity error. A pianist arrangement may omit an intro or add flourishes not present in the source: compare only genuinely overlapping sections, and measure full-song structural coverage separately. Never treat creative changes in an arrangement reference as ground truth for the source.
 
 ```powershell
 python scripts/evaluate_reference_midi.py --audio song.mp3 --reference reference.mid --predicted ensemble.mid
