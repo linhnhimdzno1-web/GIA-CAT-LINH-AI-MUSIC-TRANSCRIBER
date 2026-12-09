@@ -16,6 +16,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Keep the multi-peak spectral analyzer and individual model adapters as internal development/test tools, not normal user workflows.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
 - Separate source melody, bass, chord-supported arpeggiated accompaniment and inner chord tones into role-labelled MIDI tracks; optional generated chord accompaniment remains a distinct inferred track.
+- Separate a full mix into vocals and instrumental with Unblend, then run a dedicated UVR De-Echo + De-Reverb ONNX pass on the vocal stem. Keep the no-reverb foreground candidate and echo/reverb residual separate; only the foreground candidate is used for vocal melody recognition.
 - Offer simple, balanced and performance density settings in the Studio UI, with optional generated chord backing and project-session persistence.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
@@ -119,7 +120,7 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 - [x] Add evidence-aware Piano Voice Leading diagnostics for chord spacing, bass clusters, wide hand spans, voice motion and style-dependent parallel perfect intervals; surface warnings in the Studio report.
 - [x] Add Vocal Intelligence v1 for weak detected melody notes using observed tessitura, phrase-contour continuity, stepwise motion, confident key and chord support; apply only high-margin corrections to matched weak output notes and retain an audit trail.
 - [ ] Add harmonic-function/Roman-numeral analysis, borrowed chords, complex extensions and section-level modulation tracking.
-- [ ] Add source separation for dense multi-instrument audio.
+- [x] Add source vocal/instrumental separation for the real-song experiment, followed by a hash-pinned UVR De-Echo + De-Reverb foreground/residual split before vocal melody recognition (subjective quality acceptance still pending).
 - [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.
 - [x] Add keyboard-based per-note velocity and duration adjustments to the Piano Roll.
 - [ ] Add a visible velocity lane and mouse-based duration-edge resizing.
