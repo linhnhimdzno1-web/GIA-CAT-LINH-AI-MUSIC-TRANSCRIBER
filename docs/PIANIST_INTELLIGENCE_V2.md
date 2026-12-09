@@ -163,3 +163,41 @@ creating additional tracks.
 This is an experiment, not a release claim. The full song must be re-transcribed,
 rendered and listened to before judging whether the richer texture is musically
 better; a higher note count or passing CI is not sufficient.
+
+## Vocal Lead Clarity — Lead Singer / Backing / De-Reverb experiment
+
+Listening feedback identified that the vocal stem still contains audible doubling,
+backing-vocal layers and reverberant tails. A vocal/instrumental split is not
+enough when the wanted source is the principal singer only.
+
+The experimental branch `feature/vocal-lead-dereverb` adds a second, source-aware
+vocal stage after Unblend has isolated vocals from the full mix:
+
+1. Run **BS-RoFormer Karaoke by anvuew** on the vocal-only stem. Its target stem
+   is the lead singer; the complement is saved separately as
+   `backing_vocals_echo_residual.wav`. This residual may contain harmonies,
+   doubled vocals, echoes and model leakage; it is not labelled as pure reverb.
+2. Run the **less-aggressive MelBand RoFormer de-reverb** model only on the
+   selected lead. Save the dry/clean result as `lead_vocal.wav` and preserve
+   the pre-de-reverb lead plus any returned reverb residual for comparison.
+3. Feed `lead_vocal.wav`, not the full vocal bus, to Dettato for melody
+   transcription. Keep the instrumental stem separate for bass and harmony.
+
+The pipeline never deletes the original Unblend vocal stem. If the de-reverb
+stage fails, the script preserves the extracted lead and reports that it fell
+back to the pre-de-reverb version; it does not silently call that output dry.
+
+The first full-song result still requires listening review. Aggressive echo
+removal can damage consonants, breaths and note onsets, so both raw lead and
+de-reverbed lead remain available. The secondary vocal output is a residual
+component, not proof of a pure echo stem.
+
+Audio Separator is MIT-licensed software, but individual UVR/RoFormer model
+weights can have separate terms. Models are downloaded at first use and are
+not bundled into this repository's application package; verify the selected
+weight terms before redistributing any downloaded checkpoint.
+
+References:
+- Audio Separator: https://github.com/nomadkaraoke/python-audio-separator
+- Lead/backing vocal separation method overview and validation: https://mvsep.com/en/algorithms
+- Karaoke model catalogue: https://github.com/nomadkaraoke/python-audio-separator/blob/main/audio_separator/models.json
