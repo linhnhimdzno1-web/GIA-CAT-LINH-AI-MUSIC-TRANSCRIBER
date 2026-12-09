@@ -1,0 +1,215 @@
+"""Source-aware, evidence-preserving conversion of Dettato stem MIDI into piano parts.
+
+This stage is deliberately conservative: it does not invent chord tones or treat
+velocity as model confidence. It uses stem identity and instrument role, removes
+duplicate drum detections, and keeps the detected musical events in piano tracks.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import asdict, dataclass
+from statistics import median
+
+import pretty_midi
+
+
+@dataclass(frozen=True)
+class ArrangementReport:
+    input_tracks: int
+    input_notes: int
+    output_tracks: int
+    output_notes: int
+    melody_notes: int
+    bass_notes: int
+    accompaniment_notes: int
+    ignored_drum_tracks: int
+    duplicate_notes_removed: int
+    tempo_bpm: float
+    tempo_source: str
+
+
+def _copy_note(note: pretty_midi.Note) -> pretty_midi.Note:
+    return pretty_midi.Note(
+        velocity=int(max(1, min(127, note.velocity))),
+        pitch=int(note.pitch),
+        start=max(0.0, float(note.start)),
+        end=max(float(note.start) + 0.025, float(note.end)),
+    )
+
+
+def _deduplicate(
+    notes: Iterable[pretty_midi.Note],
+    *,
+    onset_tolerance: float = 0.045,
+    end_tolerance: float = 0.16,
+) -> tuple[list[pretty_midi.Note], int]:
+    """Merge only near-identical same-pitch detections, not repeated attacks."""
+    ordered = sorted(notes, key=lambda n: (n.start, n.pitch, -n.velocity))
+    kept: list[pretty_midi.Note] = []
+    removed = 0
+    for note in ordered:
+        match = next(
+            (
+                old for old in reversed(kept[-12:])
+                if old.pitch == note.pitch
+                and abs(old.start - note.start) <= onset_tolerance
+                and abs(old.end - note.end) <= end_tolerance
+            ),
+            None,
+        )
+        if match is None:
+            kept.append(_copy_note(note))
+            continue
+        removed += 1
+        match.start = min(match.start, note.start)
+        match.end = max(match.end, note.end)
+        match.velocity = max(match.velocity, note.velocity)
+    return kept, removed
+
+
+def _limit_onset_chords(
+    notes: Iterable[pretty_midi.Note],
+    *,
+    max_simultaneous: int = 5,
+    onset_window: float = 0.055,
+) -> list[pretty_midi.Note]:
+    """Limit transcription bursts while preserving sequential/arpeggiated notes."""
+    ordered = sorted(notes, key=lambda n: (n.start, -n.velocity, n.pitch))
+    result: list[pretty_midi.Note] = []
+    cluster: list[pretty_midi.Note] = []
+    cluster_start: float | None = None
+
+    def flush() -> None:
+        if not cluster:
+            return
+        # Prefer distinct pitches and stronger attacks; repeated notes remain
+        # separate when their onsets fall outside the short chord window.
+        selected: list[pretty_midi.Note] = []
+        seen: set[int] = set()
+        for item in sorted(cluster, key=lambda n: (-n.velocity, n.pitch, n.start)):
+            if item.pitch in seen:
+                continue
+            selected.append(item)
+            seen.add(item.pitch)
+            if len(selected) >= max_simultaneous:
+                break
+        result.extend(selected)
+
+    for note in ordered:
+        if cluster_start is None or note.start - cluster_start <= onset_window:
+            cluster.append(note)
+            if cluster_start is None:
+                cluster_start = note.start
+        else:
+            flush()
+            cluster = [note]
+            cluster_start = note.start
+    flush()
+    return sorted(result, key=lambda n: (n.start, n.pitch))
+
+
+def arrange_source_aware_midi(
+    source: pretty_midi.PrettyMIDI,
+    *,
+    tempo_bpm: float,
+    tempo_source: str = "audio beat tracking",
+    max_accompaniment_polyphony: int = 5,
+) -> tuple[pretty_midi.PrettyMIDI, ArrangementReport]:
+    """Create RH melody, LH bass and piano accompaniment from labelled stems."""
+    if not 40.0 <= tempo_bpm <= 240.0:
+        raise ValueError("tempo_bpm must be between 40 and 240")
+    if max_accompaniment_polyphony < 1:
+        raise ValueError("max_accompaniment_polyphony must be positive")
+
+    melody_sources: list[pretty_midi.Note] = []
+    bass_sources: list[pretty_midi.Note] = []
+    accompaniment_sources: list[pretty_midi.Note] = []
+    ignored_drums = 0
+    input_notes = 0
+
+    for instrument in source.instruments:
+        input_notes += len(instrument.notes)
+        if instrument.is_drum or "drum" in instrument.name.lower():
+            ignored_drums += 1
+            continue
+        name = instrument.name.lower()
+        if "vocal" in name or "voice" in name:
+            melody_sources.extend(instrument.notes)
+        elif "bass" in name:
+            bass_sources.extend(instrument.notes)
+        elif any(token in name for token in ("piano", "guitar", "synth", "keyboard", "lead")):
+            accompaniment_sources.extend(instrument.notes)
+
+    melody, melody_dupes = _deduplicate(melody_sources)
+    bass, bass_dupes = _deduplicate(bass_sources)
+    accompaniment, accompaniment_dupes = _deduplicate(accompaniment_sources)
+
+    # The vocal stem is the primary melody authority. Keep its original register
+    # and expressive timing; never octave-shift by a generic pitch threshold.
+    accompaniment = [
+        note for note in accompaniment
+        if not any(
+            note.pitch == lead.pitch and abs(note.start - lead.start) <= 0.055
+            for lead in melody
+        )
+    ]
+    accompaniment = _limit_onset_chords(
+        accompaniment, max_simultaneous=max_accompaniment_polyphony
+    )
+
+    output = pretty_midi.PrettyMIDI(initial_tempo=float(tempo_bpm))
+    parts = (
+        ("Piano - Right Hand / Vocal Melody", melody),
+        ("Piano - Left Hand / Bass", bass),
+        ("Piano - Accompaniment", accompaniment),
+    )
+    for name, notes in parts:
+        if not notes:
+            continue
+        track = pretty_midi.Instrument(program=0, name=name)
+        track.notes = sorted((_copy_note(n) for n in notes), key=lambda n: (n.start, n.pitch))
+        output.instruments.append(track)
+
+    report = ArrangementReport(
+        input_tracks=len(source.instruments),
+        input_notes=input_notes,
+        output_tracks=len(output.instruments),
+        output_notes=sum(len(track.notes) for track in output.instruments),
+        melody_notes=len(melody),
+        bass_notes=len(bass),
+        accompaniment_notes=len(accompaniment),
+        ignored_drum_tracks=ignored_drums,
+        duplicate_notes_removed=melody_dupes + bass_dupes + accompaniment_dupes,
+        tempo_bpm=round(float(tempo_bpm), 3),
+        tempo_source=tempo_source,
+    )
+    return output, report
+
+
+def estimate_audio_tempo(audio_path: str) -> tuple[float, str]:
+    """Estimate pulse from the full mix; avoid trusting Dettato's default 120 BPM."""
+    import librosa
+    import numpy as np
+
+    samples, sample_rate = librosa.load(audio_path, sr=22050, mono=True)
+    if samples.size < sample_rate * 8:
+        raise ValueError("Audio is too short for a stable tempo estimate.")
+    tempo, beat_times = librosa.beat.beat_track(
+        y=samples, sr=sample_rate, units="time", trim=False
+    )
+    intervals = np.diff(np.asarray(beat_times, dtype=float))
+    intervals = intervals[(intervals >= 0.30) & (intervals <= 1.20)]
+    if intervals.size >= 8:
+        bpm = 60.0 / float(np.median(intervals))
+        source = "median detected beat interval"
+    else:
+        bpm_values = np.asarray(tempo, dtype=float).reshape(-1)
+        bpm = float(np.median(bpm_values)) if bpm_values.size else 0.0
+        source = "librosa beat tracker fallback"
+    while bpm < 60.0:
+        bpm *= 2.0
+    while bpm > 180.0:
+        bpm /= 2.0
+    if not 60.0 <= bpm <= 180.0:
+        raise RuntimeError(f"Unreliable tempo estimate: {bpm:.2f} BPM")
+    return round(bpm, 3), source
