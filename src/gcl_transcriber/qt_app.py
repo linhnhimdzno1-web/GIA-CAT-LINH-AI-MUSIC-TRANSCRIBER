@@ -448,6 +448,7 @@ class PianoRollView(QGraphicsView):
         self._items.clear()
         scene = self.scene()
         scene.clear()
+        self._playhead_item = None
         if midi is None:
             scene.setSceneRect(0, 0, 1200, 900)
             return
