@@ -3,6 +3,8 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pretty_midi
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from gcl_transcriber.qt_app import PianoRollView
@@ -34,5 +36,30 @@ def test_piano_roll_renders_notes_without_starting_inference():
     assert view._items[0].note.pitch == 36
     view.set_track_filter(None)
     assert len(view._items) == 5
+    view.close()
+    app.processEvents()
+
+
+
+def test_piano_roll_keyboard_transpose_and_delete():
+    app = QApplication.instance() or QApplication([])
+    midi = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(program=0, name="Piano")
+    piano.notes.append(pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5))
+    piano.notes.append(pretty_midi.Note(velocity=75, pitch=64, start=2.0, end=2.5))
+    midi.instruments.append(piano)
+
+    view = PianoRollView()
+    view.set_midi(midi)
+    first_item = view._items[0]
+    first_item.setSelected(True)
+    view.setFocus()
+
+    QTest.keyClick(view, Qt.Key.Key_Up)
+    assert first_item.note.pitch == 61
+
+    QTest.keyClick(view, Qt.Key.Key_Delete)
+    assert len(piano.notes) == 1
+    assert piano.notes[0].pitch == 64
     view.close()
     app.processEvents()
