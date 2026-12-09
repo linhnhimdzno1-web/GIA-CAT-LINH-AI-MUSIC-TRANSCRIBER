@@ -104,6 +104,7 @@ def test_auto_backend_falls_back_to_basic_pitch_when_multitrack_fails(tmp_path, 
         raise OSError("multitrack runtime unavailable")
 
     monkeypatch.setattr(transcription, "_yourmt3_evidence", fail_multitrack)
+    monkeypatch.setattr(transcription, "_all_ensemble_backends_available", lambda: False)
     monkeypatch.setattr(transcription, "_basic_pitch_evidence", lambda _path: evidence)
 
     result = transcribe_audio(source, tmp_path / "fallback.mid", use_chords=False)
@@ -157,6 +158,7 @@ def test_auto_backend_prefers_full_mix_model_when_available(tmp_path, monkeypatc
         raise AssertionError("Basic Pitch must not run when YourMT3+ succeeds")
 
     monkeypatch.setattr(transcription, "_basic_pitch_evidence", unexpected_basic_pitch)
+    monkeypatch.setattr(transcription, "_all_ensemble_backends_available", lambda: False)
 
     result = transcribe_audio(source, tmp_path / "full_mix.mid", use_chords=False)
 
@@ -363,7 +365,6 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
     audio_segment.AudioSegment = types.SimpleNamespace(
         from_file=lambda _path: FakeAudio()
     )
-    soxr_stub = types.ModuleType("soxr")
     torch_stub = types.ModuleType("torch")
     torch_stub.cuda = types.SimpleNamespace(is_available=lambda: False)
     torch_stub.from_numpy = lambda _samples: FakeTensor()
