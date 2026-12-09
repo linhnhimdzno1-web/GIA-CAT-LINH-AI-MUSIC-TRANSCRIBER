@@ -30,6 +30,7 @@ from .pianist import (
     ReductionReport,
     arrange_as_piano,
     reduce_to_musical_essentials,
+    select_piano_voices,
 )
 from .rhythm import RhythmReport, analyze_rhythm
 from .section_analysis import SectionAnalysisReport, analyze_sections
