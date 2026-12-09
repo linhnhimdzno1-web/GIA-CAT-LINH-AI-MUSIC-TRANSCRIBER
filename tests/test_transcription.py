@@ -354,17 +354,6 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
             assert kwargs["discardSecondHalf"] is False
             return object()
 
-    class FakeAudio:
-        frame_rate = 16000
-        channels = 1
-
-        def get_array_of_samples(self):
-            return np.ones(16000, dtype=np.int16)
-
-    audio_segment = types.ModuleType("pydub")
-    audio_segment.AudioSegment = types.SimpleNamespace(
-        from_file=lambda _path: FakeAudio()
-    )
     torch_stub = types.ModuleType("torch")
     torch_stub.cuda = types.SimpleNamespace(is_available=lambda: False)
     torch_stub.from_numpy = lambda _samples: FakeTensor()
@@ -374,12 +363,15 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
     data_stub = types.ModuleType("transkun.Data")
     data_stub.writeMidi = lambda _events: midi
     monkeypatch.setitem(sys.modules, "torch", torch_stub)
-    monkeypatch.setitem(sys.modules, "pydub", audio_segment)
     monkeypatch.setitem(sys.modules, "transkun", transkun_stub)
     monkeypatch.setitem(sys.modules, "transkun.Data", data_stub)
     monkeypatch.setattr(
         "gcl_transcriber.transcription._get_transkun_model",
         lambda _device: FakeModel(),
+    )
+    monkeypatch.setattr(
+        "gcl_transcriber.transcription.librosa.load",
+        lambda *_args, **_kwargs: (np.ones(16000, dtype=np.float32), 16000),
     )
 
     notes, pedals, backend = _transkun_evidence(source)
