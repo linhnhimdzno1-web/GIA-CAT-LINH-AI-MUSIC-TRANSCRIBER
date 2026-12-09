@@ -19,7 +19,7 @@ Write-Host 'Installing PyTorch 2.13.0 + CUDA 12.6 and TorchAudio 2.11.0...'
 & $PythonExe -m pip install --index-url https://download.pytorch.org/whl/cu126 torch==2.13.0 torchaudio==2.11.0
 
 Write-Host 'Installing Unblend 1.0.2...'
-& $PythonExe -m pip install unblend==1.0.2
+& $PythonExe -m pip install unblend==1.0.2 imageio-ffmpeg
 
 $Check = @'
 import torch
