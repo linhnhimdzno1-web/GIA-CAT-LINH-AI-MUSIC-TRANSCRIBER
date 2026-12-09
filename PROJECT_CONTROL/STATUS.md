@@ -3,7 +3,7 @@
 Last checked: 2026-12-09  
 Repository: `linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER`  
 Working branch: `development`  
-Branch HEAD at last check: `d46b8a2de77737983da46a0a144af38854cdff46`
+Branch HEAD at last check: `57ed56dcd5bc9702984c8f9c5f887e16aca825af`
 
 ## Current state
 
@@ -17,31 +17,41 @@ Branch HEAD at last check: `d46b8a2de77737983da46a0a144af38854cdff46`
 - Consensus gates were adjusted so specialist-only detections can be considered under source-specific thresholds.
 - README and tests were updated to document and enforce the strict ensemble contract.
 
-### Known historical verification
-- Earlier CI demonstrated inference on the committed full-mix audio using all three backends and produced a single ensemble MIDI. This was before the latest strict-failure and fusion-gate edits; do not treat it as proof that the latest code is correct.
-- Earlier test run reported a test expectation mismatch between `spectral` and `spectral_fallback`; the assertion was corrected.
-- A subsequent Python CI run was cancelled while running. A new run was started after adjusting workflow path filters.
+### Verified results — 2026-12-09
 
-## Latest Actions runs observed at last check
-All three latest runs below were still **in progress**; no pass result is claimed here.
+### Latest source / CI
+- Branch HEAD: `57ed56dcd5bc9702984c8f9c5f887e16aca825af`.
+- Python CI: **success** on Python 3.10 and 3.11, including pytest and Ruff.
+  https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48249165897
+- Ensemble AI Real Audio Test: **success**. All three model dependencies installed, unit tests passed, strict Ensemble inference ran on the committed MP3, and MIDI + JSON diagnostics uploaded.
+  https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48249165990
+- Full-Mix Model Sample: **success**.
+  https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48249166265
 
-- Python CI: https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48248636967
-- Ensemble AI Real Audio Test: https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48248636971
-- Full-Mix Model Sample: https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48248637117
+### Real-audio ensemble diagnostics
+- Input: committed Dữ thiên tề MP3, 137.555 seconds.
+- Backend: `ensemble_yourmt3_basic_pitch_transkun`.
+- All three models completed on the same audio: YourMT3 1,769 notes; Basic Pitch 1,254; TransKun 611.
+- Fusion output: 1,872 notes; exported MIDI has 2 piano tracks and 1,691 MIDI note events after arrangement/serialization.
+- Processing time: 458.29 seconds in the hosted Linux CI environment; this is not a Windows/GTX 1660 Ti benchmark.
+- Track split in this sample: right-hand/melody 1,383 notes (MIDI pitches 56–92); left-hand/accompaniment 308 notes (pitches 26–54).
+- No aligned reference MIDI exists. These numbers prove pipeline execution and output structure, **not musical accuracy or listenability**.
+- Sample artifact: `GIA-CAT-LINH-Ensemble-AI-Sample`, 7,639 bytes ZIP, artifact ID `16257584428`.
 
-An older Windows Ensemble Desktop Build run was still in progress at the last check:
-https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48248163811
+### Windows Ensemble package
+- Windows Ensemble Desktop Build: **success**, including dependency/checkpoint verification, PyInstaller build, packaged GUI startup smoke test, and artifact upload.
+  https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48248163811
+- Artifact: `GIA-CAT-LINH-Ensemble-Windows`, 2,844,842,498 bytes ZIP, artifact ID `16258865135`.
+- The Windows build was created at commit `a3fb85f93aba0a36387b00054b7c5a2d15ab2c73`. GitHub compare confirms the 8 commits from that build to current HEAD modify only tests, workflow filters, README, and PROJECT_CONTROL documentation; no `src/**`, `pyproject.toml`, `run_gui.py`, or assets changed. The built application source therefore matches current application source, but the artifact metadata is not from current HEAD.
+- Startup smoke test only proves the packaged GUI stays open; it does not yet prove real audio inference, playback, editing, or export on the user's Windows PC.
 
-Do not give the user the lightweight Windows Desktop Build artifact as an upgrade; it contains Basic Pitch only and does not meet the product requirement.
-
-## Immediate next actions
-1. Refresh branch HEAD and inspect latest workflow results.
-2. Fix any Python CI failures before further feature work.
-3. Inspect Ensemble AI Real Audio Test logs and ensure all three models completed on the same audio; validate fused output.
-4. Inspect Full-Mix Model Sample artifact and report whether it is the strict ensemble output.
-5. Complete the Windows Ensemble Desktop Build from the current code, not an older commit. Confirm all three dependencies/checkpoints and test app startup.
-6. Update this status file with verified run URLs, commit SHA, artifact name/size, and remaining limitations.
-7. Do not call the app ready until all acceptance criteria in ROADMAP.md are met.
+### Known quality limitations / next work
+1. Inspect the ensemble MIDI by listening and improve false-positive suppression, note durations, dynamics, and pianist-like voice assignment. Do not tune from note counts alone.
+2. Add stronger musical diagnostics: per-hand pitch/duration/velocity distributions, note density, overlapping/retrigger statistics, and warnings for suspicious ranges/dynamics.
+3. Evaluate against aligned reference MIDI if one becomes available; otherwise clearly label listening review as subjective.
+4. Verify MIDI round-trip, Piano Roll edit, playback, and export together on Windows.
+5. Rebuild on current HEAD after the next meaningful source change; do not imply the old artifact was built from current HEAD.
+6. Do not call the app release-ready until all acceptance criteria in ROADMAP.md are met.
 
 ## Hardware and test constraints
 - Target Windows PC: GTX 1660 Ti 6 GB VRAM, 16 GB RAM, Intel Xeon E3-1270 v3.
