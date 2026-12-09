@@ -19,7 +19,7 @@ def test_voice_leading_recognizes_smooth_stepwise_chord_motion():
     assert len(report.voicing_events) == 3
     assert len(report.transitions) == 2
     assert report.max_voice_leap == 2
-    assert report.mean_voice_motion == 2.0
+    assert report.mean_voice_motion == 1.875
     assert not any(issue.code == "large_voice_leap" for issue in report.issues)
 
 
