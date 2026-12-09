@@ -951,6 +951,12 @@ def transcribe_audio(
         midi, audio.duration_seconds
     )
     warnings.extend(quality_warnings)
+    quality_score = int(_midi_diagnostics["quality_score"])
+    quality_label = str(_midi_diagnostics["quality_label"])
+    warnings.append(
+        f"MIDI Structure Check: {quality_score}/100 — {quality_label}. "
+        "Đây là điểm rủi ro cấu trúc, không phải điểm cảm thụ âm nhạc."
+    )
     if backend_warning:
         warnings.append(backend_warning)
     return TranscriptionResult(
