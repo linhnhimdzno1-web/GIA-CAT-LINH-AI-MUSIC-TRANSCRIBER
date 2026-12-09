@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QFrame,
+    QComboBox,
     QGraphicsRectItem,
     QGraphicsScene,
     QGraphicsView,
@@ -46,6 +47,7 @@ TEXT = "#e8f0fa"
 MUTED = "#91a6bd"
 TEAL = "#36d6c4"
 GOLD = "#e7c27a"
+TRACK_COLORS = ("#35bdb4", "#d6ad68", "#8aa5ff", "#c08be0", "#e58f9b")
 PITCH_LOW = 28
 PITCH_HIGH = 96
 PX_PER_SECOND = 14.0
@@ -76,14 +78,16 @@ class _TranscriptionWorker(QObject):
 
 class _PianoNoteItem(QGraphicsRectItem):
     def __init__(self, note: pretty_midi.Note, on_change, on_select,
-                 pitch_low: int, pitch_high: int) -> None:
+                 pitch_low: int, pitch_high: int, track_index: int) -> None:
         super().__init__(0, 0, max(8.0, (note.end - note.start) * PX_PER_SECOND), ROW_HEIGHT - 2)
         self.note = note
         self.pitch_low = pitch_low
         self.pitch_high = pitch_high
+        self.track_index = track_index
+        self.track_color = TRACK_COLORS[track_index % len(TRACK_COLORS)]
         self.on_change = on_change
         self.on_select = on_select
-        self.setBrush(QBrush(QColor("#35bdb4" if note.pitch >= 60 else "#d6ad68")))
+        self.setBrush(QBrush(QColor(self.track_color)))
         self.setPen(QPen(QColor("#b8f7eb"), 0.7))
         self.setFlags(
             QGraphicsRectItem.GraphicsItemFlag.ItemIsMovable
@@ -111,7 +115,7 @@ class _PianoNoteItem(QGraphicsRectItem):
         self.note.start = start
         self.note.end = start + duration
         self.setPos(start * PX_PER_SECOND, (self.pitch_high - pitch) * ROW_HEIGHT)
-        self.setBrush(QBrush(QColor("#35bdb4" if pitch >= 60 else "#d6ad68")))
+        self.setBrush(QBrush(QColor(self.track_color)))
         self.on_change()
 
 
@@ -129,16 +133,30 @@ class PianoRollView(QGraphicsView):
         self.setMinimumHeight(390)
         self._midi: pretty_midi.PrettyMIDI | None = None
         self._items: list[_PianoNoteItem] = []
+        self._instrument_index: int | None = None
 
     def set_midi(self, midi: pretty_midi.PrettyMIDI | None) -> None:
         self._midi = midi
+        self._instrument_index = None
+        self._render_midi()
+
+    def set_track_filter(self, instrument_index: int | None) -> None:
+        self._instrument_index = instrument_index
+        self._render_midi()
+
+    def _render_midi(self) -> None:
+        midi = self._midi
         self._items.clear()
         scene = self.scene()
         scene.clear()
         if midi is None:
             scene.setSceneRect(0, 0, 1200, 900)
             return
-        notes = [note for track in midi.instruments for note in track.notes]
+        notes = [
+            note for index, track in enumerate(midi.instruments)
+            if self._instrument_index is None or index == self._instrument_index
+            for note in track.notes
+        ]
         if notes:
             self.pitch_low = max(0, min(PITCH_LOW, min(note.pitch for note in notes) - 3))
             self.pitch_high = min(127, max(PITCH_HIGH, max(note.pitch for note in notes) + 3))
@@ -161,11 +179,13 @@ class PianoRollView(QGraphicsView):
         for second in range(int(duration) + 1):
             x = second * PX_PER_SECOND
             scene.addLine(x, 0, x, height, QPen(QColor("#1d3047"), 0.7))
-        for instrument in midi.instruments:
+        for track_index, instrument in enumerate(midi.instruments):
+            if self._instrument_index is not None and track_index != self._instrument_index:
+                continue
             for note in instrument.notes:
                 item = _PianoNoteItem(
                     note, self.midi_edited.emit, self.note_selected.emit,
-                    self.pitch_low, self.pitch_high,
+                    self.pitch_low, self.pitch_high, track_index,
                 )
                 scene.addItem(item)
                 self._items.append(item)
@@ -255,6 +275,7 @@ class StudioWindow(QMainWindow):
         left_layout.addStretch(1)
         left_layout.addWidget(self._button("PHÁT AUDIO GỐC", self.play_audio))
         left_layout.addWidget(self._button("PHÁT MIDI HIỆN TẠI", self.play_midi))
+        left_layout.addWidget(self._button("DỪNG PHÁT", self.stop_preview))
         left_layout.addWidget(self._button("LƯU DỰ ÁN", self.save_session))
         left_layout.addWidget(self._button("XUẤT MIDI", self.export_midi))
 
@@ -273,7 +294,13 @@ class StudioWindow(QMainWindow):
         piano_header = QHBoxLayout()
         piano_header.addWidget(self._section_label("PIANO ROLL"))
         piano_header.addStretch(1)
-        piano_header.addWidget(QLabel("Kéo nốt để chỉnh cao độ và vị trí • Ctrl + click để chọn nhiều nốt"))
+        self.track_selector = QComboBox()
+        self.track_selector.addItem("Tất cả bè", -1)
+        self.track_selector.setMinimumWidth(180)
+        self.track_selector.currentIndexChanged.connect(self._change_track_filter)
+        piano_header.addWidget(QLabel("Bè:"))
+        piano_header.addWidget(self.track_selector)
+        piano_header.addWidget(QLabel("Kéo nốt để chỉnh cao độ/vị trí • Ctrl + click chọn nhiều"))
         center_layout.addLayout(piano_header)
         self.piano_roll = PianoRollView()
         self.piano_roll.note_selected.connect(self._show_selected_note)
@@ -498,6 +525,7 @@ class StudioWindow(QMainWindow):
     def _load_midi(self, path: Path) -> None:
         self.midi = pretty_midi.PrettyMIDI(str(path))
         self.piano_roll.set_midi(self.midi)
+        self._refresh_track_selector()
         tempi = self.midi.estimate_tempi()
         estimated_tempo = float(tempi[0]) if len(tempi) else 120.0
         self._set_metric(self.tempo_value, f"{estimated_tempo:.1f} BPM")
@@ -516,6 +544,21 @@ class StudioWindow(QMainWindow):
             f"{diagnostics['pitch_min']}–{diagnostics['pitch_max']}  •  "
             f"Warnings: {len(warnings)}\n" + "\n".join(warnings or ["Không có cảnh báo cấu trúc."])
         )
+
+    def _change_track_filter(self, combo_index: int) -> None:
+        data = self.track_selector.currentData()
+        self.piano_roll.set_track_filter(None if data == -1 else int(data))
+
+    def _refresh_track_selector(self) -> None:
+        self.track_selector.blockSignals(True)
+        self.track_selector.clear()
+        self.track_selector.addItem("Tất cả bè", -1)
+        if self.midi is not None:
+            for index, instrument in enumerate(self.midi.instruments):
+                name = instrument.name.strip() or f"Track {index + 1}"
+                self.track_selector.addItem(f"{index + 1:02d}  {name}", index)
+        self.track_selector.setCurrentIndex(0)
+        self.track_selector.blockSignals(False)
 
     def _show_selected_note(self, note: pretty_midi.Note) -> None:
         name = pretty_midi.note_number_to_name(note.pitch)
@@ -551,6 +594,10 @@ class StudioWindow(QMainWindow):
             self._ensure_player().play(self.audio_path)
         except Exception as exc:
             QMessageBox.warning(self, "Phát audio", str(exc))
+
+    def stop_preview(self) -> None:
+        if self._player is not None:
+            self._player.stop()
 
     def play_midi(self) -> None:
         if self.midi_path is None or not self.midi_path.is_file():
