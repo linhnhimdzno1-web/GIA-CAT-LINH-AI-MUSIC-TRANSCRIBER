@@ -21,7 +21,7 @@ def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     assert result.tempo_bpm >= 40
     assert result.detected_notes >= 1
     assert result.exported_notes >= 1
-    assert result.backend == "spectral_fallback"
+    assert result.backend == "spectral"
 
 
 def test_pitch_evidence_keeps_simultaneous_chord_tones():
