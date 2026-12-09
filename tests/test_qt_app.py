@@ -63,3 +63,34 @@ def test_piano_roll_keyboard_transpose_and_delete():
     assert piano.notes[0].pitch == 64
     view.close()
     app.processEvents()
+
+
+
+def test_piano_roll_edits_note_duration_and_velocity_with_shortcuts():
+    app = QApplication.instance() or QApplication([])
+    midi = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(program=0, name="Piano")
+    note = pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5)
+    piano.notes.append(note)
+    midi.instruments.append(piano)
+
+    view = PianoRollView()
+    view.set_midi(midi)
+    view._items[0].setSelected(True)
+    view.setFocus()
+
+    QTest.keyClick(view, Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
+    assert note.end == 1.55
+
+    QTest.keyClick(
+        view, Qt.Key.Key_Up,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    assert note.velocity == 85
+
+    for _ in range(20):
+        QTest.keyClick(view, Qt.Key.Key_Left, Qt.KeyboardModifier.ControlModifier)
+    assert note.end - note.start >= 0.04
+
+    view.close()
+    app.processEvents()
