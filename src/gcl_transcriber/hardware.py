@@ -1,5 +1,6 @@
 """Best-effort local hardware inventory and product baseline guidance."""
 from __future__ import annotations
+
 import ctypes
 import os
 import subprocess
