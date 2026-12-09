@@ -234,7 +234,6 @@ def _transkun_evidence(
     try:
         import soxr
         import torch
-        from pydub import AudioSegment
         from transkun.Data import writeMidi
     except ImportError as exc:
         raise RuntimeError(
@@ -242,14 +241,20 @@ def _transkun_evidence(
         ) from exc
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    audio = AudioSegment.from_file(str(audio_path))
-    samples = np.asarray(audio.get_array_of_samples())
-    samples = samples.reshape(-1, audio.channels).astype(np.float32) / 32768.0
+    # Decode through librosa rather than pydub: this avoids requiring a
+    # system-wide ffprobe executable in the portable Windows application.
+    samples, sample_rate = librosa.load(
+        str(audio_path), sr=None, mono=False, dtype=np.float32
+    )
+    if samples.ndim == 1:
+        samples = samples[:, None]
+    else:
+        samples = samples.T
     if samples.size == 0:
         raise RuntimeError("Audio không có dữ liệu để Transkun nhận dạng.")
     model = _get_transkun_model(device)
-    if audio.frame_rate != model.fs:
-        samples = soxr.resample(samples, audio.frame_rate, model.fs)
+    if sample_rate != model.fs:
+        samples = soxr.resample(samples, sample_rate, model.fs, axis=0)
     tensor = torch.from_numpy(np.asarray(samples, dtype=np.float32)).to(device)
     with torch.no_grad():
         estimated = model.transcribe(
