@@ -265,7 +265,10 @@ def arrange_as_piano(
         program=settings.melody_program, name="Piano - Right Hand / Melody"
     )
     left = pretty_midi.Instrument(
-        program=settings.accompaniment_program, name="Piano - Left Hand / Accompaniment"
+        program=settings.accompaniment_program, name="Piano - Left Hand / Source"
+    )
+    inferred = pretty_midi.Instrument(
+        program=settings.accompaniment_program, name="Piano - Inferred Harmony"
     )
 
     beat = 60.0 / settings.tempo_bpm
@@ -291,12 +294,12 @@ def arrange_as_piano(
         tones = _voicing(chord.root, chord.quality, center=48)
         bass_pitch = max(36, min(52, tones[0] - 12))
         if settings.accompaniment == "block" or settings.level == "simple":
-            left.notes.append(
+            inferred.notes.append(
                 pretty_midi.Note(velocity=66, pitch=bass_pitch,
                                  start=chord.start, end=min(chord.end, chord.start + beat * 1.8))
             )
             for pitch in tones:
-                left.notes.append(
+                inferred.notes.append(
                     pretty_midi.Note(velocity=54, pitch=pitch,
                                      start=chord.start, end=min(chord.end, chord.start + beat * 1.6))
                 )
@@ -309,7 +312,7 @@ def arrange_as_piano(
                 pitch = pattern[index % len(pattern)]
                 duration = min(step * 0.88, chord.end - cursor)
                 velocity = 64 if index % len(pattern) == 0 else 49
-                left.notes.append(
+                inferred.notes.append(
                     pretty_midi.Note(velocity=velocity, pitch=pitch,
                                      start=cursor, end=cursor + duration)
                 )
@@ -318,5 +321,8 @@ def arrange_as_piano(
 
     right.notes.sort(key=lambda n: (n.start, n.pitch))
     left.notes.sort(key=lambda n: (n.start, n.pitch))
+    inferred.notes.sort(key=lambda n: (n.start, n.pitch))
     midi.instruments.extend([right, left])
+    if inferred.notes:
+        midi.instruments.append(inferred)
     return midi
