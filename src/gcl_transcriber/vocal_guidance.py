@@ -209,8 +209,8 @@ def analyze_vocal_guidance(
     if len(anchors) < 2:
         return VocalGuidanceReport(
             len(anchors), len(uncertain), len(uncertain), None, None, (),
-            ("Chưa có đủ hai nốt giai điệu đáng tin cậy để dùng ngữ điệu thanh nhạc "
-             "làm điểm tựa; không tự điền nốt.",),
+            (("Chưa có đủ hai nốt giai điệu đáng tin cậy để dùng ngữ điệu thanh nhạc "
+              "làm điểm tựa; không tự điền nốt."),),
         )
 
     anchor_pitches = [event.pitch for event in anchors]
@@ -392,8 +392,8 @@ def analyze_vocal_guidance(
         ))
 
     warnings = [
-        "Thanh nhạc v1 chỉ đánh giá nốt yếu đã được mô hình phát hiện; không tự lấp khoảng nghỉ "
-        "vì đó có thể là chỗ lấy hơi hoặc ngắt câu.",
+        ("Thanh nhạc v1 chỉ đánh giá nốt yếu đã được mô hình phát hiện; không tự lấp khoảng nghỉ "
+         "vì đó có thể là chỗ lấy hơi hoặc ngắt câu."),
         "Âm vực được ước lượng từ các nốt giai điệu chắc chắn, không suy đoán giới tính hay loại giọng.",
         "Điểm phù hợp là heuristic, không phải xác suất; nốt gợi ý nằm ở track riêng để nghe đối chiếu.",
     ]
