@@ -899,9 +899,18 @@ def transcribe_audio(
         pedal_track.control_changes.sort(key=lambda control: control.time)
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
+    role_counts = {
+        role: sum(note.voice == role for note in arrangement_notes)
+        for role in ("melody", "bass", "accompaniment", "inner")
+    }
     warnings = [
-        "Pianist Intelligence đã tách đường giai điệu, bass và tối đa hai nốt đệm có hỗ trợ hợp âm; không sao chép toàn bộ nốt đa âm từ mô hình.",
+        "Pianist Intelligence tách đường giai điệu, bass, đệm rải và nốt hòa âm nguồn; không sao chép toàn bộ đa âm thô từ mô hình.",
         f"Pianist Intelligence: giữ {len(arrangement_notes)}/{len(selected)} nốt nguồn sau bước chọn bè có tính liên tục.",
+        (
+            "Phân vai nguồn: "
+            f"giai điệu {role_counts['melody']} • bass {role_counts['bass']} • "
+            f"đệm rải {role_counts['accompaniment']} • nốt trong {role_counts['inner']}."
+        ),
         "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
     ]
     applied_vocal = sum(
