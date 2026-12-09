@@ -13,6 +13,16 @@ import pretty_midi
 
 
 @dataclass(frozen=True)
+class ChordHypothesis:
+    start: float
+    end: float
+    root: int
+    quality: str
+    score: float
+    margin: float
+
+
+@dataclass(frozen=True)
 class ArrangementReport:
     input_tracks: int
     input_notes: int
@@ -25,6 +35,8 @@ class ArrangementReport:
     duplicate_notes_removed: int
     tempo_bpm: float
     tempo_source: str
+    inferred_chords: int
+    inferred_harmony_notes: int
 
 
 def _copy_note(note: pretty_midi.Note) -> pretty_midi.Note:
@@ -113,6 +125,7 @@ def arrange_source_aware_midi(
     tempo_bpm: float,
     tempo_source: str = "audio beat tracking",
     max_accompaniment_polyphony: int = 5,
+    chord_hypotheses: Iterable[ChordHypothesis] = (),
 ) -> tuple[pretty_midi.PrettyMIDI, ArrangementReport]:
     """Create RH melody, LH bass and piano accompaniment from labelled stems."""
     if not 40.0 <= tempo_bpm <= 240.0:
@@ -169,6 +182,66 @@ def arrange_source_aware_midi(
         track.notes = sorted((_copy_note(n) for n in notes), key=lambda n: (n.start, n.pitch))
         output.instruments.append(track)
 
+    harmony_track = pretty_midi.Instrument(
+        program=0, name="Piano - Audio-Supported Harmony"
+    )
+    chord_intervals = {
+        "major": (0, 4, 7), "minor": (0, 3, 7),
+        "diminished": (0, 3, 6), "augmented": (0, 4, 8),
+        "sus2": (0, 2, 7), "sus4": (0, 5, 7),
+        "dominant7": (0, 4, 7, 10), "major7": (0, 4, 7, 11),
+        "minor7": (0, 3, 7, 10),
+    }
+    accepted_chords = 0
+    beat_seconds = 60.0 / tempo_bpm
+    occupied = [
+        note for track in output.instruments for note in track.notes
+    ]
+    for chord in sorted(chord_hypotheses, key=lambda item: item.start):
+        if (
+            chord.quality not in chord_intervals
+            or not 0 <= chord.root <= 11
+            or chord.end <= chord.start
+            or chord.score < 0.66
+            or chord.margin < 0.04
+        ):
+            continue
+        root_pitch = 48 + chord.root
+        if root_pitch > 54:
+            root_pitch -= 12
+        tones = [root_pitch + interval for interval in chord_intervals[chord.quality]]
+        bass_pitch = max(36, root_pitch - 12)
+        pattern = [bass_pitch, *tones]
+        step = beat_seconds * (0.5 if chord.end - chord.start >= 1.4 else 1.0)
+        cursor = chord.start
+        index = 0
+        while cursor < chord.end - 0.04:
+            pitch = pattern[index % len(pattern)]
+            duration = min(beat_seconds * 0.78, chord.end - cursor)
+            duplicate = any(
+                old.pitch == pitch and abs(old.start - cursor) <= 0.07
+                for old in occupied
+            ) or any(
+                old.pitch == pitch and abs(old.start - cursor) <= 0.07
+                for old in harmony_track.notes
+            )
+            if not duplicate and duration >= 0.06:
+                harmony_track.notes.append(
+                    pretty_midi.Note(
+                        velocity=58 if index % len(pattern) == 0 else 48,
+                        pitch=pitch,
+                        start=cursor,
+                        end=cursor + duration,
+                    )
+                )
+            cursor += step
+            index += 1
+        accepted_chords += 1
+
+    if harmony_track.notes:
+        harmony_track.notes.sort(key=lambda n: (n.start, n.pitch))
+        output.instruments.append(harmony_track)
+
     report = ArrangementReport(
         input_tracks=len(source.instruments),
         input_notes=input_notes,
@@ -181,6 +254,8 @@ def arrange_source_aware_midi(
         duplicate_notes_removed=melody_dupes + bass_dupes + accompaniment_dupes,
         tempo_bpm=round(float(tempo_bpm), 3),
         tempo_source=tempo_source,
+        inferred_chords=accepted_chords,
+        inferred_harmony_notes=len(harmony_track.notes),
     )
     return output, report
 
