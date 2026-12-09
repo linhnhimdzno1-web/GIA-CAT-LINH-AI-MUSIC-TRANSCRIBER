@@ -81,6 +81,7 @@ This borrows the principle of audio-feedback MIDI refinement used by current res
 - The reference machine is GTX 1660 Ti 6 GB, 16 GB RAM and Xeon E3-1270 v3. Heavy models must run sequentially and release VRAM between stages.
 - Dettato's author reports the 20M-parameter transcription/repair/grouper/drum chain below 4 GB on an RTX 5060 8 GB in a benchmark; this is not a guarantee for the older GTX 1660 Ti. Test real peak VRAM before packaging.
 - Do not adopt `aria-amt` weights from p2midi as the bundled default: its own repository notice identifies the weights as CC-BY-NC-SA-4.0 (non-commercial), and the community BS-Roformer model has its own terms.
+- Treat Demucs `htdemucs_6s` as a research-only separator candidate until its weights have an explicit usable license. The Demucs source code is MIT, but its maintainer stated that pretrained weights are not covered by MIT and are provided for scientific purposes only; the upstream README also warns that the six-stem piano source is not working well. Do not bundle these weights or assume the piano stem is accurate.
 - Tsumugi is an important research reference for per-stem transcription and audio-feedback MIDI refinement, but its current setup pins PyTorch 2.13 / torchaudio 2.11, recommends 12 GB+ NVIDIA VRAM, and its optional SheetSage2 beat weights are CC-BY-NC 4.0. It is not the first runtime target for the 6 GB reference PC.
 
 ## Research references
