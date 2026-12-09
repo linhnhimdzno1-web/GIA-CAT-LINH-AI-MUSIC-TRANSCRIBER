@@ -727,6 +727,72 @@ def _retain_harmonic_support(
     return sorted(selected.values(), key=lambda note: (note.start, note.pitch))
 
 
+def _apply_vocal_guidance_suggestions(
+    notes: list[NoteEvidence],
+    report: VocalGuidanceReport,
+    *,
+    maximum_onset_delta: float = 0.12,
+    minimum_overlap_ratio: float = 0.20,
+    maximum_source_confidence: float = 0.77,
+) -> tuple[list[NoteEvidence], VocalGuidanceReport]:
+    """Apply only suggestions that safely map to one weak output note.
+
+    Matching uses pitch, onset proximity and interval overlap so a nearby
+    repeated note of the same pitch is not accidentally changed.
+    """
+    if maximum_onset_delta < 0 or not 0.0 <= minimum_overlap_ratio <= 1.0:
+        raise ValueError("Invalid vocal suggestion matching tolerance")
+    if not 0.0 <= maximum_source_confidence <= 1.0:
+        raise ValueError("maximum_source_confidence must be between 0 and 1")
+
+    updated_notes = list(notes)
+    updated_suggestions = []
+    claimed_indices: set[int] = set()
+    for suggestion in report.suggestions:
+        matches: list[tuple[float, int, NoteEvidence]] = []
+        for index, note in enumerate(updated_notes):
+            if (
+                index in claimed_indices
+                or note.pitch != suggestion.source_pitch
+                or note.confidence > maximum_source_confidence
+            ):
+                continue
+            onset_delta = abs(note.start - suggestion.start)
+            if onset_delta > maximum_onset_delta:
+                continue
+            overlap = max(
+                0.0,
+                min(note.end, suggestion.end) - max(note.start, suggestion.start),
+            )
+            shorter = max(
+                0.04,
+                min(note.end - note.start, suggestion.end - suggestion.start),
+            )
+            if overlap / shorter < minimum_overlap_ratio:
+                continue
+            matches.append((onset_delta, index, note))
+
+        if not matches:
+            updated_suggestions.append(suggestion)
+            continue
+
+        _, index, source_note = min(matches, key=lambda item: item[0])
+        claimed_indices.add(index)
+        updated_notes[index] = NoteEvidence(
+            pitch=suggestion.suggested_pitch,
+            start=source_note.start,
+            end=source_note.end,
+            confidence=source_note.confidence,
+            velocity=source_note.velocity,
+            salience=source_note.salience,
+        )
+        updated_suggestions.append(replace(suggestion, applied=True))
+
+    return updated_notes, replace(
+        report, suggestions=tuple(updated_suggestions)
+    )
+
+
 def transcribe_audio(
     audio_path: str | Path,
     output_path: str | Path,
@@ -796,33 +862,10 @@ def transcribe_audio(
         key_margin=theory_report.key_margin,
         chord_segments=theory_report.chords,
     )
-    # Apply only a high-margin suggestion that maps to an existing weak note in
-    # the final note set. Keep the original pitch in the diagnostic report.
-    updated_suggestions = []
-    for suggestion in vocal_report.suggestions:
-        matches = [
-            (index, note) for index, note in enumerate(arrangement_notes)
-            if note.pitch == suggestion.source_pitch
-            and note.confidence <= 0.77
-            and abs(note.start - suggestion.start) <= 0.12
-        ]
-        if not matches:
-            updated_suggestions.append(suggestion)
-            continue
-        index, source_note = min(
-            matches, key=lambda item: abs(item[1].start - suggestion.start)
-        )
-        arrangement_notes[index] = NoteEvidence(
-            pitch=suggestion.suggested_pitch,
-            start=source_note.start,
-            end=source_note.end,
-            confidence=source_note.confidence,
-            velocity=source_note.velocity,
-            salience=source_note.salience,
-        )
-        updated_suggestions.append(replace(suggestion, applied=True))
-    vocal_report = replace(
-        vocal_report, suggestions=tuple(updated_suggestions)
+    # Map proposed pitches to exact weak MIDI events; never alter an unrelated
+    # repeated note of the same pitch.
+    arrangement_notes, vocal_report = _apply_vocal_guidance_suggestions(
+        arrangement_notes, vocal_report
     )
     phrase_report = analyze_phrases(arrangement_notes)
     section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
