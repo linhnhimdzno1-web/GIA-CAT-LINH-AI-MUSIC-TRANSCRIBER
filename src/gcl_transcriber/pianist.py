@@ -151,6 +151,7 @@ def select_melodic_line(
     minimum_pitch: int = 55,
     maximum_pitch: int = 88,
     onset_tolerance: float = 0.085,
+    register_center: float = 72.0,
 ) -> list[NoteEvidence]:
     """Select a coherent melodic path from polyphonic note evidence.
 
@@ -166,6 +167,8 @@ def select_melodic_line(
         raise ValueError("Invalid melodic pitch range")
     if onset_tolerance < 0:
         raise ValueError("onset_tolerance must not be negative")
+    if not minimum_pitch <= register_center <= maximum_pitch:
+        raise ValueError("register_center must lie inside the selected pitch range")
 
     candidates = sorted(
         (
@@ -186,7 +189,7 @@ def select_melodic_line(
             groups[-1].append(note)
 
     def evidence_score(note: NoteEvidence) -> float:
-        register = max(0.0, 1.0 - abs(note.pitch - 72) / 36.0)
+        register = max(0.0, 1.0 - abs(note.pitch - register_center) / 36.0)
         duration = min(1.0, (note.end - note.start) / 0.45)
         return (
             0.48 * note.confidence
@@ -252,6 +255,113 @@ def select_melodic_line(
         group[selected_index]
         for group, selected_index in zip(groups, selected_indices, strict=True)
     ]
+
+
+def select_piano_voices(
+    notes: Sequence[NoteEvidence],
+    chords: Sequence[ChordEvidence] = (),
+    *,
+    onset_tolerance: float = 0.045,
+    minimum_note_duration: float = 0.075,
+    maximum_inner_voices: int = 2,
+) -> list[NoteEvidence]:
+    """Reduce mixed polyphonic evidence to coherent piano melody, bass and chord support.
+
+    The source transcription is retained for analysis, but only two independent
+    continuity-aware paths (melody and bass) are promoted to the piano sketch.
+    Inner voices are admitted only when they coincide with a melody attack and
+    match a confident local chord. This prevents every detected instrument
+    partial/transient from being dumped into the right hand.
+    """
+    if onset_tolerance < 0 or minimum_note_duration < 0:
+        raise ValueError("Timing limits must not be negative")
+    if maximum_inner_voices < 0:
+        raise ValueError("maximum_inner_voices must not be negative")
+    if not notes:
+        return []
+
+    eligible = [
+        note for note in notes
+        if note.end - note.start >= minimum_note_duration
+        or (note.confidence >= 0.92 and note.salience >= 0.92)
+    ]
+    if not eligible:
+        return []
+
+    melody = select_melodic_line(
+        eligible,
+        minimum_pitch=60,
+        maximum_pitch=88,
+        onset_tolerance=onset_tolerance,
+        register_center=74.0,
+    )
+    bass = select_melodic_line(
+        eligible,
+        minimum_pitch=36,
+        maximum_pitch=59,
+        onset_tolerance=onset_tolerance,
+        register_center=46.0,
+    )
+
+    chord_intervals = {
+        "major": (0, 4, 7), "minor": (0, 3, 7),
+        "diminished": (0, 3, 6), "augmented": (0, 4, 8),
+        "sus2": (0, 2, 7), "sus4": (0, 5, 7),
+        "dominant7": (0, 4, 7, 10), "major7": (0, 4, 7, 11),
+        "minor7": (0, 3, 7, 10),
+    }
+    inner: list[NoteEvidence] = []
+    claimed: set[tuple[int, int]] = {
+        (note.pitch, round(note.start * 1000)) for note in (*melody, *bass)
+    }
+    for lead in melody:
+        active_chords = [
+            chord for chord in chords
+            if chord.start <= lead.start < chord.end
+            and chord.confidence >= 0.62
+            and chord.quality in chord_intervals
+        ]
+        if not active_chords or maximum_inner_voices == 0:
+            continue
+        chord = max(active_chords, key=lambda item: item.confidence)
+        pcs = {(chord.root + interval) % 12 for interval in chord_intervals[chord.quality]}
+        candidates = [
+            note for note in eligible
+            if 60 <= note.pitch <= 84
+            and note.pitch != lead.pitch
+            and note.pitch % 12 in pcs
+            and abs(note.start - lead.start) <= onset_tolerance
+            and note.end > lead.start
+            and (note.pitch, round(note.start * 1000)) not in claimed
+        ]
+        candidates.sort(
+            key=lambda note: (
+                -(note.confidence * note.salience),
+                abs(note.start - lead.start),
+                -note.end,
+            )
+        )
+        accepted = 0
+        for note in candidates:
+            identity = (note.pitch, round(note.start * 1000))
+            if identity in claimed:
+                continue
+            inner.append(note)
+            claimed.add(identity)
+            accepted += 1
+            if accepted >= maximum_inner_voices:
+                break
+
+    # Keep a deterministic, non-duplicated event set. Never alter source timing.
+    unique: dict[tuple[int, int, int], NoteEvidence] = {}
+    for note in (*melody, *bass, *inner):
+        key = (note.pitch, round(note.start * 1000), round(note.end * 1000))
+        old = unique.get(key)
+        if old is None or note.confidence * note.salience > old.confidence * old.salience:
+            unique[key] = note
+    return sorted(unique.values(), key=lambda note: (note.start, note.pitch))
+
+
 
 def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
     if quality not in _INTERVALS:
