@@ -17,13 +17,22 @@ def test_piano_roll_renders_notes_without_starting_inference():
     piano.notes.append(pretty_midi.Note(velocity=65, pitch=26, start=3.0, end=3.5))
     piano.notes.append(pretty_midi.Note(velocity=68, pitch=98, start=4.0, end=4.5))
     midi.instruments.append(piano)
+    bass = pretty_midi.Instrument(program=0, name="Bass")
+    bass.notes.append(pretty_midi.Note(velocity=75, pitch=36, start=0.5, end=1.0))
+    midi.instruments.append(bass)
 
     view = PianoRollView()
     view.set_midi(midi)
 
-    assert len(view._items) == 4
+    assert len(view._items) == 5
     assert view.pitch_low <= 26
     assert view.pitch_high >= 98
     assert view.scene().sceneRect().width() >= midi.get_end_time() * 14
+
+    view.set_track_filter(1)
+    assert len(view._items) == 1
+    assert view._items[0].note.pitch == 36
+    view.set_track_filter(None)
+    assert len(view._items) == 5
     view.close()
     app.processEvents()
