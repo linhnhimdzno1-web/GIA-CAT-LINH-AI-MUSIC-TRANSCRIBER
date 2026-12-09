@@ -39,7 +39,7 @@ jobs:
       - name: Smoke test packaged GUI startup and model-enabled build
         shell: pwsh
         run: |
-          $exe = (Resolve-Path "dist/GIA_CAT_LINH_ENSEMBLE_AI/GIA_CAT_LINH_ENSEMBLE_AI.exe").Path
+          $exe = (Resolve-Path "dist/GIA_CAT_LINH_AI_MUSIC_STUDIO/GIA_CAT_LINH_AI_MUSIC_STUDIO.exe").Path
           $app = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 20
           $app.Refresh()
@@ -51,5 +51,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GIA-CAT-LINH-AI-Music-Studio-Windows
-          path: dist/GIA_CAT_LINH_ENSEMBLE_AI/
+          path: dist/GIA_CAT_LINH_AI_MUSIC_STUDIO/
           if-no-files-found: error
