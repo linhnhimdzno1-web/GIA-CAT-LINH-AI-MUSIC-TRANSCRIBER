@@ -196,7 +196,7 @@ class PianoRollView(QGraphicsView):
             selected_note = selected[-1].note
             for item in selected:
                 item.note.pitch = max(0, min(127, item.note.pitch + semitones))
-            self._render_midi()
+            self._render_midi(preserve_selection=True)
             self.note_selected.emit(selected_note)
             self.midi_edited.emit()
             event.accept()
@@ -220,8 +220,12 @@ class PianoRollView(QGraphicsView):
         self._instrument_index = instrument_index
         self._render_midi()
 
-    def _render_midi(self) -> None:
+    def _render_midi(self, *, preserve_selection: bool = False) -> None:
         midi = self._midi
+        selected_note_ids = (
+            {id(item.note) for item in self._items if item.isSelected()}
+            if preserve_selection else set()
+        )
         self._items.clear()
         scene = self.scene()
         scene.clear()
@@ -264,6 +268,8 @@ class PianoRollView(QGraphicsView):
                     self.pitch_low, self.pitch_high, track_index,
                 )
                 scene.addItem(item)
+                if id(note) in selected_note_ids:
+                    item.setSelected(True)
                 self._items.append(item)
         scene.setSceneRect(0, 0, width, height)
 
