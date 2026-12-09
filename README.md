@@ -18,7 +18,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
-- Interactive Piano Roll editor: track selection, note creation, drag-to-move/pitch, duration-edge resizing, per-note velocity, delete, semitone transpose, undo/redo, and round-trip-verified save. Velocity slider gestures are grouped into one undo action.
+- Interactive Piano Roll editor: track selection, note creation, drag-to-move/pitch, delete, semitone transpose, keyboard-based note-duration and velocity adjustments, undo/redo, and round-trip-verified save.
 - Portable `.gclproj` sessions: package the original audio, current MIDI (if available), and analysis settings into one project file; reopen the bundle without relying on original absolute paths.
 - Manual update check for published GitHub Releases; downloaded packages are SHA-256 checked before installation, with a backup/rollback helper.
 
@@ -80,7 +80,7 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 - Basic Pitch is a general polyphonic transcription model, not a piano arranger; its output still needs musical reduction and review.
 - Chord recognition compares chroma profiles against a limited template library. It does not yet understand full harmonic function, inversions, borrowed chords, or complex extensions.
 - The preview controls rely on Windows' built-in media/MIDI support; unsupported audio codecs may need the external default player.
-- The Piano Roll supports note position/pitch, duration-edge resizing, per-note velocity, note creation/deletion, semitone transpose and undo/redo. It does not yet provide waveform/spectrogram alignment, multi-note selection or A/B comparison.
+- The Piano Roll supports note position/pitch, note creation/deletion, semitone transpose, keyboard-based duration/velocity adjustments and undo/redo. It does not yet provide waveform/spectrogram alignment, a visible velocity lane, mouse-based duration-edge resizing, multi-note editing or A/B comparison.
 - Portable project bundles preserve source audio, current MIDI and analysis settings. Extracted working copies are stored in a sibling `<project>_files` folder; the project archive itself remains self-contained.
 - No objective claim of transcription quality is made until benchmark audio with aligned MIDI references has been evaluated.
 
@@ -102,9 +102,11 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 - [ ] Improve phrase and chord analysis, including inversion and harmonic-function modeling.
 - [ ] Add source separation for dense multi-instrument audio.
 - [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.
-- [x] Add per-note velocity and duration-edge editing to the Piano Roll.
+- [x] Add keyboard-based per-note velocity and duration adjustments to the Piano Roll.
+- [ ] Add a visible velocity lane and mouse-based duration-edge resizing.
 - [x] Add versioned portable project save/load with embedded audio, MIDI and analysis settings.
-- [ ] Add waveform/spectrogram alignment, multi-note editing and A/B comparison.
+- [ ] Add waveform/spectrogram alignment and synchronized audio/MIDI playhead.
+- [ ] Add a visible velocity lane, mouse-based duration resizing, multi-note editing and A/B comparison.
 - [ ] Validate packaged application on real user hardware and diverse music.
 
 ## Engineering principles
