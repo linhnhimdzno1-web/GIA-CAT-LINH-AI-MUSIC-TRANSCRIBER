@@ -64,13 +64,15 @@ def test_missing_note_rejects_pitch_already_present():
 
 
 def test_missing_note_rejects_octave_harmonic_of_existing_note():
-    notes = [_note(50, 0.0, end=0.8), _note(60, 1.0)]
+    notes = [
+        _note(68, 0.0),
+        _note(48, 0.2, end=0.8),
+        _note(72, 1.0),
+    ]
     onset = AcousticOnset(
-        time=0.4, strength=0.95,
-        pitches=(AcousticPitch(62, 0.95, 0.9),),
+        time=0.7, strength=0.95,
+        pitches=(AcousticPitch(72, 0.95, 0.9),),
     )
-    # Pitch 62 is not an octave harmonic of 50; it is intentionally
-    # unsupported by the selected contour, so no hypothesis is expected.
     report = rank_missing_note_hypotheses(
         notes, [onset], key="C major", key_confidence=0.9
     )
