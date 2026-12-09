@@ -949,5 +949,6 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report, rhythm_report, phrase_report, section_report, voice_report, vocal_report,
+        theory_report, rhythm_report, phrase_report, section_report, voice_report,
+        vocal_report, missing_note_report,
     )
