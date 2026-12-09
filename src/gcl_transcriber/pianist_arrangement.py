@@ -579,8 +579,8 @@ def arrange_source_aware_midi(
 
     output = pretty_midi.PrettyMIDI(initial_tempo=float(tempo_bpm))
     for name, notes in (
-        ("Piano - Right Hand / Melody + Voicing", right_notes),
-        ("Piano - Left Hand / Bass + Support", left_notes),
+        ("Piano - Right Hand / Vocal Melody", right_notes),
+        ("Piano - Left Hand / Bass", left_notes),
     ):
         if not notes:
             continue
