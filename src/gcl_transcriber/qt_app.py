@@ -473,6 +473,9 @@ class StudioWindow(QMainWindow):
         self.result = None
         self.piano_roll.set_midi(None)
         self._refresh_track_selector()
+        self._set_metric(self.tempo_value, "— BPM")
+        self._set_metric(self.duration_value, "—")
+        self._set_metric(self.note_value, "—")
         self.file_label.setText(self.audio_path.name)
         self.timeline_label.setText(f"NGUỒN: {self.audio_path.name}  •  Toàn bộ bản ghi sẽ được giữ nguyên")
         self.analyze_button.setEnabled(True)
@@ -590,17 +593,18 @@ class StudioWindow(QMainWindow):
         )
         self.selection_label.setText(f"Đang chọn: {name}  •  {note.start:.3f}s  •  velocity {note.velocity}")
 
-    def _save_edited_midi(self) -> None:
+    def _save_edited_midi(self) -> bool:
         if self.midi is None or self.midi_path is None:
-            return
+            return False
         try:
             save_midi_verified(self.midi, self.midi_path)
         except (OSError, RuntimeError, ValueError) as exc:
             self.statusBar().showMessage(f"Không lưu được MIDI đã chỉnh sửa: {exc}")
             QMessageBox.warning(self, "Lỗi xác minh MIDI", str(exc))
-            return
+            return False
         self._set_metric(self.note_value, str(sum(len(t.notes) for t in self.midi.instruments)))
         self.statusBar().showMessage("Đã lưu thay đổi Piano Roll vào MIDI hiện tại.", 2500)
+        return True
 
     def _ensure_player(self) -> _WindowsMciPlayer:
         if self._player is None:
@@ -624,7 +628,8 @@ class StudioWindow(QMainWindow):
             QMessageBox.information(self, "Phát MIDI", "Hãy phân tích hoặc mở một dự án có MIDI trước.")
             return
         try:
-            self._save_edited_midi()
+            if not self._save_edited_midi():
+                return
             self._ensure_player().play(self.midi_path, midi=True)
         except Exception as exc:
             QMessageBox.warning(self, "Phát MIDI", str(exc))
@@ -637,8 +642,8 @@ class StudioWindow(QMainWindow):
         if not name:
             return
         try:
-            if self.midi is not None:
-                self._save_edited_midi()
+            if self.midi is not None and not self._save_edited_midi():
+                return
             path = save_project(
                 name, audio_path=self.audio_path, midi_path=self.midi_path,
                 settings={"backend": "ensemble", "arrangement": "faithful_to_source"},
@@ -655,8 +660,10 @@ class StudioWindow(QMainWindow):
             session = open_project(name)
             self.audio_path = session.audio_path
             self.midi_path = session.midi_path
+            self.midi = None
+            self.result = None
             self.file_label.setText(Path(name).name)
-            self.analyze_button.setEnabled(self.midi_path is None)
+            self.analyze_button.setEnabled(self.audio_path is not None)
             if self.midi_path:
                 self._load_midi(self.midi_path)
             else:
@@ -676,7 +683,8 @@ class StudioWindow(QMainWindow):
         if not name:
             return
         try:
-            self._save_edited_midi()
+            if not self._save_edited_midi():
+                return
             destination = Path(name)
             if destination.suffix.lower() != ".mid":
                 destination = destination.with_suffix(".mid")
