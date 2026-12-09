@@ -19,6 +19,8 @@ def test_dynamics_adds_subtle_beat_and_phrase_accents_without_changing_notes():
 
     assert report.notes_adjusted > 0
     assert report.phrase_starts_accented == 1
+    assert lead.notes[0].velocity == 78
+    assert lead.notes[2].velocity == 80
     assert [(n.pitch, n.start, n.end) for n in lead.notes] == before
     assert all(1 <= n.velocity <= 127 for n in lead.notes)
 
