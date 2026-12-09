@@ -3,7 +3,7 @@
 Last checked: 2026-12-09  
 Repository: `linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER`  
 Working branch: `development`  
-Branch HEAD at last check: `57ed56dcd5bc9702984c8f9c5f887e16aca825af`
+Branch HEAD at last check: `bbc8be08731d527d895e24189572bcfa3f5f8ae4`
 
 ## Current state
 
@@ -52,6 +52,15 @@ Branch HEAD at last check: `57ed56dcd5bc9702984c8f9c5f887e16aca825af`
 4. Verify MIDI round-trip, Piano Roll edit, playback, and export together on Windows.
 5. Rebuild on current HEAD after the next meaningful source change; do not imply the old artifact was built from current HEAD.
 6. Do not call the app release-ready until all acceptance criteria in ROADMAP.md are met.
+
+### New diagnostic implementation — 2026-12-09
+- Commit `1385a983108567e23ff2f340053f61d5a4fe1699`: added reusable structural MIDI diagnostics and tests.
+- Commit `ee3c6cd095a879cedea31c35fc8db3fbf852016e`: updated the real-audio experiment script to include per-track note duration, velocity, register, density, peak polyphony, retrigger counts, and warnings in its JSON report; corrected model-neutral error text.
+- Commit `fa0c7714f1b2769dfe84b820a6935f17c526f69a`: added diagnostic regression tests.
+- Commit `bbc8be08731d527d895e24189572bcfa3f5f8ae4`: updated the real-audio workflow triggers so diagnostic changes run through CI.
+- Current validation runs at HEAD `bbc8be0`: Python CI `48251473245`, Ensemble AI Real Audio Test `48251473234`, Full-Mix Model Sample `48251473169`. All were **in progress** at the time of this update; do not mark them passed until GitHub reports success.
+- Windows Ensemble Desktop Build run `48251412499` was triggered by the diagnostics module commit `1385a98` and was **in progress**. It is a proper three-model build, unlike the separate lightweight Windows Desktop Build workflow. Verify its final result and artifact before sharing.
+- The diagnostics are analysis-only: no automatic note deletion, timing changes, or velocity rewriting was introduced.
 
 ## Hardware and test constraints
 - Target Windows PC: GTX 1660 Ti 6 GB VRAM, 16 GB RAM, Intel Xeon E3-1270 v3.
