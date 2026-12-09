@@ -6,6 +6,7 @@ ground-truth form labels. They never modify or discard transcription notes.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Iterable
 
 
@@ -73,7 +74,7 @@ def _phrase_segments(events: list, minimum_gap_seconds: float) -> tuple[PhraseSe
         return ()
     intervals = [
         float(right.start) - float(left.start)
-        for left, right in zip(events, events[1:])
+        for left, right in pairwise(events)
         if 0.045 < float(right.start) - float(left.start) < 3.0
     ]
     median_ioi = sorted(intervals)[len(intervals) // 2] if intervals else 0.25
@@ -88,7 +89,7 @@ def _phrase_segments(events: list, minimum_gap_seconds: float) -> tuple[PhraseSe
     for index, group in enumerate(groups):
         pitches = tuple(int(note.pitch) for note in group)
         phrase_intervals = tuple(
-            right - left for left, right in zip(pitches, pitches[1:])
+            right - left for left, right in pairwise(pitches)
         )
         phrases.append(PhraseSegment(
             index=index,
@@ -129,7 +130,7 @@ def _motif_groups(
             onsets = [float(note.start) for note in window]
             iois = [
                 max(0.001, right - left)
-                for left, right in zip(onsets, onsets[1:])
+                for left, right in pairwise(onsets)
             ]
             median_ioi = sorted(iois)[len(iois) // 2]
             intervals = tuple(
