@@ -130,3 +130,36 @@ The user tested the four-track pianist preview and reported that only tracks 1 a
 - Preserve source pitch and note-onset; shorten excessive note tails using hand-specific beat gates, with a small release gap and firmer attack accents. Naturally short notes must not be lengthened.
 
 The updated engine has regression coverage for two-track output, accompaniment isolation, low-key fallback, harmony-guided bass selection, melody continuity, same-hand overlap release, tempo-aware duration caps and preservation of naturally short notes. The new hosted CI result and full audio artifact must still pass before treating this as a release.
+
+## Pianist V3 experiment — two polyphonic hand tracks
+
+The latest listening review still describes the crisp two-track result as only
+"acceptable". The main limitation is now understood to be structural: V2 made
+each hand monophonic, so it could not express a real piano texture even when the
+instrumental transcription contained useful piano/e-piano notes.
+
+The new experimental branch `feature/pianist-v3-polyphonic-two-hand` keeps the
+two-track export policy but changes what a track can contain:
+
+- Right hand: the vocal-derived melody remains the lead anchor. At most one
+  source-detected, chord-supported inner tone may reinforce a melody attack.
+- Left hand: the dedicated bass contour remains the foundation. A restrained
+  lower-register accompaniment event may join it when the source transcription
+  and chord evidence support the note.
+- Arpeggiated support: one coherent contour may be selected from piano,
+  electric-piano, keyboard or guitar events. It is not copied wholesale.
+- Chord evidence guides selection only. It does not synthesize new pitches;
+  `inferred_harmony_notes` remains zero.
+- Polyphonic articulation is pitch-aware. A new chord tone must not truncate a
+  different pitch that is already sustaining. Same-pitch reattacks can still
+  force a release.
+
+The primary melody and bass continue to receive their separate overlap cleanup
+and tempo-aware gates. Source-backed inner notes and accompaniment are gated
+independently, then merged into the same two MIDI hand tracks. The new regression
+test checks that inner voicing and a light arpeggiated line are retained without
+creating additional tracks.
+
+This is an experiment, not a release claim. The full song must be re-transcribed,
+rendered and listened to before judging whether the richer texture is musically
+better; a higher note count or passing CI is not sufficient.
