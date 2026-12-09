@@ -36,7 +36,11 @@ def verify_model_file(model_path: str | Path) -> Path:
     path = Path(model_path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(f"UVR De-Echo ONNX model not found: {path}")
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    hasher = hashlib.sha256()
+    with path.open("rb") as model_file:
+        for chunk in iter(lambda: model_file.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    digest = hasher.hexdigest()
     if digest != MODEL_SHA256:
         raise ValueError(
             f"UVR De-Echo model SHA-256 mismatch: expected {MODEL_SHA256}, got {digest}"
