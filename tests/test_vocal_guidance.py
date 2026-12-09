@@ -87,7 +87,7 @@ def test_vocal_guidance_validates_ranges_and_thresholds():
 
 def test_vocal_guidance_preserves_in_key_non_chord_passing_note():
     notes = [
-        _note(60, 0.0),
+        _note(64, 0.0),
         _note(65, 0.5, confidence=0.48, salience=0.35),
         _note(67, 1.0),
     ]
@@ -99,5 +99,27 @@ def test_vocal_guidance_preserves_in_key_non_chord_passing_note():
         notes, key="C major", key_confidence=0.9, key_margin=0.12,
         chord_segments=[chord],
     )
+    assert not report.suggestions
+    assert report.unresolved_candidates == 1
+
+
+def test_vocal_guidance_preserves_chromatic_stepwise_passing_tone():
+    notes = [
+        _note(60, 0.0),
+        _note(61, 0.5, confidence=0.42, salience=0.3),
+        _note(62, 1.0),
+    ]
+    report = analyze_vocal_guidance(notes)
+    assert not report.suggestions
+    assert report.unresolved_candidates == 1
+
+
+def test_vocal_guidance_preserves_neighbor_tone_shape():
+    notes = [
+        _note(60, 0.0),
+        _note(62, 0.5, confidence=0.42, salience=0.3),
+        _note(60, 1.0),
+    ]
+    report = analyze_vocal_guidance(notes)
     assert not report.suggestions
     assert report.unresolved_candidates == 1
