@@ -945,6 +945,20 @@ class StudioWindow(QMainWindow):
                     f"• {reasons}"
                 )
             theory_lines.extend(vocal_report.warnings)
+        if result.missing_note_report is not None:
+            missing_report = result.missing_note_report
+            theory_lines.append(
+                f"Missing Note Intelligence: {len(missing_report.hypotheses)} "
+                f"gợi ý cần xác nhận • {missing_report.examined_onsets} onset đã kiểm tra"
+            )
+            for hypothesis in missing_report.hypotheses[:8]:
+                note_name = pretty_midi.note_number_to_name(hypothesis.pitch)
+                reasons = "; ".join(hypothesis.reasons[:3])
+                theory_lines.append(
+                    f"{hypothesis.start:.2f}s: có thể thiếu {note_name} "
+                    f"[CHỜ XÁC NHẬN] (điểm {hypothesis.score:.0%}) • {reasons}"
+                )
+            theory_lines.extend(missing_report.warnings)
         if result.music_theory is not None:
             theory = result.music_theory
             key_text = (

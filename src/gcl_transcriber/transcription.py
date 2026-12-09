@@ -22,6 +22,10 @@ import pretty_midi
 from .audio import load_audio
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
+from .missing_note_intelligence import (
+    MissingNoteReport,
+    analyze_missing_note_hypotheses,
+)
 from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
 from .pianist import (
     ArrangementOptions,
@@ -54,6 +58,7 @@ class TranscriptionResult:
     section_analysis: SectionAnalysisReport | None = None
     voice_leading: VoiceLeadingReport | None = None
     vocal_guidance: VocalGuidanceReport | None = None
+    missing_note_report: MissingNoteReport | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -867,6 +872,20 @@ def transcribe_audio(
     arrangement_notes, vocal_report = _apply_vocal_guidance_suggestions(
         arrangement_notes, vocal_report
     )
+    try:
+        missing_note_report = analyze_missing_note_hypotheses(
+            samples,
+            audio.sample_rate,
+            arrangement_notes,
+            key=theory_report.key,
+            key_confidence=theory_report.key_confidence,
+            chord_segments=theory_report.chords,
+        )
+    except Exception as exc:
+        # Missing-note analysis is review-only and must never block core export.
+        missing_note_report = MissingNoteReport(
+            warnings=(f"Không thể hoàn tất dò nốt thiếu: {exc}",)
+        )
     phrase_report = analyze_phrases(arrangement_notes)
     section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
     voice_report = analyze_voice_leading(arrangement_notes)
@@ -930,5 +949,6 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report, rhythm_report, phrase_report, section_report, voice_report, vocal_report,
+        theory_report, rhythm_report, phrase_report, section_report, voice_report,
+        vocal_report, missing_note_report,
     )
