@@ -10,6 +10,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Load and normalize audio locally.
 - Track a shared beat grid, estimate tempo and rank 3/4, 4/4 and 6/8 meter hypotheses from beat-level accents; expose beat stability and alternatives, and gently stabilize only note onsets already close to a stable sixteenth-note grid.
 - Estimate conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities; rank global key hypotheses and show chord alternatives, confidence margins and bass-supported inversion hints.
+- Segment upper-voice note contours into phrase hypotheses and identify repeated interval/rhythm motifs, including transposed repetitions; these remain descriptive candidates and never rewrite source notes or force verse/chorus labels.
 - Run YourMT3+, Basic Pitch and TransKun V2 as one strict collaborative ensemble on the same audio.
 - Fuse all three model outputs into one piano-minded MIDI; no silent single-model or spectral fallback is allowed.
 - Keep the multi-peak spectral analyzer and individual model adapters as internal development/test tools, not normal user workflows.
