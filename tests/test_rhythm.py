@@ -41,8 +41,8 @@ def test_rhythm_report_exposes_half_and_double_time_hypotheses(monkeypatch):
     class FakeBeat:
         @staticmethod
         def beat_track(**kwargs):
-            beats = np.arange(0.0, 12.0, 0.5)
-            return np.asarray([120.0]), beats
+            beats = np.arange(0.0, 12.0, 0.6)
+            return np.asarray([100.0]), beats
 
     class FakeLibrosa:
         onset = FakeOnset()
