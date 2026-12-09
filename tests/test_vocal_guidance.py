@@ -169,3 +169,61 @@ def test_vocal_guidance_counts_note_protected_by_a_later_overlapping_chord():
     report = analyze_vocal_guidance(notes, chord_segments=chords)
     assert report.preserved_chord_tones == 1
     assert not report.suggestions
+
+
+
+def test_vocal_guidance_applies_only_to_matching_weak_output_note():
+    from gcl_transcriber.transcription import _apply_vocal_guidance_suggestions
+    from gcl_transcriber.vocal_guidance import (
+        VocalGuidanceReport,
+        VocalNoteSuggestion,
+    )
+
+    source_note = _note(66, 0.5, confidence=0.48, salience=0.35, end=0.8)
+    suggestion = VocalNoteSuggestion(
+        start=0.49, end=0.79, source_pitch=66, suggested_pitch=64,
+        source_confidence=0.48, score=0.9, margin=0.15, improvement=0.2,
+        velocity=72, reasons=("hỗ trợ bởi câu hát và hòa âm",),
+    )
+    report = VocalGuidanceReport(
+        anchor_count=2, inspected_candidates=1, unresolved_candidates=0,
+        tessitura_low=58, tessitura_high=74, suggestions=(suggestion,), warnings=(),
+    )
+
+    updated_notes, updated_report = _apply_vocal_guidance_suggestions(
+        [source_note], report
+    )
+
+    assert len(updated_notes) == 1
+    assert updated_notes[0].pitch == 64
+    assert updated_notes[0].start == source_note.start
+    assert updated_notes[0].end == source_note.end
+    assert updated_report.suggestions[0].source_pitch == 66
+    assert updated_report.suggestions[0].applied
+
+
+def test_vocal_guidance_does_not_change_high_confidence_or_nonoverlapping_note():
+    from gcl_transcriber.transcription import _apply_vocal_guidance_suggestions
+    from gcl_transcriber.vocal_guidance import (
+        VocalGuidanceReport,
+        VocalNoteSuggestion,
+    )
+
+    suggestion = VocalNoteSuggestion(
+        start=0.5, end=0.8, source_pitch=66, suggested_pitch=64,
+        source_confidence=0.48, score=0.9, margin=0.15, improvement=0.2,
+        velocity=72, reasons=(),
+    )
+    report = VocalGuidanceReport(
+        anchor_count=2, inspected_candidates=1, unresolved_candidates=0,
+        tessitura_low=58, tessitura_high=74, suggestions=(suggestion,), warnings=(),
+    )
+    confident_note = _note(66, 0.5, confidence=0.92, salience=0.9, end=0.8)
+    unrelated_repeat = _note(66, 0.9, confidence=0.48, salience=0.35, end=1.2)
+
+    updated_notes, updated_report = _apply_vocal_guidance_suggestions(
+        [confident_note, unrelated_repeat], report
+    )
+
+    assert [note.pitch for note in updated_notes] == [66, 66]
+    assert not updated_report.suggestions[0].applied
