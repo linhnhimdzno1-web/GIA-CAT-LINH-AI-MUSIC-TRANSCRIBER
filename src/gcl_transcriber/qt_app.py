@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pretty_midi
 from PySide6.QtCore import QObject, Qt, QThread, Signal
-from PySide6.QtGui import QAction, QColor, QBrush, QFont, QPen
+from PySide6.QtGui import QAction, QBrush, QColor, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -34,8 +34,8 @@ from PySide6.QtWidgets import (
 
 from .diagnostics import summarize_midi_structure
 from .gui import _WindowsMciPlayer
-from .project import open_project, save_project
 from .midi import save_midi_verified
+from .project import open_project, save_project
 from .transcription import TranscriptionResult, transcribe_audio
 
 APP_BG = "#08111f"
@@ -70,7 +70,7 @@ class _TranscriptionWorker(QObject):
                 progress_callback=self.progress.emit,
             )
             self.finished.emit(result)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - surface worker/UI failures to the user
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
@@ -600,10 +600,7 @@ class StudioWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._player is not None:
-            try:
-                self._player.stop()
-            except Exception:
-                pass
+            self._player.stop()
         if self._thread is not None and self._thread.isRunning():
             self._thread.quit()
             self._thread.wait(3000)
