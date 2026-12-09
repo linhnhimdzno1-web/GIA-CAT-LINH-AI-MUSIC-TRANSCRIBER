@@ -119,3 +119,17 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 ## Licensing
 
 Project license selection is pending. Basic Pitch and any future models/datasets have their own licenses; review them before redistribution or bundling.
+
+
+## Qt AI Music Studio (new desktop workspace)
+
+The current desktop product direction is the PySide6 Studio workspace, while the previous Tkinter interface remains available as a legacy fallback.
+
+Install the desktop dependencies and launch from a source checkout:
+
+```powershell
+python -m pip install -e ".[desktop]"
+python run_studio.py
+```
+
+The Qt workspace provides local audio import, strict three-model ensemble analysis on a background thread, a note-level Piano Roll with drag editing, verified MIDI snapshots, original-audio/MIDI preview on Windows, project bundles and MIDI export. It is an actively developed first Studio iteration; do not treat its UI smoke test as proof of full model inference or musical accuracy.
