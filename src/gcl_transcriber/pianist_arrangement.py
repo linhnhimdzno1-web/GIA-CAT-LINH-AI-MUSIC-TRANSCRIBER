@@ -119,6 +119,28 @@ def _limit_onset_chords(
     return sorted(result, key=lambda n: (n.start, n.pitch))
 
 
+def _limit_active_polyphony(
+    notes: Iterable[pretty_midi.Note], *, max_active: int = 5
+) -> list[pretty_midi.Note]:
+    """Prevent overlapping source events from exceeding playable accompaniment density.
+
+    Stronger attacks are preferred when notes begin together. A note is never
+    shortened or moved; only lower-priority overlapping events are omitted.
+    Sequential notes remain available once preceding notes have ended.
+    """
+    if max_active < 1:
+        raise ValueError("max_active must be positive")
+    kept: list[pretty_midi.Note] = []
+    active: list[pretty_midi.Note] = []
+    for note in sorted(notes, key=lambda n: (n.start, -n.velocity, n.pitch)):
+        active = [old for old in active if old.end > note.start + 1e-9]
+        if len(active) >= max_active:
+            continue
+        kept.append(note)
+        active.append(note)
+    return sorted(kept, key=lambda n: (n.start, n.pitch))
+
+
 def arrange_source_aware_midi(
     source: pretty_midi.PrettyMIDI,
     *,
@@ -150,7 +172,9 @@ def arrange_source_aware_midi(
         elif "bass" in name:
             bass_sources.extend(instrument.notes)
         elif any(token in name for token in ("piano", "guitar", "synth", "keyboard", "lead")):
-            accompaniment_sources.extend(instrument.notes)
+            # Low-register keys/guitar notes belong with the left-hand bass part.
+            bass_sources.extend(note for note in instrument.notes if note.pitch < 48)
+            accompaniment_sources.extend(note for note in instrument.notes if note.pitch >= 48)
 
     melody, melody_dupes = _deduplicate(melody_sources)
     bass, bass_dupes = _deduplicate(bass_sources)
@@ -167,6 +191,9 @@ def arrange_source_aware_midi(
     ]
     accompaniment = _limit_onset_chords(
         accompaniment, max_simultaneous=max_accompaniment_polyphony
+    )
+    accompaniment = _limit_active_polyphony(
+        accompaniment, max_active=max_accompaniment_polyphony
     )
 
     output = pretty_midi.PrettyMIDI(initial_tempo=float(tempo_bpm))
