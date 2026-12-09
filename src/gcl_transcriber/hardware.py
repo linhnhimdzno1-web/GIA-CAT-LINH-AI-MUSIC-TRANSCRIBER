@@ -6,6 +6,7 @@ import os
 import subprocess
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class HardwareProfile:
     cpu_threads: int
