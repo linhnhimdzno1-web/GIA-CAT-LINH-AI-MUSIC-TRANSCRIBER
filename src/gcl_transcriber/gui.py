@@ -8,8 +8,11 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
+
+import pretty_midi
 from tkinter import filedialog, messagebox, ttk
 
+from .diagnostics import summarize_midi_structure
 from .editor import PianoRollEditor
 from .project import open_project, save_project
 from .transcription import TranscriptionResult, transcribe_audio
@@ -348,8 +351,10 @@ class TranscriberApp(tk.Tk):
             self.status.set("Đã chọn audio. Hãy chọn cách phối rồi bắt đầu phân tích.")
             self._set_report(
                 "Chưa phân tích.\n\n"
-                "Transkun V2 dành cho bản thu piano solo; Basic Pitch phù hợp hơn với một nguồn đa âm. "
-                "Bộ phân tích phổ là phương án dự phòng. Hợp âm suy luận đang tắt mặc định để không tự thêm nốt không có trong bản thu."
+                "Quy trình Collaborative AI Ensemble bắt buộc cả YourMT3+, Basic Pitch và TransKun V2 "
+                "cùng phân tích audio. Nếu thiếu hoặc lỗi một mô hình, ứng dụng sẽ dừng và báo rõ; "
+                "không tự động chuyển sang mô hình đơn lẻ hay bộ phân tích phổ. "
+                "Hợp âm suy luận đang tắt mặc định để tránh tự thêm phần đệm không có trong bản thu."
             )
 
     def _get_player(self) -> _WindowsMciPlayer:
@@ -510,6 +515,36 @@ class TranscriberApp(tk.Tk):
         self.open_midi_button.configure(state="normal")
         self.open_folder_button.configure(state="normal")
         self.status.set("Hoàn tất. MIDI đã được lưu và kiểm tra bằng cách mở lại.")
+        diagnostic_warnings: list[str] = []
+        track_report: list[str] = []
+        try:
+            midi = pretty_midi.PrettyMIDI(str(result.midi_path))
+            structure, diagnostic_warnings = summarize_midi_structure(
+                midi, result.duration_seconds
+            )
+            for track in structure["track_summaries"]:
+                duration = track["note_duration_seconds"]
+                velocity = track["velocity"]
+                pitch_range = (
+                    f"{pretty_midi.note_number_to_name(int(track['pitch_min']))}–"
+                    f"{pretty_midi.note_number_to_name(int(track['pitch_max']))}"
+                )
+                track_report.append(
+                    f"• {track['name'] or f'Track {track['index']}'}: "
+                    f"{track['note_count']} nốt | quãng {pitch_range} | "
+                    f"mật độ {track['note_density_per_audio_second']:.1f} nốt/giây | "
+                    f"đa âm tối đa {track['peak_polyphony']} nốt"
+                )
+                track_report.append(
+                    f"  Trường độ trung vị {duration['median']:.3f}s "
+                    f"(P90 {duration['p90']:.3f}s) | "
+                    f"velocity trung vị {velocity['median']:.0f} "
+                    f"(P10–P90: {velocity['p10']:.0f}–{velocity['p90']:.0f}) | "
+                    f"nốt lặp gần: {track['same_pitch_retriggers_within_120ms']}"
+                )
+        except Exception as exc:  # noqa: BLE001 - diagnostics must not hide a valid MIDI
+            diagnostic_warnings.append(f"Không thể tạo chẩn đoán MIDI: {exc}")
+
         report = [
             "KẾT QUẢ PHÂN TÍCH",
             f"Audio dài: {result.duration_seconds:.1f} giây",
@@ -524,11 +559,15 @@ class TranscriberApp(tk.Tk):
             f"Nốt loại do độ tin cậy / giá trị thấp: {result.reduction.removed_low_value}",
             f"Nốt trùng đã gộp: {result.reduction.removed_duplicates}",
             "",
+            "CHẨN ĐOÁN TỪNG BÈ",
+            *(track_report or ["Không có dữ liệu bè để thống kê."]),
+            "",
             "TỆP MIDI",
             str(result.midi_path),
             "",
-            "LƯU Ý",
-            *[f"• {warning}" for warning in result.warnings],
+            "LƯU Ý / CẢNH BÁO",
+            *[f"• {warning}" for warning in (*result.warnings, *diagnostic_warnings)],
+            "Các cảnh báo là chỉ báo thống kê, không thay thế việc nghe kiểm tra.",
         ]
         self._set_report("\n".join(report))
         messagebox.showinfo(
