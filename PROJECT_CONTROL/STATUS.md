@@ -3,7 +3,7 @@
 Last checked: 2026-12-09  
 Repository: `linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER`  
 Working branch: `development`  
-Branch HEAD at last check: `bbc8be08731d527d895e24189572bcfa3f5f8ae4`
+Branch HEAD at last check: `0036136e3225684247d162c846f062c9d7295118`
 
 ## Current state
 
@@ -60,6 +60,10 @@ Branch HEAD at last check: `bbc8be08731d527d895e24189572bcfa3f5f8ae4`
 - Commit `bbc8be08731d527d895e24189572bcfa3f5f8ae4`: updated the real-audio workflow triggers so diagnostic changes run through CI.
 - Current validation runs at HEAD `bbc8be0`: Python CI `48251473245`, Ensemble AI Real Audio Test `48251473234`, Full-Mix Model Sample `48251473169`. All were **in progress** at the time of this update; do not mark them passed until GitHub reports success.
 - Windows Ensemble Desktop Build run `48251412499` was triggered by the diagnostics module commit `1385a98` and was **in progress**. It is a proper three-model build, unlike the separate lightweight Windows Desktop Build workflow. Verify its final result and artifact before sharing.
+- Commit `7cb4ff8d28a6c727489b2103a1b68a0d0fec1fe9` integrates per-track diagnostics into the desktop Report panel; users can see register, density, peak polyphony, duration, velocity, and repeated-note statistics without opening JSON.
+- Commit `0036136e3225684247d162c846f062c9d7295118` tidies GUI imports after the integration.
+- The GUI's stale pre-analysis text about a spectral fallback was replaced with the strict three-model/no-fallback explanation.
+- Current code validation at HEAD `0036136`: Python CI `48251762778`, Full-Mix Model Sample `48251762700`, and Windows Ensemble Desktop Build `48251762928` were still **in progress** at last check. The older Windows Desktop Build workflow is not the intended three-model package.
 - The diagnostics are analysis-only: no automatic note deletion, timing changes, or velocity rewriting was introduced.
 
 ## Hardware and test constraints
