@@ -268,3 +268,22 @@ def test_arrangement_routes_explicit_voice_roles_to_separate_midi_tracks():
     assert tracks["Piano - Right Hand / Melody"] == [72]
     assert tracks["Piano - Left Hand / Source"] == [48]
     assert tracks["Piano - Source Accompaniment"] == [64]
+
+
+def test_unverified_short_countertones_are_not_assumed_to_be_piano_chord_tones():
+    # These upper notes overlap the melody, but are substantially shorter.
+    # Without chord evidence, they must not become inner voices merely because
+    # their pitch classes happen to form a familiar triad with the lead.
+    notes = [
+        NoteEvidence(72, 0.00, 0.32, confidence=0.96, salience=0.95),
+        NoteEvidence(64, 0.01, 0.25, confidence=0.94, salience=0.93),
+        NoteEvidence(67, 0.02, 0.26, confidence=0.93, salience=0.92),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.91),
+    ]
+
+    reduced = select_piano_voices(notes, chords=())
+
+    assert {(note.pitch, note.voice) for note in reduced} == {
+        (72, "melody"),
+        (48, "bass"),
+    }
