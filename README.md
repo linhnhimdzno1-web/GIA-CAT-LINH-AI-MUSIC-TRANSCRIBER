@@ -116,7 +116,7 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 - [x] Add phrase/motif hypotheses from transposition-invariant interval and coarse rhythm patterns; surface them in the Studio report.
 - [x] Add first-pass whole-song section segmentation from chroma, energy and note-density changes, plus conservative recurrence groups; surface section ranges in the Studio report.
 - [x] Add evidence-aware Piano Voice Leading diagnostics for chord spacing, bass clusters, wide hand spans, voice motion and style-dependent parallel perfect intervals; surface warnings in the Studio report.
-- [x] Add Vocal Intelligence v1 for weak detected melody notes using singer tessitura, phrase-contour continuity, stepwise motion, confident key and chord support; place supported alternatives on a separate review track.
+- [x] Add Vocal Intelligence v1 for weak detected melody notes using observed tessitura, phrase-contour continuity, stepwise motion, confident key and chord support; apply only high-margin corrections to matched weak output notes and retain an audit trail.
 - [ ] Add harmonic-function/Roman-numeral analysis, borrowed chords, complex extensions and section-level modulation tracking.
 - [ ] Add source separation for dense multi-instrument audio.
 - [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.

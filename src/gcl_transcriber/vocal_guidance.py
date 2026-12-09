@@ -376,7 +376,7 @@ def analyze_vocal_guidance(
 
         reasons = (
             *best[2],
-            "nốt thay thế để nghe đối chiếu; nốt nguồn được giữ nguyên",
+            "nốt thay thế chỉ áp dụng khi khớp nốt đầu ra; cao độ gốc lưu trong báo cáo",
         )
         suggestions.append(VocalNoteSuggestion(
             start=candidate.start,
@@ -395,7 +395,7 @@ def analyze_vocal_guidance(
         ("Thanh nhạc v1 chỉ đánh giá nốt yếu đã được mô hình phát hiện; không tự lấp khoảng nghỉ "
          "vì đó có thể là chỗ lấy hơi hoặc ngắt câu."),
         "Âm vực được ước lượng từ các nốt giai điệu chắc chắn, không suy đoán giới tính hay loại giọng.",
-        "Điểm phù hợp là heuristic, không phải xác suất; nốt gợi ý nằm ở track riêng để nghe đối chiếu.",
+        "Điểm phù hợp là heuristic, không phải xác suất; mọi hiệu chỉnh đều được ghi rõ cao độ gốc và cao độ đích.",
     ]
     if not suggestions:
         warnings.append(
