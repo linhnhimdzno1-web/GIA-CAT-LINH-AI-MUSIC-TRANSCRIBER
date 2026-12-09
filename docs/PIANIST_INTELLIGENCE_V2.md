@@ -105,9 +105,9 @@ The committed Dữ thiên tề experiment completed end-to-end on 2026-12-09:
 
 The **Pianist Arrangement Engine** is implemented in `src/gcl_transcriber/pianist_arrangement.py`, with its CLI in `scripts/build_pianist_arrangement.py`. Following the user's listening feedback, the primary piano export is deliberately reduced to **two tracks only**:
 1. Vocal-stem lead contour → right-hand melody.
-2. Instrumental bass contour, optionally reinforced by low-register keyboard notes → left-hand bass.
+2. Dedicated instrumental bass contour → left-hand bass; low-register keyboard notes are only a fallback when no bass stem is available.
 
-Piano/electric-piano/guitar/synth accompaniment above the bass register is retained only as source-analysis evidence and omitted from the primary piano export. Chord hypotheses remain diagnostic only; no inferred arpeggio or backing-harmony track is exported. This avoids the former accompaniment and inferred-harmony tracks overwhelming the lead. Both parts are contour-selected independently, preserve source onset/offset timing, and keep genuine repeated attacks. Drum tracks remain excluded. MIDI velocity is never presented as model confidence.
+Piano/electric-piano/guitar/synth accompaniment is retained only as source-analysis evidence and omitted from the primary piano export whenever a dedicated bass stem exists. Low-register keyboard notes may substitute only when the bass stem is absent. Reliable chord hypotheses now gently guide note selection (especially bass-root choice), but they never create notes or backing tracks. The two parts are contour-selected independently, preserve source onset/offset timing, and keep genuine repeated attacks. Drum tracks remain excluded. MIDI velocity is only a mild within-track salience cue, never presented as model confidence.
 
 The latest source-aware refinement also uses bass-note evidence during chord analysis, but this is now for analysis/reporting only. Tempo is estimated from the source audio, not from Dettato's default MIDI tempo.
 
