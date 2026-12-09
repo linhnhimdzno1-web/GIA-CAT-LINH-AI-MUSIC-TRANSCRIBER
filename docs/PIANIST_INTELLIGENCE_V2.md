@@ -44,14 +44,9 @@ Each event must retain provenance: source stem, model, model score (if actually 
 
 ### Stage D — Build the piano reduction from roles, not a bag of notes
 
-The arrangement receives separate evidence streams:
-1. right-hand lead melody,
-2. left-hand bass,
-3. inner harmony / chord tones,
-4. arpeggiated accompaniment,
-5. optional stylistic/inferred support.
+The analysis layer may inspect separate evidence streams: right-hand lead melody, left-hand bass, inner harmony, arpeggiated accompaniment and optional stylistic support. The primary piano export, however, is intentionally limited to two voices: (1) a coherent right-hand melody and (2) a coherent left-hand bass line. Inner-harmony and accompaniment evidence is not automatically rendered as extra tracks. This is the active user-approved default after listening review found the previous backing tracks too dense and masking the melody.
 
-Source-derived events and inferred notes remain separate. The arranger optimizes voice leading, hand span, register, phrase continuity, rhythm, articulation and dynamics. It does not turn every instrument or transient into a piano note.
+The arranger focuses on continuity, register, manageable hand movement, rhythm, articulation and dynamics. It does not turn every instrument or transient into a piano note.
 
 ### Stage E — Audio-feedback correction
 
