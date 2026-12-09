@@ -10,9 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import pretty_midi
+import pretty_midi  # noqa: E402
 
-from gcl_transcriber.pianist_arrangement import (
+from gcl_transcriber.pianist_arrangement import (  # noqa: E402
     ChordHypothesis,
     arrange_source_aware_midi,
     estimate_audio_tempo,
@@ -75,7 +75,7 @@ def main() -> None:
             "instrumental_bass_is_left_hand": True,
             "piano_epiano_guitar_synth_are_piano_accompaniment": True,
             "drum_tracks_ignored": True,
-            "inferred_notes_added": False,
+            "inferred_notes_added": report.inferred_harmony_notes > 0,
             "source_velocity_preserved": True,
             "tempo_estimated_from_audio_not_midi_default": True,
         },
