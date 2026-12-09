@@ -11,7 +11,8 @@ requires-python = ">=3.10,<3.13"
 dependencies = ["numpy>=1.26,<2", "scipy>=1.12", "librosa>=0.10.2", "soundfile>=0.12", "pretty-midi>=0.2.10", "imageio-ffmpeg>=0.5"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "PySide6>=6.7,<6.10"]
+desktop = ["PySide6>=6.7,<6.10"]
 ml = ["torch>=2.3,<2.6", "torchaudio>=2.3,<2.6"]
 ai = ["basic-pitch>=0.3.3"]
 piano = ["transkun==2.0.1", "torch>=2.3,<2.6", "torchaudio>=2.3,<2.6"]
@@ -19,7 +20,8 @@ multitrack = ["mt3-infer[torch] @ git+https://github.com/openmirlab/mt3-infer.gi
 
 [project.scripts]
 gcl-transcriber = "gcl_transcriber.cli:main"
-gcl-transcriber-gui = "gcl_transcriber.gui:main"
+gcl-transcriber-gui = "gcl_transcriber.qt_app:main"
+gcl-transcriber-legacy = "gcl_transcriber.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
