@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import tempfile
 import time
@@ -14,6 +15,20 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+
+
+def _ffmpeg_executable() -> str:
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        executable = shutil.which("ffmpeg")
+        if executable:
+            return executable
+        raise RuntimeError(
+            "FFmpeg was not found. Install imageio-ffmpeg in the worker environment "
+            "or provide ffmpeg on PATH."
+        )
 
 
 def _array(tensor) -> np.ndarray:
@@ -63,11 +78,12 @@ def main() -> None:
     # Decode with FFmpeg + SoundFile and pass a tensor to Unblend. This avoids
     # TorchCodec's native FFmpeg/CUDA loader, which is version-sensitive across
     # CPU runners and the user's older CUDA 12.6 driver.
+    ffmpeg_exe = _ffmpeg_executable()
     with tempfile.TemporaryDirectory(prefix="gcl_unblend_") as temp_dir:
         decoded_path = Path(temp_dir) / "input_44100_stereo.wav"
         subprocess.run(
             [
-                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                ffmpeg_exe, "-y", "-hide_banner", "-loglevel", "error",
                 "-i", str(source), "-ar", "44100", "-ac", "2",
                 "-c:a", "pcm_f32le", str(decoded_path),
             ],
