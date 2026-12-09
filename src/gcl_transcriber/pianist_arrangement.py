@@ -8,8 +8,8 @@ MIDI velocity is expressive data, not model confidence.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from itertools import pairwise
 from dataclasses import dataclass
+from itertools import pairwise
 
 import pretty_midi
 
@@ -38,6 +38,8 @@ class ArrangementReport:
     ignored_drum_tracks: int
     duplicate_notes_removed: int
     overlap_notes_trimmed: int
+    notes_shortened: int
+    duration_seconds_removed: float
     tempo_bpm: float
     tempo_source: str
     analyzed_chords: int
@@ -246,6 +248,55 @@ def _resolve_monophonic_overlaps(
     return ordered, trimmed
 
 
+def _apply_crisp_articulation(
+    notes: Iterable[pretty_midi.Note],
+    *,
+    beat_seconds: float,
+    gate_ratio: float,
+    release_gap: float = 0.018,
+    minimum_duration: float = 0.055,
+) -> tuple[list[pretty_midi.Note], int, float]:
+    """Shorten overlong notes for a firm, detached piano attack.
+
+    Source pitch and onset are immutable. Notes retain their detected duration
+    when already short enough. Otherwise, note-off is capped by a hand-specific
+    fraction of the beat and moved just ahead of the next attack. The melody
+    receives a slightly shorter gate than the bass. This is intentionally not
+    a blanket fixed-length quantizer.
+    """
+    if beat_seconds <= 0.0:
+        raise ValueError("beat_seconds must be positive")
+    if not 0.50 <= gate_ratio <= 1.05:
+        raise ValueError("gate_ratio must be between 0.50 and 1.05")
+    if release_gap < 0.0 or minimum_duration <= 0.0:
+        raise ValueError("release_gap and minimum_duration must be non-negative")
+
+    ordered = sorted(
+        (_copy_note(note) for note in notes),
+        key=lambda note: (note.start, note.pitch),
+    )
+    shortened = 0
+    seconds_removed = 0.0
+    for index, note in enumerate(ordered):
+        original_end = note.end
+        beat_limit = note.start + beat_seconds * gate_ratio
+        next_onset_limit = float("inf")
+        for next_note in ordered[index + 1:]:
+            if next_note.start > note.start + 0.001:
+                next_onset_limit = next_note.start - release_gap
+                break
+        # Never make an already short source event longer. Keep a minimum
+        # playable duration only when the original detection supports it.
+        target_end = min(original_end, beat_limit, next_onset_limit)
+        supported_minimum = min(minimum_duration, original_end - note.start)
+        target_end = max(note.start + supported_minimum, target_end)
+        if target_end < original_end - 1e-6:
+            note.end = target_end
+            shortened += 1
+            seconds_removed += original_end - target_end
+    return ordered, shortened, round(seconds_removed, 4)
+
+
 def arrange_source_aware_midi(
     source: pretty_midi.PrettyMIDI,
     *,
@@ -253,12 +304,11 @@ def arrange_source_aware_midi(
     tempo_source: str = "audio beat tracking",
     chord_hypotheses: Iterable[ChordHypothesis] = (),
 ) -> tuple[pretty_midi.PrettyMIDI, ArrangementReport]:
-    """Export two piano parts only: vocal melody (RH) and bass line (LH).
+    """Export a crisp two-part piano reduction: vocal melody (RH) and bass (LH).
 
-    Piano/e-piano/guitar/synth notes above the bass register are counted for
-    diagnostics but deliberately omitted from the main piano MIDI. Chord
-    hypotheses are also diagnostic only and do not generate a third/fourth
-    track. This keeps the melody audible and the arrangement uncluttered.
+    Piano/e-piano/guitar/synth accompaniment is omitted whenever a dedicated
+    bass stem exists. Chord hypotheses guide selection but never add notes.
+    Both hands receive tempo-aware, hand-specific note-off articulation.
     """
     if not 40.0 <= tempo_bpm <= 240.0:
         raise ValueError("tempo_bpm must be between 40 and 240")
@@ -330,6 +380,14 @@ def arrange_source_aware_midi(
     melody, melody_trimmed = _resolve_monophonic_overlaps(melody)
     bass, bass_trimmed = _resolve_monophonic_overlaps(bass)
 
+    beat_seconds = 60.0 / float(tempo_bpm)
+    melody, melody_shortened, melody_seconds_removed = _apply_crisp_articulation(
+        melody, beat_seconds=beat_seconds, gate_ratio=0.78
+    )
+    bass, bass_shortened, bass_seconds_removed = _apply_crisp_articulation(
+        bass, beat_seconds=beat_seconds, gate_ratio=0.86
+    )
+
     output = pretty_midi.PrettyMIDI(initial_tempo=float(tempo_bpm))
     for name, notes in (
         ("Piano - Right Hand / Vocal Melody", melody),
@@ -368,6 +426,10 @@ def arrange_source_aware_midi(
         ignored_drum_tracks=ignored_drums,
         duplicate_notes_removed=melody_dupes + bass_dupes,
         overlap_notes_trimmed=melody_trimmed + bass_trimmed,
+        notes_shortened=melody_shortened + bass_shortened,
+        duration_seconds_removed=round(
+            melody_seconds_removed + bass_seconds_removed, 4
+        ),
         tempo_bpm=round(float(tempo_bpm), 3),
         tempo_source=tempo_source,
         analyzed_chords=valid_chords,
