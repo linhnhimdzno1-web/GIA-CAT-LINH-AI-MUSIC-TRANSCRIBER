@@ -38,6 +38,12 @@ def _track_metrics(track: pretty_midi.Instrument) -> dict[str, object]:
     }
 
 
+def _json_default(value: object) -> object:
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--vocals", type=Path, required=True)
@@ -112,9 +118,9 @@ def main() -> None:
     }
     report_path = args.output_dir / "dettato_stem_transcription_report.json"
     report_path.write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(summary, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8"
     )
-    print(json.dumps(summary, ensure_ascii=True, indent=2))
+    print(json.dumps(summary, ensure_ascii=True, indent=2, default=_json_default))
 
 
 if __name__ == "__main__":
