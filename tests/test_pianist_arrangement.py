@@ -270,6 +270,7 @@ def test_two_track_piano_keeps_sparse_inner_voicing_and_source_arpeggio():
         _note(60, 0.50, 0.64, 70),
         _note(55, 0.75, 0.89, 67),
         _note(64, 1.00, 1.14, 69),
+        _note(55, 1.25, 1.39, 66),
     ]
     source.instruments = [voice, bass, piano]
     chords = [
