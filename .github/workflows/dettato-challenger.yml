@@ -1,0 +1,41 @@
+name: Dettato Challenger — Real Audio Experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [development, 'feature/**']
+    paths:
+      - "docs/PIANIST_INTELLIGENCE_V2.md"
+      - "scripts/smoke_transcribe_dettato_sample.py"
+      - "src/gcl_transcriber/diagnostics.py"
+      - "pyproject.toml"
+      - ".github/workflows/dettato-challenger.yml"
+
+jobs:
+  dettato-challenger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project runtime and Dettato challenger
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install "dettato==2.0.1"
+      - name: Run Dettato on the committed MP3 (CPU)
+        run: |
+          python scripts/smoke_transcribe_dettato_sample.py \
+            --device cpu \
+            --output artifacts/dettato-challenger/Du_Thien_Te_Dettato.mid
+      - name: Upload Dettato MIDI and diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: GIA-CAT-LINH-Dettato-Challenger
+          path: |
+            artifacts/dettato-challenger/Du_Thien_Te_Dettato.mid
+            artifacts/dettato-challenger/Du_Thien_Te_Dettato.json
+          if-no-files-found: error

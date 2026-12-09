@@ -1,0 +1,75 @@
+name: Unblend Vocal Separation — Real Audio Experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [development, 'feature/**']
+    paths:
+      - "scripts/smoke_separate_vocals_unblend.py"
+      - "scripts/build_pianist_arrangement.py"
+      - "src/gcl_transcriber/pianist_arrangement.py"
+      - "src/gcl_transcriber/pianist_expression.py"
+      - "tests/test_pianist_arrangement.py"
+      - "tests/test_pianist_expression.py"
+      - "docs/PIANIST_INTELLIGENCE_V2.md"
+      - ".github/workflows/unblend-vocal-separation.yml"
+
+concurrency:
+  group: unblend-pianist-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unblend-separation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install CPU PyTorch and isolated Unblend worker
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch==2.13.0+cpu" "torchaudio==2.11.0+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "unblend==1.0.2" "soundfile>=0.12"
+      - name: Separate committed Dữ thiên tề MP3 into vocals and instrumental
+        run: |
+          python scripts/smoke_separate_vocals_unblend.py \
+            --audio "[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - Chỉ Tiêm Tiếu - 指尖笑.mp3" \
+            --output-dir artifacts/unblend-vocal-separation \
+            --device cpu \
+            --chunk-batch-size 1
+      - name: Install Dettato for separated-stem recognition
+        run: python -m pip install "dettato==2.0.1"
+      - name: Install audio analysis dependencies for pianist stage
+        run: python -m pip install "librosa>=0.10.2,<0.12"
+      - name: Transcribe vocals and instrumental independently
+        run: |
+          python scripts/smoke_transcribe_dettato_stems.py \
+            --vocals artifacts/unblend-vocal-separation/vocals.wav \
+            --instrumental artifacts/unblend-vocal-separation/instrumental.wav \
+            --output-dir artifacts/unblend-vocal-separation/dettato-stems \
+            --device cpu
+      - name: Build first pianist arrangement and restore measured audio tempo
+        run: |
+          python scripts/build_pianist_arrangement.py \
+            --audio "[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - Chỉ Tiêm Tiếu - 指尖笑.mp3" \
+            --input-midi artifacts/unblend-vocal-separation/dettato-stems/Du_Thien_Te_SourceAware_Combined.mid \
+            --harmony-audio artifacts/unblend-vocal-separation/instrumental.wav \
+            --output-midi artifacts/unblend-vocal-separation/dettato-stems/Du_Thien_Te_Pianist_Arrangement.mid \
+            --report artifacts/unblend-vocal-separation/dettato-stems/pianist_arrangement_report.json
+      - name: Upload synchronized stems, MIDI and diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: GIA-CAT-LINH-Unblend-Vocal-Stems
+          path: |
+            artifacts/unblend-vocal-separation/vocals.wav
+            artifacts/unblend-vocal-separation/instrumental.wav
+            artifacts/unblend-vocal-separation/separation_report.json
+            artifacts/unblend-vocal-separation/dettato-stems/*.mid
+            artifacts/unblend-vocal-separation/dettato-stems/*.json
+          if-no-files-found: error

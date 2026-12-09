@@ -65,9 +65,7 @@ def test_music_theory_rejects_invalid_audio_shape():
 
 def test_chord_analysis_uses_low_register_bass_for_inversion():
     chroma = _chroma_for_chord(9, "minor")
-    bass = SimpleNamespace(
-        pitch=48, start=0.0, end=2.0, confidence=0.95
-    )
+    bass = SimpleNamespace(pitch=48, start=0.0, end=2.0)
     segments = analyze_chords(
         chroma, sample_rate=22050, hop_length=512, note_evidence=[bass]
     )
