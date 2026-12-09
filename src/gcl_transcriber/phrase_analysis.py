@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import Iterable
+from collections.abc import Iterable
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ def _motif_groups(
             ]
             median_ioi = sorted(iois)[len(iois) // 2]
             intervals = tuple(
-                right - left for left, right in zip(pitches, pitches[1:])
+                right - left for left, right in pairwise(pitches)
             )
             # Coarse ratios tolerate expressive timing while retaining rhythm shape.
             rhythm = tuple(round(value / median_ioi * 2.0) / 2.0 for value in iois)
