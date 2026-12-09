@@ -33,6 +33,7 @@ from .pianist import (
 )
 from .rhythm import RhythmReport, analyze_rhythm
 from .section_analysis import SectionAnalysisReport, analyze_sections
+from .vocal_guidance import VocalGuidanceReport, analyze_vocal_guidance
 from .voice_leading import VoiceLeadingReport, analyze_voice_leading
 
 
@@ -52,6 +53,7 @@ class TranscriptionResult:
     phrase_analysis: PhraseAnalysisReport | None = None
     section_analysis: SectionAnalysisReport | None = None
     voice_leading: VoiceLeadingReport | None = None
+    vocal_guidance: VocalGuidanceReport | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -790,6 +792,13 @@ def transcribe_audio(
         note_evidence=arrangement_notes,
         window_seconds=max(0.75, 120.0 / max(tempo, 40.0)),
     )
+    vocal_report = analyze_vocal_guidance(
+        raw_notes,
+        key=theory_report.key,
+        key_confidence=theory_report.key_confidence,
+        key_margin=theory_report.key_margin,
+        chord_segments=theory_report.chords,
+    )
     chords = [
         ChordEvidence(
             start=segment.start,
@@ -804,6 +813,18 @@ def transcribe_audio(
         arrangement_notes, chords,
         options=ArrangementOptions(level=level, tempo_bpm=tempo, accompaniment="broken"),
     )
+    if vocal_report.suggestions:
+        vocal_track = pretty_midi.Instrument(
+            program=0, name="Piano - Vocal-Guided Alternatives (Review)"
+        )
+        for suggestion in vocal_report.suggestions:
+            vocal_track.notes.append(pretty_midi.Note(
+                velocity=suggestion.velocity,
+                pitch=suggestion.suggested_pitch,
+                start=suggestion.start,
+                end=suggestion.end,
+            ))
+        midi.instruments.append(vocal_track)
     if pedal_events and midi.instruments:
         pedal_track = midi.instruments[0]
         for event in pedal_events:
@@ -818,6 +839,11 @@ def transcribe_audio(
         "Các nốt đa âm từ mô hình được giữ lại; hãy nghe đối chiếu trước khi dùng làm bản cuối.",
         "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
     ]
+    if vocal_report.suggestions:
+        warnings.append(
+            f"Có {len(vocal_report.suggestions)} nốt gợi ý theo thanh nhạc ở track riêng; "
+            "hãy nghe đối chiếu, nốt nguồn không bị thay thế."
+        )
     if selected_backend.startswith("transkun"):
         warnings.append("Transkun V2 được tối ưu cho piano solo, không phải bản phối nhiều nhạc cụ.")
     elif selected_backend.startswith("yourmt3"):
@@ -831,5 +857,5 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report, rhythm_report, phrase_report, section_report, voice_report,
+        theory_report, rhythm_report, phrase_report, section_report, voice_report, vocal_report,
     )

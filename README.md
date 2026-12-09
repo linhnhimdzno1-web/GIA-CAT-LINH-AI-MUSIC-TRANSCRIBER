@@ -116,6 +116,7 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 - [x] Add phrase/motif hypotheses from transposition-invariant interval and coarse rhythm patterns; surface them in the Studio report.
 - [x] Add first-pass whole-song section segmentation from chroma, energy and note-density changes, plus conservative recurrence groups; surface section ranges in the Studio report.
 - [x] Add evidence-aware Piano Voice Leading diagnostics for chord spacing, bass clusters, wide hand spans, voice motion and style-dependent parallel perfect intervals; surface warnings in the Studio report.
+- [x] Add Vocal Intelligence v1 for weak detected melody notes using singer tessitura, phrase-contour continuity, stepwise motion, confident key and chord support; place supported alternatives on a separate review track.
 - [ ] Add harmonic-function/Roman-numeral analysis, borrowed chords, complex extensions and section-level modulation tracking.
 - [ ] Add source separation for dense multi-instrument audio.
 - [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.
@@ -153,3 +154,8 @@ python run_gui.py
 ```
 
 The Qt workspace provides local audio import, strict three-model ensemble analysis on a background thread, a note-level Piano Roll with drag editing, verified MIDI snapshots, original-audio/MIDI preview on Windows, project bundles and MIDI export. It is an actively developed first Studio iteration; do not treat its UI smoke test as proof of full model inference or musical accuracy.
+
+
+### Vocal Intelligence v1
+
+The vocal-guidance layer uses conservative singing-line priors to review uncertain detected melody notes: observed tessitura, phrase contour between reliable anchors, stepwise motion, and confident key/chord support. It only considers a weak note event already detected by the models; it does **not** invent notes inside silent gaps, which may be singer breaths or phrase breaks. High-scoring alternatives are written to a distinct `Piano - Vocal-Guided Alternatives (Review)` MIDI track, while the original notes remain untouched. The GUI report lists source pitch, suggested pitch, heuristic score and musical reasons. It does not infer singer gender/type, lyrics, or claim to detect a human vocal stem. These are review candidates, not calibrated probabilities or automatic corrections.

@@ -919,6 +919,27 @@ class StudioWindow(QMainWindow):
                     f"[{issue.severity.upper()}] {issue.start:.1f}s: {issue.message}"
                 )
             theory_lines.extend(voice_report.warnings)
+        if result.vocal_guidance is not None:
+            vocal_report = result.vocal_guidance
+            tessitura = (
+                f"{vocal_report.tessitura_low}–{vocal_report.tessitura_high}"
+                if vocal_report.tessitura_low is not None
+                and vocal_report.tessitura_high is not None else "chưa đủ dữ liệu"
+            )
+            theory_lines.append(
+                f"Vocal Intelligence: {vocal_report.anchor_count} nốt tựa • "
+                f"âm vực ước lượng {tessitura} • "
+                f"{len(vocal_report.suggestions)} gợi ý thay thế"
+            )
+            for suggestion in vocal_report.suggestions[:6]:
+                source_name = pretty_midi.note_number_to_name(suggestion.source_pitch)
+                proposed_name = pretty_midi.note_number_to_name(suggestion.suggested_pitch)
+                reasons = "; ".join(suggestion.reasons[:3])
+                theory_lines.append(
+                    f"{suggestion.start:.2f}s: {source_name} → {proposed_name} "
+                    f"(điểm {suggestion.score:.0%}, chênh {suggestion.margin:.0%}) • {reasons}"
+                )
+            theory_lines.extend(vocal_report.warnings)
         if result.music_theory is not None:
             theory = result.music_theory
             key_text = (
