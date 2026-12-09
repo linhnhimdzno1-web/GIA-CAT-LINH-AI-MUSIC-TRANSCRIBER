@@ -253,6 +253,7 @@ def analyze_music_theory(
     *,
     note_evidence=(),
     hop_length: int = 512,
+    window_seconds: float = 1.5,
 ) -> MusicTheoryReport:
     """Produce explainable global key and chord hypotheses for an audio signal."""
     audio = np.asarray(samples, dtype=np.float32)
@@ -262,12 +263,13 @@ def analyze_music_theory(
         raise ValueError("sample_rate must be positive")
     if audio.size < int(sample_rate * 0.5) or float(np.max(np.abs(audio), initial=0.0)) < 1e-7:
         return MusicTheoryReport(None, 0.0, 0.0, (), (), ("Không đủ tín hiệu hòa âm để xác định giọng hoặc hợp âm.",))
-    chroma = librosa.feature.chroma_stft(
-        y=audio, sr=sample_rate, hop_length=hop_length, tuning=None
+    chroma = librosa.feature.chroma_cqt(
+        y=audio, sr=sample_rate, hop_length=hop_length
     )
     keys = estimate_key(chroma)
     chords = analyze_chords(
-        chroma, sample_rate, hop_length=hop_length, note_evidence=note_evidence
+        chroma, sample_rate, hop_length=hop_length,
+        window_seconds=window_seconds, note_evidence=note_evidence
     )
     warnings: list[str] = []
     key_name = None
