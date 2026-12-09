@@ -21,13 +21,20 @@ Write-Host 'Installing PyTorch 2.13.0 + CUDA 12.6 and TorchAudio 2.11.0...'
 Write-Host 'Installing Unblend 1.0.2...'
 & $PythonExe -m pip install unblend==1.0.2 imageio-ffmpeg
 
+Write-Host 'Installing Audio Separator 0.49.1 for lead-vocal extraction and de-reverb...'
+& $PythonExe -m pip install audio-separator==0.49.1
+
 $Check = @'
 import torch
 import torchaudio
 import unblend
+import audio_separator
+import numpy
 print('PyTorch:', torch.__version__)
 print('TorchAudio:', torchaudio.__version__)
 print('Unblend:', unblend.__version__)
+print('Audio Separator:', audio_separator.__version__ if hasattr(audio_separator, '__version__') else 'installed')
+print('NumPy:', numpy.__version__)
 print('CUDA available:', torch.cuda.is_available())
 for index in range(torch.cuda.device_count()):
     print('GPU', index, torch.cuda.get_device_name(index), torch.cuda.get_device_capability(index))
