@@ -8,9 +8,9 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 import pretty_midi
-from tkinter import filedialog, messagebox, ttk
 
 from .diagnostics import summarize_midi_structure
 from .editor import PianoRollEditor
