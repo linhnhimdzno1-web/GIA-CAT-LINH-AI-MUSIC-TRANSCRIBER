@@ -8,7 +8,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 
 - Import MP3, WAV, FLAC, M4A, OGG and AIFF audio.
 - Load and normalize audio locally.
-- Track beat positions and estimate tempo; gently stabilize only note onsets already close to a stable sixteenth-note grid, leaving expressive and syncopated events alone.
+- Track a shared beat grid, estimate tempo and rank 3/4, 4/4 and 6/8 meter hypotheses from beat-level accents; expose beat stability and alternatives, and gently stabilize only note onsets already close to a stable sixteenth-note grid.
 - Estimate conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities; rank global key hypotheses and show chord alternatives, confidence margins and bass-supported inversion hints.
 - Run YourMT3+, Basic Pitch and TransKun V2 as one strict collaborative ensemble on the same audio.
 - Fuse all three model outputs into one piano-minded MIDI; no silent single-model or spectral fallback is allowed.
@@ -79,7 +79,7 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 
 - The spectral backend is a lightweight multi-peak baseline. It can mistake harmonics for notes and is not reliable on dense orchestral or heavily produced mixes.
 - Basic Pitch is a general polyphonic transcription model, not a piano arranger; its output still needs musical reduction and review.
-- The first Music Theory layer compares CQT chroma against a bounded chord-template library, ranks Krumhansl-style global key hypotheses, uses detected low-register notes as bass evidence, and reports chord alternatives/confidence margins plus basic triad/seventh inversions. These are explainable hypotheses, not calibrated probabilities; harmonic function, borrowed/modal mixture, complex extensions, modulation tracking and section-level key changes remain future work.
+- The first Music Theory layer compares CQT chroma against a bounded chord-template library, ranks Krumhansl-style global key hypotheses, uses detected low-register notes as bass evidence, and reports chord alternatives/confidence margins plus basic triad/seventh inversions. These are explainable hypotheses, not calibrated probabilities; harmonic function, borrowed/modal mixture, complex extensions, modulation tracking and section-level key changes remain future work. The first Rhythm Intelligence layer estimates a beat grid and ranks 3/4, 4/4 and 6/8 from beat-aligned accent patterns; meter is left unknown when the winner is weak or unstable. It does not yet resolve half/double-time ambiguity, swing, compound subdivision or changing meter.
 - The preview controls rely on Windows' built-in media/MIDI support; unsupported audio codecs may need the external default player.
 - The Piano Roll supports note position/pitch, note creation/deletion, semitone transpose, keyboard-based duration/velocity adjustments and undo/redo. The waveform timeline now supports background rendering, click-to-seek and a shared audio/MIDI playhead; real playback/seek behavior still requires validation on the target Windows hardware. Spectrogram alignment, a visible velocity lane, mouse-based duration-edge resizing and A/B comparison remain planned.
 - Portable project bundles preserve source audio, current MIDI and analysis settings. Extracted working copies are stored in a sibling `<project>_files` folder; the project archive itself remains self-contained.
@@ -101,6 +101,8 @@ If alignment has already been established, pass `--offset` and `--scale` to use 
 - [x] Add an optional dedicated piano transcription backend with onset/offset and pedal events.
 - [x] Add conservative beat-aware onset stabilization that avoids hard quantization.
 - [x] Add an explainable Music Theory v1 module for global key hypotheses, chord alternatives/confidence margins, and bass-informed basic inversions; integrate its chord evidence into piano arrangement and surface its report in the Studio.
+- [x] Add Rhythm Intelligence v1 for shared beat tracking, beat stability, and cautious 3/4, 4/4 and 6/8 meter hypotheses; use its beat grid for onset stabilization and surface its report in the Studio.
+- [ ] Add half/double-time resolution, swing/subdivision detection, changing-meter tracking and section-specific tempo maps.
 - [ ] Add phrase/motif analysis, harmonic-function/Roman-numeral analysis, borrowed chords, complex extensions and section-level modulation tracking.
 - [ ] Add source separation for dense multi-instrument audio.
 - [x] Add a dedicated Piano Roll workspace with core MIDI note editing and undo/redo.
