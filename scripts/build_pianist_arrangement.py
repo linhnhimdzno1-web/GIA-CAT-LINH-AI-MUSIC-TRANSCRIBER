@@ -17,6 +17,7 @@ from gcl_transcriber.pianist_arrangement import (  # noqa: E402
     arrange_source_aware_midi,
     estimate_audio_tempo,
 )
+from gcl_transcriber.pianist_expression import apply_musical_dynamics  # noqa: E402
 
 
 def main() -> None:
@@ -70,8 +71,7 @@ def main() -> None:
         tempo_source=tempo_source,
         chord_hypotheses=chord_hypotheses,
     )
-    args.output_midi.parent.mkdir(parents=True, exist_ok=True)
-    args.report.parent.mkdir(parents=True, exist_ok=True)
+    # Beat locations provide restrained performance accents. The pass may alter\n    # velocity only; all detected pitches and note boundaries remain untouched.\n    import librosa\n    rhythm_audio, rhythm_sr = librosa.load(str(args.audio), sr=22050, mono=True)\n    _, beat_times = librosa.beat.beat_track(\n        y=rhythm_audio, sr=rhythm_sr, units="time", trim=False\n    )\n    dynamics_report = apply_musical_dynamics(arranged, beat_times)\n\n    args.output_midi.parent.mkdir(parents=True, exist_ok=True)\n    args.report.parent.mkdir(parents=True, exist_ok=True)
     arranged.write(str(args.output_midi))
     payload = asdict(report)
     payload.update({
@@ -83,10 +83,10 @@ def main() -> None:
             "piano_epiano_guitar_synth_are_piano_accompaniment": True,
             "drum_tracks_ignored": True,
             "inferred_notes_added": report.inferred_harmony_notes > 0,
-            "source_velocity_preserved": True,
+            "source_velocity_preserved": False,\n            "velocity_shaped_from_detected_beats_and_phrase_gaps": True,\n            "pitch_and_note_timing_preserved_by_dynamics_pass": True,
             "tempo_estimated_from_audio_not_midi_default": True,
         },
-        "audio_harmony_analysis": ({
+        "performance_dynamics": asdict(dynamics_report),\n        "audio_harmony_analysis": ({
             "key": theory_report.key,
             "key_score": theory_report.key_confidence,
             "key_margin": theory_report.key_margin,
