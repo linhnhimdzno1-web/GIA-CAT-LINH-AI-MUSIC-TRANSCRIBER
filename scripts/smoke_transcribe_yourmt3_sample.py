@@ -12,8 +12,16 @@ import time
 from pathlib import Path
 
 import pretty_midi
+import numpy as np
 
 from gcl_transcriber.transcription import transcribe_audio
+
+def _json_default(value: object) -> object:
+    """Convert NumPy scalar values emitted by model adapters to JSON types."""
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
 
 SAMPLE_NAME = (
     "[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - "
@@ -110,9 +118,9 @@ def main() -> None:
         "warnings": list(result.warnings),
     }
     args.output.with_suffix(".json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(summary, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8"
     )
-    print(json.dumps(summary, ensure_ascii=True, indent=2))
+    print(json.dumps(summary, ensure_ascii=True, indent=2, default=_json_default))
 
 
 if __name__ == "__main__":
