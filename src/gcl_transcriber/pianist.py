@@ -291,8 +291,27 @@ def select_piano_voices(
     if not eligible:
         return []
 
+    # A lower note that begins underneath a still-sounding, stronger upper
+    # note is often an accompaniment attack rather than a new melody syllable.
+    # Keep exceptionally strong attacks, but reserve the rest for the
+    # chord-supported accompaniment path below.
+    def is_lower_overlap_support(note: NoteEvidence) -> bool:
+        if note.confidence >= 0.95 and note.salience >= 0.95:
+            return False
+        return any(
+            anchor.pitch - note.pitch >= 8
+            and anchor.start < note.start - 0.01
+            and anchor.start <= note.start < anchor.end - 0.04
+            and anchor.confidence * anchor.salience
+            >= note.confidence * note.salience * 0.78
+            for anchor in eligible
+        )
+
+    melody_candidates = [
+        note for note in eligible if not is_lower_overlap_support(note)
+    ]
     melody = select_melodic_line(
-        eligible,
+        melody_candidates,
         minimum_pitch=60,
         maximum_pitch=88,
         onset_tolerance=onset_tolerance,
