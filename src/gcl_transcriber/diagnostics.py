@@ -122,6 +122,7 @@ def summarize_midi_structure(
         peak_polyphony = int(track["peak_polyphony"])
         short_ratio = float(track["note_duration_seconds"]["under_80ms_ratio"])
         median_velocity = float(track["velocity"]["median"])
+        retrigger_ratio = float(track["same_pitch_retrigger_ratio"])
         quality_score -= min(16.0, max(0.0, short_ratio - 0.12) * 30.0)
         quality_score -= min(18.0, max(0.0, retrigger_ratio - 0.08) * 55.0)
         if int(track["note_count"]) >= 12 and float(track["velocity_spread_p90_p10"]) <= 4.0:
@@ -146,7 +147,6 @@ def summarize_midi_structure(
             warnings.append(
                 f"{label}: {short_ratio:.0%} nốt ngắn hơn 80 ms; tỷ lệ cao, cần rà soát độ dài nốt."
             )
-        retrigger_ratio = float(track["same_pitch_retrigger_ratio"])
         if retrigger_ratio >= 0.18:
             warnings.append(
                 f"{label}: {retrigger_ratio:.0%} số nốt có lần đánh lại cùng cao độ trong 120 ms; "
