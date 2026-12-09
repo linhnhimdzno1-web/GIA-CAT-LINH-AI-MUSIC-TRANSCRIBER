@@ -3,7 +3,8 @@
 Last checked: 2026-12-09  
 Repository: `linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER`  
 Working branch: `development`  
-Latest known code commit: `f5eeb234d29b068b6b0a5f93383e469517058630`
+Latest code/test commit: `1216ba872a25ea9f7ccf963b238a9af7b7fb27e1`
+Latest product research commit: `f532456d64d889495fab34995c5aa09bb2cdd706`
 
 ## Product boundary
 
@@ -38,12 +39,20 @@ The 21-second lead-in estimate and weak tail chroma match are consistent with th
 
 ## Latest validation state
 
-- On commit `c2ed4fe`, Python CI run [48251894348](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48251894348) ran pytest successfully (**70 passed**) but Ruff failed on import ordering in `tests/test_diagnostics.py`.
-- Fixed that import order in commit `0298d4f`. The associated Python CI run was cancelled by subsequent pushes before a fresh green result was recorded.
-- The new reference evaluator commits (`0a5a0f3`, `165a55f`, `08ee644`, `7b5b06d`, `f5eeb23`) have **not yet been confirmed by a completed CI run**. Do not claim these tests pass until verified.
+- Python CI on `ccba526` failed in `tests/test_reference_eval.py`: MIDI tick quantization made the onset/offset MAE 0.04091 s rather than exactly 0.04000 s. The implementation was not shown to be wrong; the fixture tolerance was unrealistically strict.
+- Adjusted the test to accept a 2 ms serialization tolerance in commit `1216ba872a25ea9f7ccf963b238a9af7b7fb27e1`. Fresh Python CI run [48255516277](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48255516277) is in progress. Do not claim green until it completes.
+- Product/UX research and an incremental Qt migration architecture were recorded in `docs/PRODUCT_RESEARCH_AND_UX_ARCHITECTURE.md` (commit `f532456d64d889495fab34995c5aa09bb2cdd706`).
+- The new reference evaluator and its real-audio use remain unvalidated. The global chroma alignment is approximate and is not a substitute for section-level alignment or listening review.
 - Full-Mix Model Sample run [48251893935](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48251893935) succeeded on the previous source commit; it did not use the new COME MY WAY reference pair.
 - Windows Ensemble Desktop Build run [48251762928](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48251762928) succeeded on source commit `0036136`. Startup smoke test only; full Windows inference/playback/edit/export remains unverified.
 - Do not call the app release-ready. Verify CI and the complete Windows user workflow first.
+
+## Current product/UX audit
+
+- The current GUI is still a Tkinter shell. It has audio selection, fixed ensemble, report, playback buttons and a separate custom Piano Roll, but it is not yet a polished integrated music workstation.
+- The repository already has an icon-generation script (`scripts/build_icon.py`), but its generated PNG/ICO is build-time output and the visual identity needs a deliberate compact GCL mark.
+- Approved direction: add a professional Qt/PySide6 presentation layer incrementally while preserving the tested Python inference core; do not rewrite model code during the UI migration.
+- Detailed competitor feature study, target layout, brand direction, architecture boundaries and release gates: `docs/PRODUCT_RESEARCH_AND_UX_ARCHITECTURE.md`.
 
 ## New reference pair received — COME MY WAY
 
