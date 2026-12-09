@@ -173,10 +173,7 @@ def _run_separator(
         device=device,
     )
     stem_names = _stem_names(separator)
-    returned = separator.separate(
-        str(audio_path), custom_output_names=custom_names
-    )
-    return separator, stem_names, returned
+    return separator, stem_names
 
 
 def main() -> None:
@@ -217,7 +214,7 @@ def main() -> None:
 
     started = time.perf_counter()
     karaoke_dir = args.output_dir / ".lead-vocal-split"
-    separator, lead_candidates, karaoke_outputs = _run_separator(
+    separator, lead_candidates = _run_separator(
         audio_path=source,
         output_dir=karaoke_dir,
         model_dir=model_dir,
@@ -226,8 +223,6 @@ def main() -> None:
         custom_names={},
     )
     lead_stem, residual_stem = select_lead_and_residual(lead_candidates)
-    # Re-run with deterministic, readable output names. The model is already
-    # loaded; this is intentionally the only file-processing call.
     karaoke_outputs = separator.separate(
         str(source),
         custom_output_names={
@@ -260,7 +255,7 @@ def main() -> None:
     reverb_residual_path: Path | None = None
     try:
         dereverb_dir = args.output_dir / ".lead-vocal-dereverb"
-        dereverb_separator, dereverb_names, dereverb_outputs = _run_separator(
+        dereverb_separator, dereverb_names = _run_separator(
             audio_path=lead_raw_path,
             output_dir=dereverb_dir,
             model_dir=model_dir,
