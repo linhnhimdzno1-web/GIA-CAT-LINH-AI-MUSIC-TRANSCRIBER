@@ -453,6 +453,7 @@ class StudioWindow(QMainWindow):
         self.midi = None
         self.result = None
         self.piano_roll.set_midi(None)
+        self._refresh_track_selector()
         self.file_label.setText(self.audio_path.name)
         self.timeline_label.setText(f"NGUỒN: {self.audio_path.name}  •  Toàn bộ bản ghi sẽ được giữ nguyên")
         self.analyze_button.setEnabled(True)
@@ -545,7 +546,7 @@ class StudioWindow(QMainWindow):
             f"Warnings: {len(warnings)}\n" + "\n".join(warnings or ["Không có cảnh báo cấu trúc."])
         )
 
-    def _change_track_filter(self, combo_index: int) -> None:
+    def _change_track_filter(self, _combo_index: int) -> None:
         data = self.track_selector.currentData()
         self.piano_roll.set_track_filter(None if data == -1 else int(data))
 
@@ -641,6 +642,7 @@ class StudioWindow(QMainWindow):
                 self._load_midi(self.midi_path)
             else:
                 self.piano_roll.set_midi(None)
+            self._refresh_track_selector()
             self.timeline_label.setText(f"DỰ ÁN: {Path(name).name}")
             self.statusBar().showMessage("Đã mở dự án.")
         except Exception as exc:
