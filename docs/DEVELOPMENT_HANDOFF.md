@@ -1,0 +1,160 @@
+# GIA CAT LINH – AI MUSIC TRANSCRIBER
+## Development handoff and agreed roadmap
+
+> Purpose: persistent project memory for future ChatGPT sessions and contributors. Read this file before making project changes.
+
+## 1. Project identity and scope
+
+- Repository: https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER
+- Active branch: `development`
+- Product: a standalone Windows desktop application that converts MP3/WAV audio into a musically coherent, piano-minded MIDI.
+- This project is separate from **NARAKA MIDI MASTER**. Never modify that other repository or merge the two applications.
+- The user is a musician/end user, not a developer. Prefer a complete, tested, ready-to-run Windows package over instructions that require manual Python/package setup.
+- User expects honest reporting: clearly distinguish implemented code, CI-tested code, packaged app, and musical quality. Never call a build complete or improved without evidence.
+
+## 2. Non-negotiable product requirement: one collaborative three-model pipeline
+
+The user's explicit decision is that **Basic Pitch + TransKun V2 + YourMT3+ must all analyze the same input audio and collaborate to create ONE final MIDI**.
+
+Required user flow:
+
+1. User selects one MP3 or WAV.
+2. The application runs all three models against that same audio.
+3. Run models sequentially where practical to control GPU memory use.
+4. Reconcile model evidence into one shared note/event representation.
+5. Apply the Pianist Intelligence Engine to shape a playable, musical piano arrangement.
+6. Present one editable Piano Roll, allow preview/playback, and export one MIDI.
+
+Do NOT:
+- Offer three separate model choices or three separate MIDI outputs as the primary workflow.
+- Silently fall back to a single model, spectral transcription, or a partial ensemble if any required model fails.
+- Claim that merely running three models guarantees a better musical result.
+- send the user an old Basic Pitch-only build as if it contains the ensemble.
+
+If one model fails or returns no usable note evidence, fail the strict ensemble job with a clear Vietnamese diagnostic naming that model. Do not silently produce a partial result. Model availability should be checked before starting the analysis.
+
+## 3. Model roles and fusion design
+
+Treat each model as a distinct evidence source, not as three competing output modes:
+
+- **YourMT3+**: primary multitrack / instrument-aware structural and pitch evidence.
+- **Basic Pitch**: polyphonic onset, pitch, duration and salience evidence; useful independent corroboration.
+- **TransKun V2**: piano-oriented note evidence and complementary onset/pitch support.
+
+Fusion must:
+- Use all three model outputs in the same final decision process.
+- Match notes using pitch, onset tolerance, overlap/duration and confidence; do not compare pitch alone.
+- Estimate final onset, offset/duration, velocity and confidence from calibrated evidence.
+- Preserve musically plausible notes when models disagree; avoid naive majority voting and naive union.
+- Permit strong single-model events when musically justified, but mark/report lower-confidence events rather than treating all solo detections as equally certain.
+- Ensure TransKun can materially contribute. Review the existing cap on TransKun confidence/salience (previously capped at 0.72) because the prior solo threshold made TransKun-only evidence unable to pass independently.
+- Keep model-specific calibration explicit and covered by unit tests.
+- Return one fused note/event set and one MIDI, not separate model MIDI exports.
+
+## 4. Pianist Intelligence Engine
+
+The goal is not mechanical note-for-note reproduction of every sound in a full mix. Prioritize a convincing piano performance:
+
+- Identify melody, bass, harmony, accompaniment and structural sections.
+- Make musically sensible left-hand/right-hand assignments and piano voicings.
+- Preserve the song's phrasing, rhythm, tempo, accents, dynamics and expressive nuances.
+- Avoid chaotic over-transcription, random notes, excessive density and timing drift.
+- Keep meaningful musical material while simplifying non-piano details where necessary.
+- Make arrangement choices explainable in the analysis/report panel.
+
+## 5. User-facing application requirements
+
+- Professional, coherent desktop UI; the previous UI was judged poor and needs a thoughtful redesign.
+- One obvious workflow for the three-model collaborative engine; no separate model radio choices in the normal user workflow.
+- Show model preflight status and per-model progress/status while analysis runs.
+- Show clear failure messages and do not silently downgrade the engine.
+- Editable Piano Roll.
+- Playback/preview of the result.
+- Export one final MIDI.
+- Provide an analysis/report panel including per-model evidence counts, fused note count, confidence/uncertainty and warnings.
+- Keep user experience simple; do not ask the user to install or configure model dependencies manually.
+
+## 6. Hardware and packaging constraints
+
+Known target Windows PC:
+- NVIDIA GeForce GTX 1660 Ti, 6 GB VRAM
+- Intel Xeon E3-1270 v3
+- 16 GB DDR3 RAM
+- Windows 11
+
+Run the three models sequentially and release model memory between runs where possible. Avoid loading all three large model weights into VRAM simultaneously.
+
+The deliverable should be a complete Windows package containing the required runtime dependencies and model assets, subject to each model's licensing and redistribution terms. Do not describe a package as self-contained until the actual artifact has been inspected and verified.
+
+Important workflow distinction:
+- `Windows Desktop Build` previously installed only `.[ai]` and produced a Basic Pitch-oriented artifact. It is **not** the user's requested three-model desktop build.
+- The intended full package workflow is `windows-ensemble-build.yml`, which is designed to package `.[ai,piano,multitrack]` and the ensemble dependencies. Verify its current configuration before relying on it.
+- Only share a new Windows artifact after the ensemble workflow succeeds on the current code and the resulting package is verified to include all three model runtimes/assets.
+
+## 7. Current known project/test status (as of 2026-12-09)
+
+Last verified branch head in the previous session:
+- Branch: `development`
+- Commit: `e070f50c3537c910c45613f4f0f8622a40792ee2`
+- Commit message: `Handle NumPy scalar values in sample diagnostics`
+
+The next session must re-check the live branch head and current files before editing; this record may become stale.
+
+Previously inspected source behavior:
+- `src/gcl_transcriber/transcription.py` contains runners for Basic Pitch, TransKun and YourMT3+, plus an ensemble consensus function.
+- Existing ensemble runner executes YourMT3+, Basic Pitch and TransKun sequentially.
+- Existing ensemble runner catches individual model failures and can continue with partial outputs. This conflicts with the strict all-three requirement.
+- Existing `auto` backend may fall back to an individual backend or spectral transcription. This conflicts with the strict all-three requirement.
+- Existing GUI exposes separate Auto / Ensemble / Basic Pitch / TransKun / YourMT3 / spectral options. This conflicts with the desired single collaborative workflow.
+- Existing consensus weights were YourMT3=1.0, Basic Pitch=0.85, TransKun=0.70; TransKun confidence/salience was capped at 0.72. Revisit these with evidence and tests rather than blindly changing constants.
+- The GUI default was previously `auto`; the desired default workflow is strict ensemble only.
+- The previous README described optional model installs and fallback behavior. Update it to match the actual product only after implementation.
+
+Previously successful CI evidence on commit `e070f50...`:
+- Python CI: success.
+- Full-Mix YourMT3+ sample: success; output `Du_Thien_Te_YourMT3.mid`.
+- Ensemble AI real-audio smoke test: success; output `Du_Thien_Te_Ensemble.mid`.
+- The ensemble smoke test reported YourMT3 1756, Basic Pitch 1254, TransKun 611 pre-fusion events and 1756 post-fusion events. This proves inference/pipeline execution in CI, **not** musical accuracy or perceived quality.
+- The ensemble output had two tracks: piano right hand/melody (1302 notes) and piano left hand/accompaniment (283 notes). Do not treat these raw counts as a quality score.
+- A Windows desktop build from an older commit existed, but it predates later compatibility fixes; do not distribute it as the current verified package.
+- A later Basic Pitch-only Windows artifact was mistakenly shared. The user correctly rejected it because it did not implement the agreed three-model collaboration. Do not repeat this mistake.
+
+Test audio committed on `development`:
+- `[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - Chỉ Tiêm Tiếu - 指尖笑.mp3`
+- Approx. 2.2 MB and 138 seconds.
+- Earlier user-provided reference: https://www.youtube.com/watch?v=HZaShvbm8Q0
+- There is no reference MIDI for this test song, so do not claim objective transcription accuracy without creating/obtaining a valid reference.
+
+Historical validation bug to keep in mind:
+- Earlier export validation reported: `MIDI round-trip validation failed: note mismatch in track 2`.
+- Example mismatch: expected pitch=49, start=93.1352, end=93.5643, velocity=49; actual pitch=45, start=93.1352, end=93.3923, velocity=76.
+- Keep round-trip validation strict and fix the underlying note serialization/mapping; never silently ignore a mismatch just because a file was emitted.
+
+## 8. Required implementation sequence
+
+1. Re-read live `development` HEAD and inspect current `transcription.py`, `gui.py`, `pyproject.toml`, tests and Windows workflows.
+2. Implement strict three-model preflight and execution. All three must receive the same source audio; run sequentially; release model memory even if a model errors.
+3. Remove user-facing individual model choices and all silent single-model/spectral fallbacks. Keep any specialist helpers internal only if useful for tests/development.
+4. Redesign fusion so all three sources materially participate, with calibrated confidence and sensible disagreement handling.
+5. Add tests proving:
+   - each runner receives the same input file;
+   - all three runners are invoked;
+   - a model error fails the job and identifies the failed model;
+   - an empty model result fails rather than silently degrading;
+   - one fused note/event collection is produced;
+   - TransKun evidence can affect consensus;
+   - memory cleanup runs on both success and failure;
+   - MIDI export/import round-trip preserves notes, timing, duration and velocity.
+6. Improve the Pianist Intelligence Engine and validate musical output with listening tests and, when available, reference MIDI / objective metrics.
+7. Update GUI, reports, README and user-facing error messages to reflect the strict ensemble architecture.
+8. Run Python CI and real-audio ensemble tests on the updated commit.
+9. Run the **Windows Ensemble Desktop Build**, not the Basic Pitch-only Windows Desktop Build.
+10. Inspect workflow logs and artifact contents; verify the app starts and all three models are present/usable. Only then tell the user it is ready to test and share the exact artifact.
+
+## 9. Communication / handoff rules for future sessions
+
+- Start by reading this file and checking the current GitHub branch head. Do not assume this snapshot is still current.
+- Continue from the actual source state. Do not redo completed work or claim planned work is already implemented.
+- Keep changes within this repository and branch unless explicitly asked otherwise.
+- Clearly report: what changed, commit SHA, tests that actually passed, what remains unverified, and whether a Windows package is truly ready.
+- The user has repeatedly received incomplete or wrong builds; trust must be earned through verification, not optimistic claims.
