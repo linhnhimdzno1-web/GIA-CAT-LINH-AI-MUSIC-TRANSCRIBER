@@ -24,7 +24,9 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Evaluate pitch/onset/duration matching against listening tests and aligned reference MIDI where available.
 - [ ] Calibrate false-positive suppression without deleting valid melody, bass, or accompaniment notes.
 - [ ] Improve musical structure, melody/harmony separation, piano voicing, hand assignment, note duration, velocity, and sustain handling.
-- [ ] Keep uncertainty/confidence visible in diagnostics rather than pretending every note is certain.
+- [ ] Keep note-level uncertainty/confidence visible in diagnostics rather than pretending every note is certain.
+- [x] Implement reusable structural MIDI diagnostics for per-track register, duration, velocity, density, peak polyphony, repeated-note attacks, and heuristic warnings.
+- [ ] Pass CI for the new diagnostics tests and inspect the real-audio JSON report before calibrating any transcription thresholds.
 - [ ] Add regression tests for dense mixes, piano solo, quiet notes, chords, repeated notes, and timing disagreement.
 
 ## Phase 3 — MIDI integrity and editing workflow
