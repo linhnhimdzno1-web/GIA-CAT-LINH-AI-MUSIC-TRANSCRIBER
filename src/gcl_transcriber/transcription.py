@@ -20,6 +20,7 @@ import pretty_midi
 
 from .audio import load_audio
 from .midi import save_midi_verified
+from .music_theory import MusicTheoryReport, analyze_music_theory
 from .pianist import (
     ArrangementOptions,
     ChordEvidence,
@@ -28,7 +29,6 @@ from .pianist import (
     arrange_as_piano,
     reduce_to_musical_essentials,
 )
-from .music_theory import MusicTheoryReport, analyze_music_theory
 
 
 @dataclass(frozen=True)
