@@ -268,13 +268,12 @@ def select_piano_voices(
     minimum_note_duration: float = 0.075,
     maximum_inner_voices: int = 2,
 ) -> list[NoteEvidence]:
-    """Reduce mixed polyphonic evidence to coherent piano melody, bass and chord support.
+    """Reduce mixed polyphonic evidence into role-labelled piano source voices.
 
-    The source transcription is retained for analysis, but only two independent
-    continuity-aware paths (melody and bass) are promoted to the piano sketch.
-    Inner voices are admitted only when they coincide with a melody attack and
-    match a confident local chord. This prevents every detected instrument
-    partial/transient from being dumped into the right hand.
+    Melody and bass use separate continuity paths. A third, chord-supported
+    path can recover arpeggiated accompaniment that begins under a sustained
+    melody note; simultaneous inner tones are admitted only with local chord
+    support. The returned voice role is preserved as a separate MIDI track.
     """
     if onset_tolerance < 0 or minimum_note_duration < 0:
         raise ValueError("Timing limits must not be negative")
@@ -464,10 +463,11 @@ def arrange_as_piano(
     *,
     options: ArrangementOptions | None = None,
 ) -> pretty_midi.PrettyMIDI:
-    """Create a two-hand piano arrangement from selected melody and chord evidence.
+    """Create a role-aware piano arrangement from source notes and chord evidence.
 
-    Chord evidence is optional. When absent, the function deliberately avoids
-    inventing harmony and exports a melody-only piano sketch.
+    Source melody, bass and accompaniment retain separate MIDI tracks. Optional
+    chord evidence can create an additional inferred-harmony track; without it,
+    the function never invents supporting notes.
     """
     settings = options or ArrangementOptions()
     if not 20 <= settings.tempo_bpm <= 300:
