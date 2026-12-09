@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 from .audio import load_audio
 from .diagnostics import summarize_midi_structure
 from .gui import _WindowsMciPlayer
+from .hardware import detect_hardware
 from .midi import save_midi_verified
 from .project import open_project, save_project
 from .transcription import TranscriptionResult, transcribe_audio
@@ -534,7 +535,11 @@ class StudioWindow(QMainWindow):
         self._apply_style()
         self._build_menu()
         self.setStatusBar(QStatusBar())
-        self.statusBar().showMessage("Sẵn sàng • Local-first • Collaborative AI Ensemble")
+        profile = detect_hardware()
+        self.statusBar().showMessage(
+            "Phần cứng: " + profile.baseline_summary
+            + " • Tự điều chỉnh theo máy; ensemble chạy tuần tự"
+        )
 
     def _build_ui(self) -> None:
         root = QWidget()
