@@ -44,10 +44,13 @@ def test_arrangement_creates_melody_and_intentional_accompaniment():
         melody, chords,
         options=ArrangementOptions(tempo_bpm=120, accompaniment="broken"),
     )
-    assert len(midi.instruments) == 2
+    assert len(midi.instruments) == 3
     assert midi.instruments[0].name.endswith("Melody")
+    assert midi.instruments[1].name.endswith("Source")
+    assert midi.instruments[2].name.endswith("Inferred Harmony")
     assert len(midi.instruments[0].notes) == 2
-    assert len(midi.instruments[1].notes) >= 3
+    assert len(midi.instruments[1].notes) == 0
+    assert len(midi.instruments[2].notes) >= 3
     assert all(isinstance(n, pretty_midi.Note) for t in midi.instruments for n in t.notes)
 
 
@@ -94,7 +97,7 @@ def test_performance_accompaniment_is_denser_than_balanced():
         [], chord, options=ArrangementOptions(level="performance", tempo_bpm=120)
     )
 
-    assert len(performance.instruments[1].notes) > len(balanced.instruments[1].notes)
+    assert len(performance.instruments[2].notes) > len(balanced.instruments[2].notes)
 
 
 def test_melody_velocity_gets_subtle_bar_downbeat_accent():
