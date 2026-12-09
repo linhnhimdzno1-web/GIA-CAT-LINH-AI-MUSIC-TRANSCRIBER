@@ -81,6 +81,31 @@ def _deduplicate(
     return kept, removed
 
 
+def _percentile(values: list[float], fraction: float) -> float:
+    """Small dependency-free percentile helper for robust track-local scaling."""
+    if not values:
+        return 0.0
+    ordered = sorted(float(value) for value in values)
+    position = (len(ordered) - 1) * min(1.0, max(0.0, fraction))
+    lower = int(position)
+    upper = min(len(ordered) - 1, lower + 1)
+    weight = position - lower
+    return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+
+
+_CHORD_TONES = {
+    "major": (0, 4, 7),
+    "minor": (0, 3, 7),
+    "diminished": (0, 3, 6),
+    "augmented": (0, 4, 8),
+    "sus2": (0, 2, 7),
+    "sus4": (0, 5, 7),
+    "dominant7": (0, 4, 7, 10),
+    "major7": (0, 4, 7, 11),
+    "minor7": (0, 3, 7, 10),
+}
+
+
 def _select_voice(
     notes: Iterable[pretty_midi.Note],
     *,
@@ -88,25 +113,91 @@ def _select_voice(
     maximum_pitch: int,
     register_center: float,
     onset_tolerance: float,
+    role: str,
+    chord_hypotheses: Iterable[ChordHypothesis] = (),
+    minimum_duration: float = 0.055,
 ) -> list[pretty_midi.Note]:
-    """Choose one phrase-aware contour without inventing note confidence."""
+    """Select one phrase-aware contour with track-local dynamics and harmony.
+
+    Dettato MIDI does not expose calibrated note probabilities. Velocity is
+    therefore used only as a mild within-track salience cue, never described as
+    confidence. Reliable chord hypotheses gently support chord tones (strongly
+    for bass roots); they cannot create notes or override the source stem.
+    """
+    if role not in {"melody", "bass"}:
+        raise ValueError("role must be melody or bass")
     candidates = [
         note for note in notes
         if minimum_pitch <= note.pitch <= maximum_pitch
-        and note.end - note.start >= 0.045
+        and note.end - note.start >= minimum_duration
     ]
-    evidence = [
-        NoteEvidence(
-            pitch=int(note.pitch),
-            start=float(note.start),
-            end=float(note.end),
-            confidence=1.0,
-            velocity=int(note.velocity),
-            salience=1.0,
-            voice="melody",
+    if not candidates:
+        return []
+
+    velocity_low = _percentile([float(note.velocity) for note in candidates], 0.15)
+    velocity_high = _percentile([float(note.velocity) for note in candidates], 0.85)
+    velocity_span = max(1.0, velocity_high - velocity_low)
+    valid_chords = [
+        chord for chord in chord_hypotheses
+        if chord.quality in _CHORD_TONES
+        and 0 <= chord.root <= 11
+        and chord.end > chord.start
+        and chord.score >= 0.66
+        and chord.margin >= 0.04
+    ]
+
+    evidence = []
+    for note in candidates:
+        relative_velocity = min(
+            1.0, max(0.0, (float(note.velocity) - velocity_low) / velocity_span)
         )
-        for note in candidates
-    ]
+        relative_duration = min(
+            1.0, max(0.0, (note.end - note.start - 0.055) / 0.30)
+        )
+        # Dynamics and sustain are intentionally weak cues; a quiet but
+        # musically important note must not disappear from the phrase.
+        salience = 0.84 + 0.09 * relative_velocity + 0.07 * relative_duration
+
+        active_chords = [
+            chord for chord in valid_chords
+            if chord.start <= note.start < chord.end
+        ]
+        if active_chords:
+            chord_biases = []
+            for chord in active_chords:
+                strength = min(
+                    1.0,
+                    max(0.0, (chord.score - 0.60) / 0.30)
+                    * min(1.0, chord.margin / 0.12),
+                )
+                interval = (note.pitch - chord.root) % 12
+                if role == "bass":
+                    if interval == 0:
+                        bias = 0.16
+                    elif interval in _CHORD_TONES[chord.quality]:
+                        bias = 0.055
+                    else:
+                        bias = -0.075
+                else:
+                    bias = 0.025 if interval in _CHORD_TONES[chord.quality] else -0.018
+                chord_biases.append(bias * strength)
+            # Use the best supported local interpretation, not an average over
+            # overlapping alternatives that may contradict one another.
+            salience += max(chord_biases)
+
+        salience = min(1.0, max(0.55, salience))
+        evidence.append(
+            NoteEvidence(
+                pitch=int(note.pitch),
+                start=float(note.start),
+                end=float(note.end),
+                confidence=1.0,
+                velocity=int(note.velocity),
+                salience=salience,
+                voice=role,
+            )
+        )
+
     selected = select_melodic_line(
         evidence,
         minimum_pitch=minimum_pitch,
@@ -123,7 +214,6 @@ def _select_voice(
         if (note.pitch, round(note.start * 1000), round(note.end * 1000))
         in selected_keys
     ]
-
 
 def arrange_source_aware_midi(
     source: pretty_midi.PrettyMIDI,
@@ -144,6 +234,8 @@ def arrange_source_aware_midi(
 
     melody_sources: list[pretty_midi.Note] = []
     bass_sources: list[pretty_midi.Note] = []
+    low_register_fallback: list[pretty_midi.Note] = []
+    has_explicit_bass = False
     omitted_accompaniment = 0
     ignored_drums = 0
     input_notes = 0
@@ -157,18 +249,22 @@ def arrange_source_aware_midi(
         if "vocal" in name or "voice" in name:
             melody_sources.extend(instrument.notes)
         elif "bass" in name:
+            has_explicit_bass = has_explicit_bass or bool(instrument.notes)
             bass_sources.extend(instrument.notes)
         elif any(
             token in name
             for token in ("piano", "guitar", "synth", "keyboard", "lead")
         ):
-            # Only very low notes may reinforce the left-hand bass line.
-            bass_sources.extend(
+            # Accompaniment may substitute for a missing bass stem, but it
+            # must never compete with a separately detected bass instrument.
+            low_register_fallback.extend(
                 note for note in instrument.notes if 28 <= note.pitch < 48
             )
-            omitted_accompaniment += sum(
-                1 for note in instrument.notes if note.pitch >= 48
-            )
+            omitted_accompaniment += len(instrument.notes)
+
+    if not has_explicit_bass:
+        bass_sources.extend(low_register_fallback)
+        omitted_accompaniment -= len(low_register_fallback)
 
     melody_source, melody_dupes = _deduplicate(melody_sources)
     bass_source, bass_dupes = _deduplicate(bass_sources)
@@ -181,6 +277,9 @@ def arrange_source_aware_midi(
         maximum_pitch=88,
         register_center=64.0,
         onset_tolerance=0.055,
+        role="melody",
+        chord_hypotheses=chord_hypotheses,
+        minimum_duration=0.055,
     )
 
     # Left hand: use the detected bass plus only low-register keyboard support.
@@ -192,6 +291,9 @@ def arrange_source_aware_midi(
         maximum_pitch=59,
         register_center=43.0,
         onset_tolerance=0.065,
+        role="bass",
+        chord_hypotheses=chord_hypotheses,
+        minimum_duration=0.080,
     )
 
     output = pretty_midi.PrettyMIDI(initial_tempo=float(tempo_bpm))
