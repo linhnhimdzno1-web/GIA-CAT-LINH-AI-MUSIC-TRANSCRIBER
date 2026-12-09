@@ -58,3 +58,14 @@ A local-first Windows music workbench that turns a full recording into a coheren
 - This repository is separate from NARAKA MIDI MASTER.
 - No test build is called complete until CI, package smoke test and actual listening evaluation pass.
 - No claims of professional-grade transcription without benchmark evidence.
+
+## External product patterns reviewed
+
+These are design references, not claims that GIA CAT LINH already matches their capabilities:
+
+- [Klangio Transcription](https://kangl.io/transcription-plugin/): a low-friction drag-in / preview / drag-out workflow, multi-instrument output and deliberately unquantized MIDI. Adopt the short path from source audio to editable result; retain our own pianist-focused reduction and explainable report.
+- [Spotify Basic Pitch](https://github.com/spotify/basic-pitch): lightweight polyphonic transcription with pitch-bend output, while its own guidance notes that it works best on one instrument at a time. Treat it as one evidence specialist in the ensemble, not as a complete full-mix arrangement oracle.
+- [Celemony Melodyne](https://www.celemony.com/en/melodyne/what-is-melodyne): note-level editing across pitch, timing, length, dynamics and musical relationships. Adopt the precision-first editing philosophy and distinguish note movement from note-length changes.
+- [Hit'n'Mix RipX DAW](https://hitnmix.com/ripx-daw/): note-level access to mixed audio and source-layer separation. Treat separation as an evidence aid for difficult passages, never as unquestioned ground truth.
+
+The product should combine these principles with a distinct goal: one coherent, playable piano reduction from a complete recording, with source-derived voices and inferred arrangement kept separate.
