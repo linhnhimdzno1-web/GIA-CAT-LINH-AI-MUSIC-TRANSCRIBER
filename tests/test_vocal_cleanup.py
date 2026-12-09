@@ -1,52 +1,54 @@
 import numpy as np
 import pytest
 
-from gcl_transcriber.vocal_cleanup import select_dereverb_stems
+from gcl_transcriber.vocal_cleanup import (
+    MODEL_SHA256,
+    validate_echo_outputs,
+    verify_model_file,
+)
 
 
-def test_select_dereverb_stems_uses_dry_and_keeps_residual_separate():
-    dry = np.ones((128, 2), dtype=np.float32)
-    residual = np.full((128, 2), 0.1, dtype=np.float32)
+def test_validate_echo_outputs_accepts_aligned_stereo_stems():
+    no_echo = np.ones((2, 128), dtype=np.float32)
+    residual = np.full((2, 128), 0.1, dtype=np.float32)
 
-    selected_dry, selected_residual, dry_name, residual_name = select_dereverb_stems(
-        {"Dry": dry, "No Dry": residual}
-    )
+    clean, echo = validate_echo_outputs(no_echo, residual, expected_frames=128)
 
-    assert dry_name == "Dry"
-    assert residual_name == "No Dry"
-    np.testing.assert_array_equal(selected_dry, dry)
-    np.testing.assert_array_equal(selected_residual, residual)
+    np.testing.assert_array_equal(clean, no_echo)
+    np.testing.assert_array_equal(echo, residual)
 
 
-def test_select_dereverb_stems_is_case_insensitive():
-    dry = np.ones((32, 2), dtype=np.float32)
-    residual = np.zeros((32, 2), dtype=np.float32)
-
-    result = select_dereverb_stems({"DRY": dry, "REVERB": residual})
-
-    assert result[2:] == ("DRY", "REVERB")
-
-
-def test_select_dereverb_stems_rejects_missing_explicit_dry_pair():
-    with pytest.raises(ValueError, match="must return named Dry"):
-        select_dereverb_stems({"Vocals": np.ones((32, 2), dtype=np.float32)})
-
-
-def test_select_dereverb_stems_rejects_dimension_mismatch():
-    with pytest.raises(ValueError, match="dimensions differ"):
-        select_dereverb_stems(
-            {
-                "Dry": np.ones((32, 2), dtype=np.float32),
-                "No Dry": np.ones((31, 2), dtype=np.float32),
-            }
+def test_validate_echo_outputs_rejects_mismatched_durations():
+    with pytest.raises(RuntimeError, match="Unexpected de-echo output dimensions"):
+        validate_echo_outputs(
+            np.ones((2, 128), dtype=np.float32),
+            np.ones((2, 127), dtype=np.float32),
+            expected_frames=128,
         )
 
 
-def test_select_dereverb_stems_rejects_non_finite_samples():
-    dry = np.ones((32, 2), dtype=np.float32)
-    dry[0, 0] = np.nan
-
-    with pytest.raises(ValueError, match="finite, non-empty"):
-        select_dereverb_stems(
-            {"Dry": dry, "No Dry": np.zeros((32, 2), dtype=np.float32)}
+def test_validate_echo_outputs_rejects_mono_or_wrong_channel_layout():
+    with pytest.raises(RuntimeError, match="Unexpected de-echo output dimensions"):
+        validate_echo_outputs(
+            np.ones((128,), dtype=np.float32),
+            np.ones((2, 128), dtype=np.float32),
+            expected_frames=128,
         )
+
+
+def test_validate_echo_outputs_rejects_non_finite_audio():
+    no_echo = np.ones((2, 128), dtype=np.float32)
+    no_echo[0, 0] = np.nan
+
+    with pytest.raises(RuntimeError, match="NaN or infinite"):
+        validate_echo_outputs(
+            no_echo, np.zeros((2, 128), dtype=np.float32), expected_frames=128
+        )
+
+
+def test_verify_model_file_rejects_unexpected_model_hash(tmp_path):
+    model = tmp_path / "wrong.onnx"
+    model.write_bytes(b"not the pinned ONNX graph")
+
+    with pytest.raises(ValueError, match=MODEL_SHA256):
+        verify_model_file(model)
