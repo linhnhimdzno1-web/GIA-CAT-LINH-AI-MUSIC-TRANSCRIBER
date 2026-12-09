@@ -786,6 +786,7 @@ def _apply_vocal_guidance_suggestions(
             confidence=source_note.confidence,
             velocity=source_note.velocity,
             salience=source_note.salience,
+            voice=source_note.voice,
         )
         updated_suggestions.append(replace(suggestion, applied=True))
 
