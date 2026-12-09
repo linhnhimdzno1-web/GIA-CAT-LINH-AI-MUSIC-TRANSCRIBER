@@ -10,6 +10,7 @@ import json
 import time
 from pathlib import Path
 
+import numpy as np
 import pretty_midi
 
 from gcl_transcriber.diagnostics import summarize_midi_structure
@@ -18,6 +19,15 @@ SAMPLE_NAME = (
     "[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - "
     "Chỉ Tiêm Tiếu - 指尖笑.mp3"
 )
+
+
+def _json_default(value: object) -> object:
+    """Convert NumPy scalar/array diagnostics to standard JSON values."""
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def main() -> None:
@@ -97,9 +107,9 @@ def main() -> None:
     }
     report_path = args.output.with_suffix(".json")
     report_path.write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(report, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8"
     )
-    print(json.dumps(report, ensure_ascii=True, indent=2))
+    print(json.dumps(report, ensure_ascii=True, indent=2, default=_json_default))
 
 
 if __name__ == "__main__":
