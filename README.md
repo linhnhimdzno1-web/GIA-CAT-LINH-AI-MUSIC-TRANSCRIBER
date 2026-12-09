@@ -15,7 +15,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Fuse all three model outputs into one piano-minded MIDI; no silent single-model or spectral fallback is allowed.
 - Keep the multi-peak spectral analyzer and individual model adapters as internal development/test tools, not normal user workflows.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
-- Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
+- Separate source melody, bass, chord-supported arpeggiated accompaniment and inner chord tones into role-labelled MIDI tracks; optional generated chord accompaniment remains a distinct inferred track.
 - Offer simple, balanced and performance density settings in the Studio UI, with optional generated chord backing and project-session persistence.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
@@ -66,6 +66,7 @@ A lightweight Windows desktop build is produced by **Windows Desktop Build**. Th
 The arrangement layer is separate from the audio model. It receives note and chord evidence, then:
 
 - Prioritizes confident, salient musical events.
+- Tracks melody, bass and chord-supported accompaniment as distinct source roles.
 - Offers three arrangement-density settings.
 - Preserves musically useful polyphonic evidence from the fused three-model ensemble instead of collapsing simultaneous upper notes into one melody line.
 - Keeps inferred chord accompaniment opt-in, because inferred backing must never silently overwrite the notes actually detected in the recording.
