@@ -118,3 +118,8 @@ The reducer removes near-identical same-pitch detections, caps only dense near-s
 **Tempo correction:** Dettato's combined MIDI container used a default 120 BPM. A full-mix beat-tracking pass on this sample found a stable pulse of approximately 123.05 BPM (median beat interval about 0.488 seconds). The new build writes this measured tempo into the pianist MIDI metadata while preserving note times in seconds. Tempo is estimated from the audio, not copied from the transcription MIDI.
 
 The Unblend workflow now runs this arrangement stage after stem transcription and includes the pianist MIDI plus JSON report in its artifact. The first artifact from this updated workflow must still pass CI and be listened to before we call it a release candidate. The arrangement is a conservative first piano reduction: it is not yet the final expressive performance engine, and the vocal track may need melodic contour repair, phrase-aware articulation, chord voicing and audio-feedback refinement.
+
+
+## Pianist Expression v1
+
+The source-aware arrangement now has a separate, testable performance-dynamics pass. It uses the detected audio beat grid and phrase gaps to apply restrained velocity accents (strong beat, secondary beat, off-beat, phrase re-entry). It does not change pitch, onset or offset, and it is a no-op when the beat grid is too short or unstable. Source velocities remain the baseline; the report records how many events were adjusted. This is a first expressive layer, not a substitute for phrase-specific rubato, pedal, articulation or human performance review.
