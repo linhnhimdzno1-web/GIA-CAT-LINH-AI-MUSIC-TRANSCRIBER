@@ -21,15 +21,17 @@ def main() -> int:
     parser.add_argument("--onset-tolerance", type=float, default=0.10)
     args = parser.parse_args()
 
-    alignment = None
+    estimated_alignment = None
     offset = args.offset
     scale = args.scale
     if offset is None or scale is None:
-        alignment = estimate_audio_midi_alignment(args.audio, args.reference)
+        estimated_alignment = estimate_audio_midi_alignment(
+            args.audio, args.reference
+        )
         if offset is None:
-            offset = alignment.offset_seconds
+            offset = estimated_alignment.offset_seconds
         if scale is None:
-            scale = alignment.time_scale
+            scale = estimated_alignment.time_scale
 
     result = evaluate_midi_notes(
         args.predicted,
@@ -39,10 +41,14 @@ def main() -> int:
         onset_tolerance_seconds=args.onset_tolerance,
     )
     report = {
-        "alignment": asdict(alignment) if alignment is not None else {
-            "offset_seconds": offset,
-            "time_scale": scale,
-            "source": "manual",
+        "alignment": {
+            "applied_offset_seconds": offset,
+            "applied_time_scale": scale,
+            "estimated": (
+                asdict(estimated_alignment)
+                if estimated_alignment is not None else None
+            ),
+            "source": "manual" if estimated_alignment is None else "chroma_estimate",
         },
         "evaluation": result.to_dict(),
         "warning": (
