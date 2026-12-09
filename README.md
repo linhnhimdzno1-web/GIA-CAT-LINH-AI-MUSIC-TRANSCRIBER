@@ -10,9 +10,9 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Load and normalize audio locally.
 - Track beat positions and estimate tempo; gently stabilize only note onsets already close to a stable sixteenth-note grid, leaving expressive and syncopated events alone.
 - Estimate conservative chord regions across major, minor, diminished, augmented, suspended, and selected seventh-chord qualities.
-- Extract simultaneous pitch candidates with a multi-peak spectral baseline.
-- Optionally use Spotify Basic Pitch for general polyphonic note evidence.
-- Optionally use Transkun V2 for piano-solo recordings, including onset/offset modeling and sustain-pedal events.
+- Run YourMT3+, Basic Pitch and TransKun V2 as one strict collaborative ensemble on the same audio.
+- Fuse all three model outputs into one piano-minded MIDI; no silent single-model or spectral fallback is allowed.
+- Keep the multi-peak spectral analyzer and individual model adapters as internal development/test tools, not normal user workflows.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
 - Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
 - Offer simple, balanced and performance density settings.
@@ -32,31 +32,13 @@ Python 3.10–3.12 are supported.
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+pip install -e ".[dev,ai,piano,multitrack]"
 gcl-transcriber-gui
 ```
 
-The built-in spectral analyzer works without a separate AI model. To enable Spotify Basic Pitch:
+The full development install includes all three required model backends. The desktop release package is built with the **Windows Ensemble Desktop Build** workflow and bundles the required runtimes/checkpoints where licensing permits; users should not need to install Python packages manually.
 
-```powershell
-pip install -e ".[ai]"
-```
-
-For piano-solo recordings, install the specialist Transkun V2 backend:
-
-```powershell
-pip install -e ".[piano]"
-```
-
-Transkun V2 uses its published piano transcription checkpoint and selects CUDA when the installed PyTorch build supports it; otherwise it runs on CPU. It is designed for piano performances, not full multi-instrument mixes.
-
-For full-band recordings, install the YourMT3+ multitrack backend:
-
-```powershell
-pip install -e ".[multitrack]"
-```
-
-YourMT3+ analyzes a complete mix and returns multiple instrument tracks. Its first run downloads a model checkpoint of roughly 536 MB; it uses CUDA when available. The lightweight Windows build is for development and does not contain the full three-model runtime. The user-facing release candidate must be built with the Windows Ensemble Desktop Build workflow; do not distribute the lightweight build as the collaborative AI application.
+YourMT3+ handles full-mix multitrack evidence, Basic Pitch contributes polyphonic pitch/onset evidence, and TransKun V2 contributes piano-oriented note and sustain-pedal evidence. The ensemble runs sequentially where possible to reduce VRAM pressure.
 
 ## Agreed product workflow: one strict collaborative ensemble
 
@@ -76,11 +58,21 @@ The arrangement layer is separate from the audio model. It receives note and cho
 
 - Prioritizes confident, salient musical events.
 - Offers three arrangement-density settings.
-- Preserves the complete polyphonic note set returned by the selected transcription backend instead of collapsing simultaneous upper notes into one melody line.
+- Preserves musically useful polyphonic evidence from the fused three-model ensemble instead of collapsing simultaneous upper notes into one melody line.
 - Keeps inferred chord accompaniment opt-in, because inferred backing must never silently overwrite the notes actually detected in the recording.
 - Avoids pretending uncertain notes or harmony are known facts.
 
 The intended product is a pianist-like reduction and arrangement, not a forced transcription of every sound in a mix.
+
+## Reference MIDI evaluation
+
+A first-pass evaluator can estimate the reference lead-in/time scale from the original audio, then compare a predicted MIDI with the aligned piano reference. It reports note precision/recall/F1, onset/offset/duration errors and velocity error.
+
+```powershell
+python scripts/evaluate_reference_midi.py --audio song.mp3 --reference reference.mid --predicted ensemble.mid
+```
+
+If alignment has already been established, pass `--offset` and `--scale` to use those values directly. Chroma alignment is a global estimate only; inspect local sections and arrangement differences before interpreting the metrics as musical quality. Keep user media out of Git unless the user explicitly authorizes sharing it.
 
 ## Current limitations
 
@@ -103,7 +95,8 @@ The intended product is a pianist-like reduction and arrangement, not a forced t
 - [x] Source-audio and MIDI preview controls through Windows MCI.
 - [x] Windows packaging workflow with GUI startup smoke test.
 - [x] Release-based update checker, SHA-256 package verification and staged Windows updater.
-- [ ] Benchmark suite with known audio/MIDI pairs and quantitative note metrics.\n- [x] Experimental three-model evidence fusion with graceful backend degradation and real-audio smoke workflow.
+- [x] First-pass reference MIDI evaluator with global chroma alignment and one-to-one pitch/onset note matching (validation against real reference pairs is still pending).
+- [x] Strict three-model evidence fusion with no partial-result fallback and real-audio smoke workflow.
 - [x] Add an optional dedicated piano transcription backend with onset/offset and pedal events.
 - [x] Add conservative beat-aware onset stabilization that avoids hard quantization.
 - [ ] Improve phrase and chord analysis, including inversion and harmonic-function modeling.
