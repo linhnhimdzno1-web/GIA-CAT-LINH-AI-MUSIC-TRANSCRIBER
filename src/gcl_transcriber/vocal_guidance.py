@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .pianist import select_melodic_line
+
 
 @dataclass(frozen=True)
 class VocalNoteSuggestion:
@@ -117,8 +119,8 @@ def _melodic_events(
         else:
             groups[-1].append(note)
 
-    anchors: list[_MelodicEvent] = []
-    uncertain: list[_MelodicEvent] = []
+    reliable_candidates = []
+    uncertain_candidates = []
     for group in groups:
         reliable = [
             note for note in group
@@ -126,42 +128,47 @@ def _melodic_events(
             and float(getattr(note, "salience", 1.0)) >= anchor_salience
         ]
         if reliable:
-            chosen = max(
-                reliable,
-                key=lambda note: (int(note.pitch), float(note.confidence)),
-            )
-            anchors.append(_MelodicEvent(
-                float(chosen.start), float(chosen.end), int(chosen.pitch),
-                float(chosen.confidence), float(chosen.salience),
-                int(getattr(chosen, "velocity", 72)),
-            ))
+            reliable_candidates.extend(reliable)
             continue
 
-        candidates = [
+        uncertain_candidates.extend(
             note for note in group
             if candidate_min_confidence
             <= float(getattr(note, "confidence", 1.0))
             <= candidate_max_confidence
             and float(getattr(note, "salience", 1.0)) >= 0.15
             and float(note.end) - float(note.start) >= 0.08
-        ]
-        if candidates:
-            chosen = max(
-                candidates,
-                key=lambda note: (
-                    int(note.pitch),
-                    float(note.confidence) * float(getattr(note, "salience", 1.0)),
-                ),
-            )
-            uncertain.append(_MelodicEvent(
-                float(chosen.start), float(chosen.end), int(chosen.pitch),
-                float(chosen.confidence), float(getattr(chosen, "salience", 1.0)),
-                int(getattr(chosen, "velocity", 72)),
-            ))
-    anchors.sort(key=lambda event: event.start)
-    uncertain.sort(key=lambda event: event.start)
-    return anchors, uncertain
+        )
 
+    # Use phrase-level path selection for both reliable anchors and weak
+    # candidates. This avoids treating a loud/high chord tone as the lead
+    # merely because it wins one onset group in isolation.
+    selected_anchors = select_melodic_line(
+        reliable_candidates,
+        minimum_pitch=voice_low,
+        maximum_pitch=voice_high,
+        onset_tolerance=onset_tolerance_seconds,
+    )
+    selected_uncertain = select_melodic_line(
+        uncertain_candidates,
+        minimum_pitch=voice_low,
+        maximum_pitch=voice_high,
+        onset_tolerance=onset_tolerance_seconds,
+    )
+
+    def to_event(note) -> _MelodicEvent:
+        return _MelodicEvent(
+            float(note.start),
+            float(note.end),
+            int(note.pitch),
+            float(getattr(note, "confidence", 1.0)),
+            float(getattr(note, "salience", 1.0)),
+            int(getattr(note, "velocity", 72)),
+        )
+
+    anchors = [to_event(note) for note in selected_anchors]
+    uncertain = [to_event(note) for note in selected_uncertain]
+    return anchors, uncertain
 
 def analyze_vocal_guidance(
     note_evidence: Iterable,
