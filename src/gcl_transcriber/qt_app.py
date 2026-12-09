@@ -931,7 +931,8 @@ class StudioWindow(QMainWindow):
                 f"âm vực ước lượng {tessitura} • "
                 f"{len(vocal_report.suggestions)} gợi ý • "
                 f"giữ {vocal_report.preserved_passing_tones} nốt lướt/hàng xóm, "
-                f"{vocal_report.preserved_chord_tones} nốt hợp âm"
+                f"{vocal_report.preserved_chord_tones} nốt hợp âm, "
+                f"{vocal_report.preserved_ornaments} nốt trang trí"
             )
             for suggestion in vocal_report.suggestions[:6]:
                 source_name = pretty_midi.note_number_to_name(suggestion.source_pitch)

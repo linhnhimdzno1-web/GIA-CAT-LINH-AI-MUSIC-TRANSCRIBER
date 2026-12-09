@@ -251,3 +251,49 @@ def test_vocal_guidance_anchors_follow_phrase_not_loudest_upper_note():
 
     assert [event.pitch for event in anchors] == [72, 74, 76]
     assert not uncertain
+
+
+def test_vocal_guidance_preserves_appoggiatura_resolution():
+    notes = [_note(60, 0.0), _note(66, 0.5, confidence=0.42, salience=0.3), _note(64, 1.0)]
+    chord = SimpleNamespace(start=0.0, end=1.5, root=0, quality="major", confidence=0.92, margin=0.12)
+    report = analyze_vocal_guidance(notes, chord_segments=[chord])
+    assert not report.suggestions
+    assert report.preserved_ornaments == 1
+
+
+def test_vocal_guidance_preserves_escape_tone_resolution():
+    notes = [_note(64, 0.0), _note(66, 0.5, confidence=0.42, salience=0.3), _note(60, 1.0)]
+    chord = SimpleNamespace(start=0.0, end=1.5, root=0, quality="major", confidence=0.92, margin=0.12)
+    report = analyze_vocal_guidance(notes, chord_segments=[chord])
+    assert not report.suggestions
+    assert report.preserved_ornaments == 1
+
+
+def test_vocal_guidance_preserves_leading_tone_resolution():
+    notes = [_note(67, 0.0), _note(71, 0.5, confidence=0.42, salience=0.3), _note(72, 1.0)]
+    chord = SimpleNamespace(start=0.0, end=1.5, root=0, quality="major", confidence=0.92, margin=0.12)
+    report = analyze_vocal_guidance(notes, key="C major", key_confidence=0.9, key_margin=0.12, chord_segments=[chord])
+    assert not report.suggestions
+    assert report.preserved_ornaments == 1
+
+
+def test_vocal_guidance_preserves_anticipation_into_next_chord():
+    notes = [_note(60, 0.0), _note(62, 0.55, confidence=0.42, salience=0.3, end=0.9), _note(71, 1.0)]
+    chords = [
+        SimpleNamespace(start=0.0, end=0.7, root=0, quality="major", confidence=0.92, margin=0.12),
+        SimpleNamespace(start=0.7, end=1.5, root=7, quality="major", confidence=0.92, margin=0.12),
+    ]
+    report = analyze_vocal_guidance(notes, chord_segments=chords)
+    assert not report.suggestions
+    assert report.preserved_ornaments == 1
+
+
+def test_vocal_guidance_preserves_suspension_across_chord_change():
+    notes = [_note(64, 0.0), _note(64, 0.5, confidence=0.42, salience=0.3, end=0.9), _note(65, 1.0)]
+    chords = [
+        SimpleNamespace(start=0.0, end=0.7, root=0, quality="major", confidence=0.92, margin=0.12),
+        SimpleNamespace(start=0.7, end=1.5, root=5, quality="major", confidence=0.92, margin=0.12),
+    ]
+    report = analyze_vocal_guidance(notes, chord_segments=chords)
+    assert not report.suggestions
+    assert report.preserved_ornaments == 1
