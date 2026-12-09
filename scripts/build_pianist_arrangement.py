@@ -43,8 +43,15 @@ def main() -> None:
             str(args.harmony_audio), sr=22050, mono=True
         )
         from gcl_transcriber.music_theory import analyze_music_theory
+        bass_note_evidence = [
+            note
+            for track in source.instruments
+            if not track.is_drum and "bass" in track.name.casefold()
+            for note in track.notes
+        ]
         theory_report = analyze_music_theory(
-            samples, sample_rate, window_seconds=1.2
+            samples, sample_rate, note_evidence=bass_note_evidence,
+            window_seconds=1.0
         )
         chord_hypotheses = [
             ChordHypothesis(
