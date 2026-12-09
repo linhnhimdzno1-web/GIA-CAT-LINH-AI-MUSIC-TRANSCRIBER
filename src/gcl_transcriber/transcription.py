@@ -32,6 +32,7 @@ from .pianist import (
     reduce_to_musical_essentials,
 )
 from .rhythm import RhythmReport, analyze_rhythm
+from .section_analysis import SectionAnalysisReport, analyze_sections
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class TranscriptionResult:
     music_theory: MusicTheoryReport | None = None
     rhythm: RhythmReport | None = None
     phrase_analysis: PhraseAnalysisReport | None = None
+    section_analysis: SectionAnalysisReport | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -778,6 +780,7 @@ def transcribe_audio(
     # happens in arrange_as_piano without deleting source evidence.
     arrangement_notes = selected
     phrase_report = analyze_phrases(arrangement_notes)
+    section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
     theory_report = analyze_music_theory(
         samples,
         audio.sample_rate,
@@ -825,5 +828,5 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report, rhythm_report, phrase_report,
+        theory_report, rhythm_report, phrase_report, section_report,
     )
