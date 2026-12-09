@@ -7,6 +7,7 @@ fallbacks for a failed ensemble. Pianist Intelligence arranges fused evidence.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 import threading
@@ -461,11 +462,32 @@ def _release_ensemble_model_memory(name: str) -> None:
         pass
 
 
+def _configure_torch_cpu_threads(torch_module, cpu_threads: int | None = None) -> int:
+    """Scale CPU-side tensor work to the host without oversubscribing it."""
+    available = max(1, cpu_threads or os.cpu_count() or 1)
+    # Leave capacity for audio decoding, UI and the OS; larger machines can
+    # use more CPU parallelism, while the reference 8-thread PC gets 6 workers.
+    workers = max(1, min(32, available - max(1, available // 8)))
+    torch_module.set_num_threads(workers)
+    try:
+        torch_module.set_num_interop_threads(max(1, min(4, workers // 2)))
+    except RuntimeError:
+        # PyTorch only permits this setting before its inter-op pool starts.
+        pass
+    return workers
+
+
 def _ensemble_evidence(
     audio_path: Path,
     progress_callback: Callable[[str, str], None] | None = None,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
     """Run all three specialist models sequentially and fuse their evidence."""
+    try:
+        import torch
+        _configure_torch_cpu_threads(torch)
+    except ImportError:
+        # Each mandatory model adapter will produce its own actionable error.
+        pass
     outputs: list[tuple[str, list[NoteEvidence]]] = []
     pedals: list[dict[str, float]] = []
     failures: list[str] = []
