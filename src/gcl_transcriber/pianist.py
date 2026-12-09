@@ -261,8 +261,8 @@ def select_piano_voices(
     notes: Sequence[NoteEvidence],
     chords: Sequence[ChordEvidence] = (),
     *,
-    onset_tolerance: float = 0.085,
-    minimum_note_duration: float = 0.055,
+    onset_tolerance: float = 0.045,
+    minimum_note_duration: float = 0.075,
     maximum_inner_voices: int = 2,
 ) -> list[NoteEvidence]:
     """Reduce mixed polyphonic evidence to coherent piano melody, bass and chord support.
