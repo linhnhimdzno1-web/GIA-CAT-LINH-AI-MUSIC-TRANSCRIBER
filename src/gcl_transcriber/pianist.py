@@ -381,25 +381,58 @@ def select_piano_voices(
 
     inner: list[NoteEvidence] = []
     for lead in melody:
+        if maximum_inner_voices == 0:
+            continue
         active_chords = [
             chord for chord in chords
             if chord.start <= lead.start < chord.end
             and chord.confidence >= 0.62
             and chord.quality in chord_intervals
         ]
-        if not active_chords or maximum_inner_voices == 0:
-            continue
-        chord = max(active_chords, key=lambda item: item.confidence)
-        pcs = {(chord.root + interval) % 12 for interval in chord_intervals[chord.quality]}
-        candidates = [
-            note for note in eligible
-            if 60 <= note.pitch <= 84
-            and note.pitch != lead.pitch
-            and note.pitch % 12 in pcs
-            and abs(note.start - lead.start) <= onset_tolerance
-            and note.end > lead.start
-            and (note.pitch, round(note.start * 1000)) not in claimed
-        ]
+        if active_chords:
+            chord = max(active_chords, key=lambda item: item.confidence)
+            pcs = {
+                (chord.root + interval) % 12
+                for interval in chord_intervals[chord.quality]
+            }
+            candidates = [
+                note for note in eligible
+                if 60 <= note.pitch <= 84
+                and note.pitch != lead.pitch
+                and note.pitch % 12 in pcs
+                and abs(note.start - lead.start) <= onset_tolerance
+                and note.end > lead.start
+                and (note.pitch, round(note.start * 1000)) not in claimed
+            ]
+        else:
+            # If the chord analyzer is uncertain, preserve only exceptionally
+            # strong simultaneous notes that independently form a recognizable
+            # triad/seventh pitch-class set with the lead. This protects clear
+            # piano chords without promoting ordinary weak competing events.
+            candidates = [
+                note for note in eligible
+                if 60 <= note.pitch <= 84
+                and note.pitch != lead.pitch
+                and note.confidence >= 0.97
+                and note.salience >= 0.97
+                and lead.confidence >= 0.97
+                and lead.salience >= 0.97
+                and abs(note.start - lead.start) <= onset_tolerance
+                and note.end > lead.start
+                and (note.pitch, round(note.start * 1000)) not in claimed
+            ]
+            cluster_pitch_classes = {
+                lead.pitch % 12, *(note.pitch % 12 for note in candidates)
+            }
+            has_chord_shape = any(
+                len(cluster_pitch_classes.intersection(
+                    {(root + interval) % 12 for interval in intervals}
+                )) >= 3
+                for intervals in chord_intervals.values()
+                for root in range(12)
+            )
+            if not has_chord_shape:
+                candidates = []
         candidates.sort(
             key=lambda note: (
                 -(note.confidence * note.salience),
