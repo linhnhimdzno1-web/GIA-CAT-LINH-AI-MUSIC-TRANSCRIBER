@@ -132,3 +132,22 @@ def test_accompaniment_active_polyphony_is_bounded_without_cutting_sequential_no
         active += delta
         peak = max(peak, active)
     assert peak <= 4
+
+
+def test_vocal_polyphony_is_reduced_to_a_coherent_right_hand_melody():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="VOCALS :: voice")
+    voice.notes = [
+        _note(60, 0.0, 0.4, 80),
+        _note(72, 0.01, 0.4, 80),
+        _note(62, 0.5, 0.9, 80),
+        _note(74, 0.51, 0.9, 80),
+    ]
+    source.instruments = [voice]
+
+    result, report = arrange_source_aware_midi(source, tempo_bpm=120.0)
+
+    melody = result.instruments[0]
+    assert len(melody.notes) == 2
+    assert [note.pitch for note in melody.notes] == [60, 62]
+    assert report.melody_notes == 2
