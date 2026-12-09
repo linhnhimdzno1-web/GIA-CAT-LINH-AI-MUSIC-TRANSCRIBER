@@ -28,6 +28,7 @@ from .pianist import (
     arrange_as_piano,
     reduce_to_musical_essentials,
 )
+from .music_theory import MusicTheoryReport, analyze_music_theory
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class TranscriptionResult:
     reduction: ReductionReport
     warnings: tuple[str, ...]
     backend: str
+    music_theory: MusicTheoryReport | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -761,7 +763,22 @@ def transcribe_audio(
     # repeated chord tones and simultaneous notes. Register-based hand assignment
     # happens in arrange_as_piano without deleting source evidence.
     arrangement_notes = selected
-    chords = _estimate_chords(samples, audio.sample_rate, tempo) if use_chords else []
+    theory_report = analyze_music_theory(
+        samples,
+        audio.sample_rate,
+        note_evidence=arrangement_notes,
+        window_seconds=max(0.75, 120.0 / max(tempo, 40.0)),
+    )
+    chords = [
+        ChordEvidence(
+            start=segment.start,
+            end=segment.end,
+            root=segment.root,
+            quality=segment.quality,
+            confidence=segment.confidence,
+        )
+        for segment in theory_report.chords
+    ] if use_chords else []
     midi = arrange_as_piano(
         arrangement_notes, chords,
         options=ArrangementOptions(level=level, tempo_bpm=tempo, accompaniment="broken"),
@@ -792,5 +809,6 @@ def transcribe_audio(
         warnings.append(backend_warning)
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
-        exported, len(chords), report, tuple(warnings), selected_backend
+        exported, len(chords), report, tuple(warnings), selected_backend,
+        theory_report,
     )
