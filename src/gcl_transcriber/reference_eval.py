@@ -130,7 +130,9 @@ def estimate_audio_midi_alignment(
             candidate = AlignmentEstimate(
                 offset_seconds=float(offset),
                 time_scale=float(scale),
-                chroma_similarity=float(np.mean(similarities)),
+                # Divide by all active reference frames, not only overlapping
+                # frames, so a candidate cannot win by matching a short excerpt.
+                chroma_similarity=float(np.sum(similarities) / active.size),
                 compared_seconds=float(np.count_nonzero(valid) * dt),
             )
             if best is None or candidate.chroma_similarity > best.chroma_similarity:
