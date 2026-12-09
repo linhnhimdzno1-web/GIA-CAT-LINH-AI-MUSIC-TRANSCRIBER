@@ -3,7 +3,7 @@
 Last checked: 2026-12-09  
 Repository: `linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER`  
 Working branch: `development`  
-Latest code/test commit: `1216ba872a25ea9f7ccf963b238a9af7b7fb27e1`
+Latest Qt Studio source commits: `d028b4ca`, `b34b8c05`, `ed097314`, `6e7dfc9e`, `6e4d0f47`, `60e11940`
 Latest product research commit: `f532456d64d889495fab34995c5aa09bb2cdd706`
 
 ## Product boundary
@@ -46,6 +46,13 @@ The 21-second lead-in estimate and weak tail chroma match are consistent with th
 - Full-Mix Model Sample run [48251893935](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48251893935) succeeded on the previous source commit; it did not use the new COME MY WAY reference pair.
 - Windows Ensemble Desktop Build run [48251762928](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48251762928) succeeded on source commit `0036136`. Startup smoke test only; full Windows inference/playback/edit/export remains unverified.
 - Do not call the app release-ready. Verify CI and the complete Windows user workflow first.
+
+## Qt Studio implementation — first iteration
+
+- Added `src/gcl_transcriber/qt_app.py`: PySide6 Studio shell with dark professional layout, audio import, fixed three-model ensemble worker on QThread, piano-roll note display and drag move/pitch editing, note inspector, original audio/MIDI preview through Windows MCI, project save/open, verified MIDI edit snapshots and MIDI export.
+- Added `run_studio.py`, PySide6 desktop/dev dependencies, Qt Piano Roll smoke test and Windows PyInstaller packaging for the new Studio executable. Legacy Tkinter entry point remains in source.
+- Important limitations: model cards are currently static placeholders rather than live per-model progress; waveform/section map, note resizing, hand/track lane separation, undo/redo, A/B transport synchronization and full Windows end-to-end testing are not yet implemented. This is a first functional shell, not a release-ready DAW/editor.
+- Latest Python CI run [48257143503](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48257143503) is running on Qt code and includes an offscreen Piano Roll smoke test. Latest Windows build [48257136502](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48257136502) is building the Qt packaged app; inspect results before claiming success.
 
 ## Current product/UX audit
 
