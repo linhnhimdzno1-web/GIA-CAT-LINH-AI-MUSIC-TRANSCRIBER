@@ -902,6 +902,23 @@ class StudioWindow(QMainWindow):
                     f" • mật độ nốt {section.note_density:.1f}/s{repeat}"
                 )
             theory_lines.extend(section_report.warnings)
+        if result.voice_leading is not None:
+            voice_report = result.voice_leading
+            theory_lines.append(
+                f"Piano/Voice Leading: {len(voice_report.voicing_events)} thế hợp âm nguồn • "
+                f"{len(voice_report.transitions)} chuyển tiếp • "
+                f"bước nhảy tối đa {voice_report.max_voice_leap} bán cung"
+            )
+            if voice_report.transitions:
+                theory_lines.append(
+                    f"Chuyển động trung bình giữa các bè: "
+                    f"{voice_report.mean_voice_motion:.1f} bán cung"
+                )
+            for issue in voice_report.issues[:5]:
+                theory_lines.append(
+                    f"[{issue.severity.upper()}] {issue.start:.1f}s: {issue.message}"
+                )
+            theory_lines.extend(voice_report.warnings)
         if result.music_theory is not None:
             theory = result.music_theory
             key_text = (

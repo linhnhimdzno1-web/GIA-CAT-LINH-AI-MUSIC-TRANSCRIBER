@@ -33,6 +33,7 @@ from .pianist import (
 )
 from .rhythm import RhythmReport, analyze_rhythm
 from .section_analysis import SectionAnalysisReport, analyze_sections
+from .voice_leading import VoiceLeadingReport, analyze_voice_leading
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ class TranscriptionResult:
     rhythm: RhythmReport | None = None
     phrase_analysis: PhraseAnalysisReport | None = None
     section_analysis: SectionAnalysisReport | None = None
+    voice_leading: VoiceLeadingReport | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -781,6 +783,7 @@ def transcribe_audio(
     arrangement_notes = selected
     phrase_report = analyze_phrases(arrangement_notes)
     section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
+    voice_report = analyze_voice_leading(arrangement_notes)
     theory_report = analyze_music_theory(
         samples,
         audio.sample_rate,
@@ -828,5 +831,5 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report, rhythm_report, phrase_report, section_report,
+        theory_report, rhythm_report, phrase_report, section_report, voice_report,
     )

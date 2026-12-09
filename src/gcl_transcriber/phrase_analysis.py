@@ -5,9 +5,9 @@ ground-truth form labels. They never modify or discard transcription notes.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
-from collections.abc import Iterable
 
 
 @dataclass(frozen=True)
