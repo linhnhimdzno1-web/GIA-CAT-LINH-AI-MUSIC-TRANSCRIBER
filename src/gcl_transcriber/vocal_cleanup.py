@@ -44,6 +44,23 @@ def verify_model_file(model_path: str | Path) -> Path:
     return path
 
 
+
+def validate_echo_outputs(
+    no_echo: np.ndarray, echo: np.ndarray, expected_frames: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Validate aligned stereo outputs before writing either file."""
+    clean = np.asarray(no_echo, dtype=np.float32)
+    residual = np.asarray(echo, dtype=np.float32)
+    expected_shape = (2, expected_frames)
+    if clean.shape != expected_shape or residual.shape != expected_shape:
+        raise RuntimeError(
+            f"Unexpected de-echo output dimensions: no_echo={clean.shape}, "
+            f"echo={residual.shape}; expected {expected_shape}."
+        )
+    if not np.isfinite(clean).all() or not np.isfinite(residual).all():
+        raise RuntimeError("UVR De-Echo output contains NaN or infinite samples.")
+    return clean, residual
+
 def separate_echo_from_vocal_file(
     input_path: str | Path,
     no_echo_output: str | Path,
@@ -106,15 +123,7 @@ def separate_echo_from_vocal_file(
 
     driver = DeEchoDriver(run_graph, aggression=aggression)
     no_echo, echo = driver.separate(mix.T, match_input_length=True)
-    no_echo = np.asarray(no_echo, dtype=np.float32)
-    echo = np.asarray(echo, dtype=np.float32)
-    if no_echo.shape != (2, mix.shape[0]) or echo.shape != (2, mix.shape[0]):
-        raise RuntimeError(
-            f"Unexpected de-echo output dimensions: no_echo={no_echo.shape}, "
-            f"echo={echo.shape}; expected {(2, mix.shape[0])}."
-        )
-    if not np.isfinite(no_echo).all() or not np.isfinite(echo).all():
-        raise RuntimeError("UVR De-Echo output contains NaN or infinite samples.")
+    no_echo, echo = validate_echo_outputs(no_echo, echo, mix.shape[0])
 
     no_echo_path.parent.mkdir(parents=True, exist_ok=True)
     residual_path.parent.mkdir(parents=True, exist_ok=True)
