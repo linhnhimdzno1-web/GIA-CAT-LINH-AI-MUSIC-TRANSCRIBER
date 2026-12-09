@@ -180,6 +180,30 @@ class PianoRollView(QGraphicsView):
 
     def keyPressEvent(self, event) -> None:
         selected = [item for item in self._items if item.isSelected()]
+        modifiers = event.modifiers()
+        if selected and modifiers & Qt.KeyboardModifier.ControlModifier:
+            key = event.key()
+            if key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+                delta = 0.05 if key == Qt.Key.Key_Right else -0.05
+                for item in selected:
+                    duration = max(0.04, item.note.end - item.note.start + delta)
+                    item.note.end = item.note.start + duration
+                self._render_midi(preserve_selection=True)
+                self.midi_edited.emit()
+                event.accept()
+                return
+            if (
+                modifiers & Qt.KeyboardModifier.ShiftModifier
+                and key in (Qt.Key.Key_Up, Qt.Key.Key_Down)
+            ):
+                delta = 5 if key == Qt.Key.Key_Up else -5
+                for item in selected:
+                    item.note.velocity = max(1, min(127, item.note.velocity + delta))
+                self._render_midi(preserve_selection=True)
+                self.note_selected.emit(selected[-1].note)
+                self.midi_edited.emit()
+                event.accept()
+                return
         if selected and event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             for item in selected:
                 track = self._midi.instruments[item.track_index]
@@ -382,7 +406,7 @@ class StudioWindow(QMainWindow):
         self.track_selector.currentIndexChanged.connect(self._change_track_filter)
         piano_header.addWidget(QLabel("Bè:"))
         piano_header.addWidget(self.track_selector)
-        piano_header.addWidget(QLabel("Double-click thêm nốt • Delete xóa • ↑/↓ chuyển cung • Ctrl + click chọn nhiều"))
+        piano_header.addWidget(QLabel("Double-click thêm • Delete xóa • ↑/↓ cao độ • Ctrl+←/→ độ dài • Ctrl+Shift+↑/↓ velocity"))
         center_layout.addLayout(piano_header)
         self.piano_roll = PianoRollView()
         self.piano_roll.note_selected.connect(self._show_selected_note)
