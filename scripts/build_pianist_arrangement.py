@@ -71,7 +71,17 @@ def main() -> None:
         tempo_source=tempo_source,
         chord_hypotheses=chord_hypotheses,
     )
-    # Beat locations provide restrained performance accents. The pass may alter\n    # velocity only; all detected pitches and note boundaries remain untouched.\n    import librosa\n    rhythm_audio, rhythm_sr = librosa.load(str(args.audio), sr=22050, mono=True)\n    _, beat_times = librosa.beat.beat_track(\n        y=rhythm_audio, sr=rhythm_sr, units="time", trim=False\n    )\n    dynamics_report = apply_musical_dynamics(arranged, beat_times)\n\n    args.output_midi.parent.mkdir(parents=True, exist_ok=True)\n    args.report.parent.mkdir(parents=True, exist_ok=True)
+    # Beat locations provide restrained performance accents. The pass may alter
+    # velocity only; all detected pitches and note boundaries remain untouched.
+    import librosa
+    rhythm_audio, rhythm_sr = librosa.load(str(args.audio), sr=22050, mono=True)
+    _, beat_times = librosa.beat.beat_track(
+        y=rhythm_audio, sr=rhythm_sr, units="time", trim=False
+    )
+    dynamics_report = apply_musical_dynamics(arranged, beat_times)
+
+    args.output_midi.parent.mkdir(parents=True, exist_ok=True)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
     arranged.write(str(args.output_midi))
     payload = asdict(report)
     payload.update({
@@ -83,10 +93,13 @@ def main() -> None:
             "piano_epiano_guitar_synth_are_piano_accompaniment": True,
             "drum_tracks_ignored": True,
             "inferred_notes_added": report.inferred_harmony_notes > 0,
-            "source_velocity_preserved": False,\n            "velocity_shaped_from_detected_beats_and_phrase_gaps": True,\n            "pitch_and_note_timing_preserved_by_dynamics_pass": True,
+            "source_velocity_preserved": False,
+            "velocity_shaped_from_detected_beats_and_phrase_gaps": True,
+            "pitch_and_note_timing_preserved_by_dynamics_pass": True,
             "tempo_estimated_from_audio_not_midi_default": True,
         },
-        "performance_dynamics": asdict(dynamics_report),\n        "audio_harmony_analysis": ({
+        "performance_dynamics": asdict(dynamics_report),
+        "audio_harmony_analysis": ({
             "key": theory_report.key,
             "key_score": theory_report.key_confidence,
             "key_margin": theory_report.key_margin,
