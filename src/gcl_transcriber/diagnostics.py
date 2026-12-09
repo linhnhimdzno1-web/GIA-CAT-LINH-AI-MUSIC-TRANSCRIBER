@@ -130,7 +130,7 @@ def summarize_midi_structure(
             warnings.append(
                 f"{label}: {short_ratio:.0%} nốt ngắn hơn 80 ms; cần kiểm tra lỗi bắt transient."
             )
-        elif len(track["note_duration_seconds"]) and short_ratio >= 0.20:
+        elif short_ratio >= 0.20:
             warnings.append(
                 f"{label}: {short_ratio:.0%} nốt ngắn hơn 80 ms; tỷ lệ cao, cần rà soát độ dài nốt."
             )
