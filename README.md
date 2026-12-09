@@ -162,3 +162,9 @@ The vocal-guidance layer uses conservative singing-line priors to review uncerta
 
 
 Vocal Intelligence reports now distinguish passing/neighbor gestures preserved by melodic role from notes protected by a confident chord overlapping the note duration. This makes conservative non-corrections inspectable rather than silently hiding them.
+
+## Gia Cat Linh Muse — Studio redesign
+
+The Studio visual identity now includes the original **Gia Cat Linh Muse** application avatar and a refined midnight / jade / piano-gold visual system. The workspace keeps the core production hierarchy: AI model status and transport on the left, source waveform and Piano Roll in the center, note inspection and arrangement policy on the right, with the analysis report retained below.
+
+The product architecture, quality gates and staged roadmap are maintained in [docs/PRODUCT_BLUEPRINT.md](docs/PRODUCT_BLUEPRINT.md). The redesign does not change the local-first inference policy or the required three-model ensemble.
