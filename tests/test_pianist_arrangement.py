@@ -3,6 +3,7 @@ import pytest
 
 from gcl_transcriber.pianist_arrangement import (
     ChordHypothesis,
+    _limit_active_polyphony,
     arrange_source_aware_midi,
 )
 
@@ -120,9 +121,7 @@ def test_accompaniment_active_polyphony_is_bounded_without_cutting_sequential_no
     notes = [_note(48 + i, 0.0, 0.4, 70 + i) for i in range(7)]
     notes += [_note(62, 0.45, 0.7, 90), _note(65, 0.72, 0.95, 90)]
 
-    kept = __import__("gcl_transcriber.pianist_arrangement", fromlist=["_limit_active_polyphony"])._limit_active_polyphony(
-        notes, max_active=4
-    )
+    kept = _limit_active_polyphony(notes, max_active=4)
 
     assert len([note for note in kept if note.start == 0.0]) == 4
     assert any(note.pitch == 62 for note in kept)
