@@ -18,7 +18,7 @@ def _note(pitch, start, confidence=0.95, salience=0.9, end=None):
 def test_vocal_guidance_suggests_supported_correction_for_weak_note():
     notes = [
         _note(60, 0.0),
-        _note(65, 0.5, confidence=0.48, salience=0.35),
+        _note(66, 0.5, confidence=0.48, salience=0.35),
         _note(67, 1.0),
     ]
     chord = SimpleNamespace(
@@ -33,7 +33,7 @@ def test_vocal_guidance_suggests_supported_correction_for_weak_note():
     assert report.inspected_candidates == 1
     assert len(report.suggestions) == 1
     suggestion = report.suggestions[0]
-    assert suggestion.source_pitch == 65
+    assert suggestion.source_pitch == 66
     assert suggestion.suggested_pitch == 64
     assert suggestion.score >= 0.74
     assert suggestion.margin >= 0.12
@@ -83,3 +83,21 @@ def test_vocal_guidance_validates_ranges_and_thresholds():
         analyze_vocal_guidance(notes, candidate_min_confidence=0.8)
     with pytest.raises(ValueError):
         analyze_vocal_guidance(notes, minimum_score=1.2)
+
+
+def test_vocal_guidance_preserves_in_key_non_chord_passing_note():
+    notes = [
+        _note(60, 0.0),
+        _note(65, 0.5, confidence=0.48, salience=0.35),
+        _note(67, 1.0),
+    ]
+    chord = SimpleNamespace(
+        start=0.0, end=1.5, root=0, quality="major",
+        confidence=0.92, margin=0.12,
+    )
+    report = analyze_vocal_guidance(
+        notes, key="C major", key_confidence=0.9, key_margin=0.12,
+        chord_segments=[chord],
+    )
+    assert not report.suggestions
+    assert report.unresolved_candidates == 1

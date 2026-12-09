@@ -12,7 +12,7 @@ import shutil
 import tempfile
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import librosa
@@ -782,10 +782,7 @@ def transcribe_audio(
     # it is destructive for piano transcription: it discards inner voices,
     # repeated chord tones and simultaneous notes. Register-based hand assignment
     # happens in arrange_as_piano without deleting source evidence.
-    arrangement_notes = selected
-    phrase_report = analyze_phrases(arrangement_notes)
-    section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
-    voice_report = analyze_voice_leading(arrangement_notes)
+    arrangement_notes = list(selected)
     theory_report = analyze_music_theory(
         samples,
         audio.sample_rate,
@@ -799,6 +796,37 @@ def transcribe_audio(
         key_margin=theory_report.key_margin,
         chord_segments=theory_report.chords,
     )
+    # Apply only a high-margin suggestion that maps to an existing weak note in
+    # the final note set. Keep the original pitch in the diagnostic report.
+    updated_suggestions = []
+    for suggestion in vocal_report.suggestions:
+        matches = [
+            (index, note) for index, note in enumerate(arrangement_notes)
+            if note.pitch == suggestion.source_pitch
+            and note.confidence <= 0.77
+            and abs(note.start - suggestion.start) <= 0.12
+        ]
+        if not matches:
+            updated_suggestions.append(suggestion)
+            continue
+        index, source_note = min(
+            matches, key=lambda item: abs(item[1].start - suggestion.start)
+        )
+        arrangement_notes[index] = NoteEvidence(
+            pitch=suggestion.suggested_pitch,
+            start=source_note.start,
+            end=source_note.end,
+            confidence=source_note.confidence,
+            velocity=source_note.velocity,
+            salience=source_note.salience,
+        )
+        updated_suggestions.append(replace(suggestion, applied=True))
+    vocal_report = replace(
+        vocal_report, suggestions=tuple(updated_suggestions)
+    )
+    phrase_report = analyze_phrases(arrangement_notes)
+    section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
+    voice_report = analyze_voice_leading(arrangement_notes)
     chords = [
         ChordEvidence(
             start=segment.start,
@@ -813,18 +841,6 @@ def transcribe_audio(
         arrangement_notes, chords,
         options=ArrangementOptions(level=level, tempo_bpm=tempo, accompaniment="broken"),
     )
-    if vocal_report.suggestions:
-        vocal_track = pretty_midi.Instrument(
-            program=0, name="Piano - Vocal-Guided Alternatives (Review)"
-        )
-        for suggestion in vocal_report.suggestions:
-            vocal_track.notes.append(pretty_midi.Note(
-                velocity=suggestion.velocity,
-                pitch=suggestion.suggested_pitch,
-                start=suggestion.start,
-                end=suggestion.end,
-            ))
-        midi.instruments.append(vocal_track)
     if pedal_events and midi.instruments:
         pedal_track = midi.instruments[0]
         for event in pedal_events:
@@ -843,6 +859,20 @@ def transcribe_audio(
         warnings.append(
             f"Có {len(vocal_report.suggestions)} nốt gợi ý theo thanh nhạc ở track riêng; "
             "hãy nghe đối chiếu, nốt nguồn không bị thay thế."
+        )
+    applied_vocal = sum(
+        1 for suggestion in vocal_report.suggestions if suggestion.applied
+    )
+    pending_vocal = len(vocal_report.suggestions) - applied_vocal
+    if applied_vocal:
+        warnings.append(
+            f"Vocal Intelligence đã hiệu chỉnh {applied_vocal} nốt yếu trong bản piano; "
+            "cao độ gốc và cao độ thay thế được ghi trong báo cáo phân tích."
+        )
+    if pending_vocal:
+        warnings.append(
+            f"Có {pending_vocal} gợi ý thanh nhạc chưa được áp dụng vì không khớp nốt đầu ra; "
+            "hãy kiểm tra thủ công."
         )
     if selected_backend.startswith("transkun"):
         warnings.append("Transkun V2 được tối ưu cho piano solo, không phải bản phối nhiều nhạc cụ.")

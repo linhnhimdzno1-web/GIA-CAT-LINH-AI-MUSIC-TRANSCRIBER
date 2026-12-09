@@ -22,6 +22,7 @@ class VocalNoteSuggestion:
     improvement: float
     velocity: int
     reasons: tuple[str, ...]
+    applied: bool = False
 
 
 @dataclass(frozen=True)
@@ -260,6 +261,21 @@ def analyze_vocal_guidance(
             ),
             None,
         )
+        source_in_scale = bool(
+            scale_confident and candidate.pitch % 12 in (scale_pcs or set())
+        )
+        source_in_chord = False
+        if active_chord is not None:
+            active_intervals = _CHORD_INTERVALS.get(str(active_chord.quality), ())
+            source_in_chord = (
+                (candidate.pitch - int(active_chord.root)) % 12 in active_intervals
+            )
+        # Preserve legitimate in-key passing tones and supported chord tones.
+        # Singing-line heuristics must not flatten chromatic or expressive nuance.
+        if source_in_scale or source_in_chord:
+            unresolved += 1
+            continue
+
         target_pitch = previous.pitch + (
             (following.pitch - previous.pitch)
             * (candidate.start - previous.start)
