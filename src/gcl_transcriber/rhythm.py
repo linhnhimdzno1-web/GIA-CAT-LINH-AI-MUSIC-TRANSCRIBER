@@ -86,7 +86,7 @@ def analyze_rhythm(
 
     onset = librosa.onset.onset_strength(y=audio, sr=sample_rate, hop_length=512)
     if onset.size < 8 or float(np.max(onset, initial=0.0)) < 1e-6:
-        return RhythmReport(None, (), 0.0, None, 0.0, 0.0, (), (
+        return RhythmReport(None, (), (), 0.0, None, 0.0, 0.0, (), (
             "Không tìm thấy xung nhịp đủ rõ.",
         ))
     tempo, beat_times = librosa.beat.beat_track(
