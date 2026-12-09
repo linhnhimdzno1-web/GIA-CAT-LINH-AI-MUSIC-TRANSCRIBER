@@ -195,9 +195,9 @@ def select_melodic_line(
         register = max(0.0, 1.0 - abs(note.pitch - register_center) / 36.0)
         duration = min(1.0, (note.end - note.start) / 0.45)
         return (
-            0.48 * note.confidence
-            + 0.34 * note.salience
-            + 0.10 * register
+            0.42 * note.confidence
+            + 0.28 * note.salience
+            + 0.22 * register
             + 0.08 * duration
         )
 
