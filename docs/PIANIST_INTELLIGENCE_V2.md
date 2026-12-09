@@ -28,6 +28,8 @@ The first practical experiment is **Unblend 1.0.2 + Mel-Band RoFormer Kim**, whi
 
 This two-stem split is deliberate: remove the vocal source before asking music models to recognize the instrumental arrangement. The next step is to transcribe vocals and instrumental stems independently, preserving each stem's provenance. Do not claim a piano stem from this model: it only outputs vocals/other.
 
+For the reference GTX 1660 Ti (Turing, compute capability 7.5), the Windows worker uses an isolated Python 3.12 environment with PyTorch 2.13.0 + CUDA 12.6 and TorchAudio 2.11.0. PyTorch 2.13 publishes CUDA 12.6 wheels and includes Turing support; the CUDA 12.6 Windows driver floor is 560.76, below the user-provided 560.94 driver. The first local GPU run must still confirm CUDA availability and peak VRAM. The install helper is `scripts/install_unblend_worker_windows.ps1`; its environment lives under `.unblend-worker` and must never overwrite the main Studio Python environment. The CPU-only GitHub Actions worker is used for reproducible separation testing, not as a target-PC speed benchmark.
+
 A multi-instrument stem separator may be evaluated later, but only after each checkpoint license is verified. Do not assume every separated stem is correct. Retain the original mix and measure mixture consistency; that metric alone cannot prove correct source assignment. When separation damages a source, retain original-mix evidence for that role.
 
 ### Stage C — Match each recognizer to the correct source
@@ -84,6 +86,7 @@ This borrows the principle of audio-feedback MIDI refinement used by current res
 
 - Dettato: https://github.com/kobimusic/dettato
 - Unblend / Mel-Band RoFormer Kim: https://github.com/Ryan5453/unblend
+- PyTorch 2.13 release compatibility: https://github.com/pytorch/pytorch/blob/main/RELEASE.md
 - Tsumugi: https://github.com/anime-song/tsumugi
 - p2midi / BS-Roformer piano isolation research: https://github.com/madebycm/p2midi
 - Muse's documented Demucs 6-stem → TransKun piano path: https://github.com/mqtik/muse
