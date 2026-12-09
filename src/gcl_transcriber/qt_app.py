@@ -55,6 +55,7 @@ ROW_HEIGHT = 13.0
 class _TranscriptionWorker(QObject):
     finished = Signal(object)
     failed = Signal(str)
+    progress = Signal(str, str)
 
     def __init__(self, audio_path: Path, output_path: Path) -> None:
         super().__init__()
@@ -66,6 +67,7 @@ class _TranscriptionWorker(QObject):
             result = transcribe_audio(
                 self.audio_path, self.output_path,
                 level="balanced", use_chords=False, backend="ensemble",
+                progress_callback=self.progress.emit,
             )
             self.finished.emit(result)
         except Exception as exc:
@@ -118,7 +120,7 @@ class PianoRollView(QGraphicsView):
         super().__init__(parent)
         self.setScene(QGraphicsScene(self))
         self.setBackgroundBrush(QColor("#091321"))
-        self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
+        self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setMinimumHeight(390)
@@ -221,9 +223,15 @@ class StudioWindow(QMainWindow):
         left.setMinimumWidth(225)
         left.setMaximumWidth(290)
         left_layout = left.layout()
-        left_layout.addWidget(self._model_card("01  YOURMT3+", "Phân tích đa nhạc cụ"))
-        left_layout.addWidget(self._model_card("02  BASIC PITCH", "Bắt nốt và đường cao độ"))
-        left_layout.addWidget(self._model_card("03  TRANSKUN V2", "Phân tích piano đa âm"))
+        self.model_status_labels = {}
+        for key, name, description in (
+            ("yourmt3", "01  YOURMT3+", "Phân tích đa nhạc cụ"),
+            ("basic_pitch", "02  BASIC PITCH", "Bắt nốt và đường cao độ"),
+            ("transkun", "03  TRANSKUN V2", "Phân tích piano đa âm"),
+        ):
+            card = self._model_card(name, description)
+            self.model_status_labels[key] = card.status_label
+            left_layout.addWidget(card)
         left_layout.addSpacing(12)
         left_layout.addWidget(self._section_label("MUSICAL INTELLIGENCE"))
         self.tempo_value = self._metric("TEMPO", "— BPM")
@@ -253,7 +261,7 @@ class StudioWindow(QMainWindow):
         piano_header = QHBoxLayout()
         piano_header.addWidget(self._section_label("PIANO ROLL"))
         piano_header.addStretch(1)
-        piano_header.addWidget(QLabel("Kéo nốt để chỉnh cao độ và vị trí • Chọn nhiều nốt bằng khung kéo"))
+        piano_header.addWidget(QLabel("Kéo nốt để chỉnh cao độ và vị trí • Ctrl + click để chọn nhiều nốt"))
         center_layout.addLayout(piano_header)
         self.piano_roll = PianoRollView()
         self.piano_roll.note_selected.connect(self._show_selected_note)
@@ -374,6 +382,7 @@ class StudioWindow(QMainWindow):
         detail.setObjectName("metricTitle")
         layout.addWidget(title)
         layout.addWidget(detail)
+        card.status_label = detail
         return card
 
     def _metric(self, title: str, value: str) -> QFrame:
@@ -417,6 +426,8 @@ class StudioWindow(QMainWindow):
         output = self.audio_path.with_name(self.audio_path.stem + "_GiaCatLinh.mid")
         self.analyze_button.setEnabled(False)
         self.open_button.setEnabled(False)
+        for label in self.model_status_labels.values():
+            label.setText(label.text().split("\\n")[0] + "\\nĐang chờ")
         self.progress.setRange(0, 0)
         self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
         self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
@@ -424,6 +435,7 @@ class StudioWindow(QMainWindow):
         self._worker = _TranscriptionWorker(self.audio_path, output)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
+        self._worker.progress.connect(self._update_model_status)
         self._worker.finished.connect(self._analysis_finished)
         self._worker.failed.connect(self._analysis_failed)
         self._worker.finished.connect(self._thread.quit)
@@ -431,6 +443,18 @@ class StudioWindow(QMainWindow):
         self._thread.finished.connect(self._thread.deleteLater)
         self._thread.finished.connect(self._clear_worker)
         self._thread.start()
+
+    def _update_model_status(self, model: str, state: str) -> None:
+        labels = {
+            "running": ("Đang phân tích", TEAL),
+            "succeeded": ("Hoàn tất ✓", "#74d69a"),
+            "failed": ("Thất bại ✕", "#f07878"),
+        }
+        label = self.model_status_labels.get(model)
+        if label is not None and state in labels:
+            message, color = labels[state]
+            label.setText(label.text().split("\\n")[0] + "\\n" + message)
+            label.setStyleSheet(f"color:{color};")
 
     def _clear_worker(self) -> None:
         self._thread = None
