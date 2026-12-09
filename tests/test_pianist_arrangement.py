@@ -208,5 +208,41 @@ def test_each_hand_releases_overlapping_notes_before_the_next_attack():
     for track in result.instruments:
         notes = sorted(track.notes, key=lambda note: note.start)
         assert len(notes) == 2
-        assert notes[0].end == pytest.approx(notes[1].start - 0.008)
+        assert notes[0].end == pytest.approx(notes[1].start - 0.018)
     assert report.overlap_notes_trimmed == 2
+    assert report.notes_shortened >= 1
+
+
+
+def test_long_notes_are_capped_by_hand_specific_beat_gate():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="voice")
+    voice.notes = [_note(67, 0.1, 2.1, 70)]
+    bass = pretty_midi.Instrument(32, name="double bass")
+    bass.notes = [_note(36, 0.1, 2.1, 70)]
+    source.instruments = [voice, bass]
+
+    result, report = arrange_source_aware_midi(source, tempo_bpm=120.0)
+
+    melody = next(track for track in result.instruments if "Right Hand" in track.name)
+    left = next(track for track in result.instruments if "Left Hand" in track.name)
+    assert melody.notes[0].start == pytest.approx(0.1)
+    assert left.notes[0].start == pytest.approx(0.1)
+    assert melody.notes[0].end == pytest.approx(0.1 + 0.5 * 0.78)
+    assert left.notes[0].end == pytest.approx(0.1 + 0.5 * 0.86)
+    assert report.notes_shortened == 2
+    assert report.duration_seconds_removed > 2.0
+
+
+def test_short_source_notes_keep_their_original_release():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="voice")
+    voice.notes = [_note(67, 0.1, 0.22, 80)]
+    source.instruments = [voice]
+
+    result, report = arrange_source_aware_midi(source, tempo_bpm=120.0)
+
+    note = result.instruments[0].notes[0]
+    assert note.start == pytest.approx(0.1)
+    assert note.end == pytest.approx(0.22)
+    assert report.notes_shortened == 0
