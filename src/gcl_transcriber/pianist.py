@@ -494,6 +494,8 @@ def arrange_as_piano(
     left = pretty_midi.Instrument(
         program=settings.accompaniment_program, name="Piano - Left Hand / Source"
     )
+    # Keep detected accompaniment independently editable/mutable; never
+    # merge it with the optional generated-harmony track.
     source_accompaniment = pretty_midi.Instrument(
         program=settings.accompaniment_program, name="Piano - Source Accompaniment"
     )
