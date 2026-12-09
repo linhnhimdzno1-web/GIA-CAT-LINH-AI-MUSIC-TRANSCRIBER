@@ -21,6 +21,7 @@ import pretty_midi
 from .audio import load_audio
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
+from .rhythm import RhythmReport, analyze_rhythm
 from .pianist import (
     ArrangementOptions,
     ChordEvidence,
@@ -43,6 +44,7 @@ class TranscriptionResult:
     warnings: tuple[str, ...]
     backend: str
     music_theory: MusicTheoryReport | None = None
+    rhythm: RhythmReport | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -709,23 +711,11 @@ def transcribe_audio(
         raise ValueError("backend must be ensemble (auto is a strict-ensemble compatibility alias)")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
-    # Tempo estimation is intentionally conservative for short clips: a few
-    # seconds of audio can produce octave/double-time ambiguities.
-    beat_times = np.array([], dtype=np.float64)
-    if samples.size < audio.sample_rate * 3:
-        tempo = 100.0
-    else:
-        try:
-            tracked_tempo, beat_frames = librosa.beat.beat_track(
-                y=samples, sr=audio.sample_rate, units="time", trim=True
-            )
-            tempo_values = np.asarray(tracked_tempo).reshape(-1)
-            tempo = float(np.clip(
-                tempo_values[0] if tempo_values.size else 100.0, 40.0, 220.0
-            ))
-            beat_times = np.asarray(beat_frames, dtype=np.float64)
-        except (ValueError, librosa.util.exceptions.ParameterError):
-            tempo = 100.0
+    # Rhythm Intelligence provides the shared beat grid used by both the
+    # analysis report and conservative onset stabilization.
+    rhythm_report = analyze_rhythm(samples, audio.sample_rate)
+    tempo = rhythm_report.tempo_bpm or 100.0
+    beat_times = np.asarray(rhythm_report.beat_times, dtype=np.float64)
     selected_backend = backend
     backend_warning: str | None = None
     pedal_events: list[dict[str, float]] = []
@@ -810,5 +800,5 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report,
+        theory_report, rhythm_report,
     )
