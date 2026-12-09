@@ -246,3 +246,55 @@ def test_short_source_notes_keep_their_original_release():
     assert note.start == pytest.approx(0.1)
     assert note.end == pytest.approx(0.22)
     assert report.notes_shortened == 0
+
+
+def test_two_track_piano_keeps_sparse_inner_voicing_and_source_arpeggio():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="VOCALS :: voice")
+    voice.notes = [
+        _note(72, 0.0, 0.34, 88),
+        _note(74, 0.5, 0.84, 86),
+        _note(76, 1.0, 1.34, 87),
+    ]
+    bass = pretty_midi.Instrument(32, name="INSTRUMENTAL :: bass")
+    bass.notes = [
+        _note(48, 0.0, 0.34, 90),
+        _note(43, 0.5, 0.84, 88),
+        _note(36, 1.0, 1.34, 91),
+    ]
+    piano = pretty_midi.Instrument(0, name="INSTRUMENTAL :: piano")
+    # A chord tone at the melody attack plus a light, source-detected arpeggio.
+    piano.notes = [
+        _note(64, 0.01, 0.28, 76),
+        _note(55, 0.25, 0.39, 68),
+        _note(60, 0.50, 0.64, 70),
+        _note(55, 0.75, 0.89, 67),
+        _note(64, 1.00, 1.14, 69),
+    ]
+    source.instruments = [voice, bass, piano]
+    chords = [
+        ChordHypothesis(
+            start=0.0, end=1.5, root=0, quality="major",
+            score=0.90, margin=0.16,
+        )
+    ]
+
+    result, report = arrange_source_aware_midi(
+        source, tempo_bpm=120.0, chord_hypotheses=chords
+    )
+
+    assert len(result.instruments) == 2
+    right = next(track for track in result.instruments if "Right Hand" in track.name)
+    left = next(track for track in result.instruments if "Left Hand" in track.name)
+    right_pitches = {note.pitch for note in right.notes}
+    left_pitches = {note.pitch for note in left.notes}
+    # The detected vocal lead and bass remain present.
+    assert {72, 74, 76}.issubset(right_pitches)
+    assert {48, 43, 36}.issubset(left_pitches)
+    # Piano-source support is added without creating third/fourth tracks.
+    assert 64 in right_pitches
+    assert 55 in left_pitches
+    assert report.inner_voice_notes >= 1
+    assert report.accompaniment_voice_notes >= 2
+    assert report.inferred_harmony_notes == 0
+    assert report.output_notes > report.melody_notes + report.bass_notes
