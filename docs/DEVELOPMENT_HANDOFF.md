@@ -3,6 +3,23 @@
 This update supersedes any conflicting older status below.
 
 - Current project: **GIA CAT LINH – AI MUSIC TRANSCRIBER**, branch `development`. Do not touch NARAKA MIDI MASTER.
+- The user confirmed the new reference pair: `SON TUNG M-TP x TYGA - COME MY WAY - OFFICIAL MUSIC VIDEO.mp3` and `COME_MY_WAY_–_SON_TUNG_M-TP_x_TYGA.mid`. The MIDI is the reference for that MP3.
+- Audio is 234.661 s; the reference has two piano tracks (980 and 981 notes) and ends at 195.833 s.
+- Preliminary chroma scan suggested about 21 s of audio lead-in and a near-1.0 global time scale. This is provisional only; similarity weakens substantially after about reference-MIDI time 165 s.
+- MIDI tempo metadata becomes irregular from about 157.091 s onward. Inspect the late section and do not assume a single global scale fixes local timing issues.
+- First-pass evaluator now exists: `src/gcl_transcriber/reference_eval.py` and `scripts/evaluate_reference_midi.py`. It estimates global chroma alignment, maps reference notes onto the audio timeline, then performs one-to-one same-pitch/onset matching and reports precision/recall/F1 plus timing/duration/velocity errors.
+- Evaluator tests are in `tests/test_reference_eval.py`. **They have not yet been confirmed by a completed CI run.** The previous CI on `c2ed4fe` passed 70 pytest tests but Ruff failed only on import order in `tests/test_diagnostics.py`; the import was fixed in `0298d4f`, but that CI run was cancelled after subsequent pushes.
+- The MP3 and MIDI remain conversation/runtime files and must **not** be uploaded to public GitHub without explicit user permission.
+- Next: verify current CI, run the three-model ensemble on the exact COME MY WAY MP3, use the alignment-aware evaluator, inspect local timing/arrangement mismatches, and only then calibrate fusion/arrangement.
+- See `PROJECT_CONTROL/STATUS.md` and `PROJECT_CONTROL/ROADMAP.md` for current implementation and validation state.
+
+---
+
+# CURRENT HANDOFF UPDATE — 2026-12-09
+
+This update supersedes any conflicting older status below.
+
+- Current project: **GIA CAT LINH – AI MUSIC TRANSCRIBER**, branch `development`. Do not touch NARAKA MIDI MASTER.
 - The user's new reference pair is confirmed: `SON TUNG M-TP x TYGA - COME MY WAY - OFFICIAL MUSIC VIDEO.mp3` and `COME_MY_WAY_–_SON_TUNG_M-TP_x_TYGA.mid`. The MIDI is the reference for that MP3.
 - Audio is 234.661 s; MIDI has two piano tracks (980 and 981 notes) and ends at 195.833 s.
 - Preliminary chroma scan suggests an audio lead-in of about 21.0 s at near-1.0 time scale. This is provisional only. Chroma match weakens substantially after about reference-MIDI time 165 s.
