@@ -25,6 +25,7 @@ class MeterCandidate:
 @dataclass(frozen=True)
 class RhythmReport:
     tempo_bpm: float | None
+    tempo_hypotheses: tuple[float, ...]
     beat_times: tuple[float, ...]
     beat_confidence: float
     meter: str | None
@@ -75,7 +76,7 @@ def analyze_rhythm(
     if sample_rate <= 0:
         raise ValueError("sample_rate must be positive")
     if audio.size < int(sample_rate * minimum_duration_seconds):
-        return RhythmReport(None, (), 0.0, None, 0.0, 0.0, (), (
+        return RhythmReport(None, (), (), 0.0, None, 0.0, 0.0, (), (
             "Đoạn âm thanh quá ngắn để xác định nhịp đáng tin cậy.",
         ))
     if float(np.max(np.abs(audio), initial=0.0)) < 1e-7:
@@ -101,7 +102,7 @@ def analyze_rhythm(
     beats = beats[np.isfinite(beats)]
     beats = beats[(beats >= 0.0) & (beats < audio.size / sample_rate)]
     if raw_bpm <= 0.0 or beats.size < 8:
-        return RhythmReport(None, tuple(float(x) for x in beats), 0.0, None, 0.0, 0.0, (), (
+        return RhythmReport(None, (), tuple(float(x) for x in beats), 0.0, None, 0.0, 0.0, (), (
             "Beat tracker không tìm thấy đủ phách ổn định; chưa kết luận BPM hoặc nhịp.",
         ))
 
@@ -118,6 +119,14 @@ def analyze_rhythm(
     beat_confidence = float(np.clip(1.0 - interval_cv, 0.0, 1.0))
     # Preserve a sensible musical pulse while exposing octave ambiguity separately.
     bpm = float(np.clip(60.0 / median_interval, 40.0, 220.0)) if median_interval > 0 else raw_bpm
+    # Beat trackers commonly lock to tactus, half-time or double-time. Keep
+    # plausible octave-related interpretations visible instead of silently
+    # choosing one from a single global estimate.
+    tempo_hypotheses = tuple(sorted({
+        round(value, 1)
+        for value in (bpm, bpm * 0.5, bpm * 2.0, raw_bpm)
+        if 40.0 <= value <= 220.0
+    }))
 
     meter = None
     meter_score = 0.0
@@ -141,6 +150,7 @@ def analyze_rhythm(
         warnings.append("Tempo tracker nằm ngoài dải hiển thị; cần nghe và xác nhận thủ công.")
     return RhythmReport(
         tempo_bpm=bpm,
+        tempo_hypotheses=tempo_hypotheses,
         beat_times=tuple(float(value) for value in beats),
         beat_confidence=beat_confidence,
         meter=meter,
