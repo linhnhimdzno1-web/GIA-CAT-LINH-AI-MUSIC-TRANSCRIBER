@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 import pretty_midi
 
+from .pianist import NoteEvidence, select_melodic_line
+
 
 @dataclass(frozen=True)
 class ChordHypothesis:
@@ -177,6 +179,34 @@ def arrange_source_aware_midi(
             accompaniment_sources.extend(note for note in instrument.notes if note.pitch >= 48)
 
     melody, melody_dupes = _deduplicate(melody_sources)
+    # Dettato may emit simultaneous vocal harmonics/backing events. Keep a
+    # coherent lead contour for the pianist's right hand, using neutral
+    # evidence weights rather than claiming calibrated model confidence.
+    melody_evidence = [
+        NoteEvidence(
+            pitch=note.pitch,
+            start=note.start,
+            end=note.end,
+            confidence=1.0,
+            velocity=note.velocity,
+            salience=1.0,
+            voice="melody",
+        )
+        for note in melody
+        if 45 <= note.pitch <= 88
+    ]
+    melody_path = select_melodic_line(
+        melody_evidence,
+        minimum_pitch=45,
+        maximum_pitch=88,
+        onset_tolerance=0.055,
+        register_center=64.0,
+    )
+    melody_keys = {(note.pitch, round(note.start * 1000)) for note in melody_path}
+    melody = [
+        note for note in melody
+        if (note.pitch, round(note.start * 1000)) in melody_keys
+    ]
     bass, bass_dupes = _deduplicate(bass_sources)
     accompaniment, accompaniment_dupes = _deduplicate(accompaniment_sources)
 
