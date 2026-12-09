@@ -34,7 +34,16 @@ jobs:
             --output-dir artifacts/unblend-vocal-separation \
             --device cpu \
             --chunk-batch-size 1
-      - name: Upload synchronized stems and separation diagnostics
+      - name: Install Dettato for separated-stem recognition
+        run: python -m pip install "dettato==2.0.1"
+      - name: Transcribe vocals and instrumental independently
+        run: |
+          python scripts/smoke_transcribe_dettato_stems.py \
+            --vocals artifacts/unblend-vocal-separation/vocals.wav \
+            --instrumental artifacts/unblend-vocal-separation/instrumental.wav \
+            --output-dir artifacts/unblend-vocal-separation/dettato-stems \
+            --device cpu
+      - name: Upload synchronized stems, MIDI and diagnostics
         uses: actions/upload-artifact@v4
         with:
           name: GIA-CAT-LINH-Unblend-Vocal-Stems
@@ -42,4 +51,6 @@ jobs:
             artifacts/unblend-vocal-separation/vocals.wav
             artifacts/unblend-vocal-separation/instrumental.wav
             artifacts/unblend-vocal-separation/separation_report.json
+            artifacts/unblend-vocal-separation/dettato-stems/*.mid
+            artifacts/unblend-vocal-separation/dettato-stems/*.json
           if-no-files-found: error
