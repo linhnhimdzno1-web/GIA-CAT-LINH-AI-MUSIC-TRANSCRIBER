@@ -3,11 +3,11 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pretty_midi
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from gcl_transcriber.qt_app import PianoRollView
+from gcl_transcriber.qt_app import PianoRollView, WaveformWidget
 
 
 def test_piano_roll_renders_notes_without_starting_inference():
@@ -119,4 +119,27 @@ def test_piano_roll_undo_and_redo_restore_note_edits():
     assert view._midi.instruments[0].notes[0].end == 1.55
 
     view.close()
+    app.processEvents()
+
+
+
+def test_waveform_widget_click_emits_seek_position_and_tracks_playhead():
+    app = QApplication.instance() or QApplication([])
+    widget = WaveformWidget()
+    widget.resize(400, 100)
+    widget.set_waveform([-0.5, -0.2, -0.7], [0.5, 0.2, 0.7], 120.0)
+    requested = []
+    widget.seek_requested.connect(requested.append)
+    widget.show()
+    app.processEvents()
+
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=QPoint(200, 50))
+    assert requested
+    assert abs(requested[-1] - 60.0) < 0.5
+
+    widget.set_position(75.0)
+    assert widget._position == 75.0
+    widget.set_position(150.0)
+    assert widget._position == 120.0
+    widget.close()
     app.processEvents()
