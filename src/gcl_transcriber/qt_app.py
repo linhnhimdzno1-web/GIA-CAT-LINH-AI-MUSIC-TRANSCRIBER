@@ -119,6 +119,7 @@ class PianoRollView(QGraphicsView):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setMinimumHeight(390)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._midi: pretty_midi.PrettyMIDI | None = None
         self._items: list[_PianoNoteItem] = []
         self._instrument_index: int | None = None
@@ -153,6 +154,68 @@ class PianoRollView(QGraphicsView):
         self._press_positions.clear()
         if changed:
             self.midi_edited.emit()
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        if self._midi is None or self.itemAt(event.position().toPoint()) is not None:
+            super().mouseDoubleClickEvent(event)
+            return
+        point = self.mapToScene(event.position().toPoint())
+        pitch = max(
+            self.pitch_low,
+            min(self.pitch_high, self.pitch_high - round(point.y() / ROW_HEIGHT)),
+        )
+        start = max(0.0, round((point.x() / PX_PER_SECOND) / 0.025) * 0.025)
+        track_index = self._instrument_index if self._instrument_index is not None else 0
+        if track_index >= len(self._midi.instruments):
+            super().mouseDoubleClickEvent(event)
+            return
+        note = pretty_midi.Note(
+            velocity=80, pitch=pitch, start=start, end=start + 0.25
+        )
+        self._midi.instruments[track_index].notes.append(note)
+        self._render_midi()
+        self.note_selected.emit(note)
+        self.midi_edited.emit()
+        event.accept()
+
+    def keyPressEvent(self, event) -> None:
+        selected = [item for item in self._items if item.isSelected()]
+        if selected and event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            for item in selected:
+                track = self._midi.instruments[item.track_index]
+                if item.note in track.notes:
+                    track.notes.remove(item.note)
+            self._render_midi()
+            self.midi_edited.emit()
+            event.accept()
+            return
+        if selected and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            semitones = 12 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1
+            if event.key() == Qt.Key.Key_Down:
+                semitones *= -1
+            for item in selected:
+                item.note.pitch = max(
+                    0, min(127, item.note.pitch + semitones)
+                )
+                item.setPos(
+                    item.pos().x(),
+                    (item.pitch_high - item.note.pitch) * ROW_HEIGHT,
+                )
+                item.setToolTip(
+                    f"{pretty_midi.note_number_to_name(item.note.pitch)}  "
+                    f"{item.note.start:.3f}s – {item.note.end:.3f}s  "
+                    f"velocity {item.note.velocity}"
+                )
+            self.note_selected.emit(selected[-1].note)
+            self.midi_edited.emit()
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_A and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            for item in self._items:
+                item.setSelected(True)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def set_midi(self, midi: pretty_midi.PrettyMIDI | None) -> None:
         self._midi = midi
@@ -319,7 +382,7 @@ class StudioWindow(QMainWindow):
         self.track_selector.currentIndexChanged.connect(self._change_track_filter)
         piano_header.addWidget(QLabel("Bè:"))
         piano_header.addWidget(self.track_selector)
-        piano_header.addWidget(QLabel("Kéo nốt để chỉnh cao độ/vị trí • Ctrl + click chọn nhiều"))
+        piano_header.addWidget(QLabel("Double-click thêm nốt • Delete xóa • ↑/↓ chuyển cung • Ctrl + click chọn nhiều"))
         center_layout.addLayout(piano_header)
         self.piano_roll = PianoRollView()
         self.piano_roll.note_selected.connect(self._show_selected_note)
