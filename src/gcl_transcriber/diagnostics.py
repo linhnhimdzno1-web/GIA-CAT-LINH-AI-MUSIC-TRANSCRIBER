@@ -76,6 +76,10 @@ def _track_summary(
         },
         "peak_polyphony": _max_polyphony(notes),
         "same_pitch_retriggers_within_120ms": _retrigger_count(notes),
+        "same_pitch_retrigger_ratio": round(_retrigger_count(notes) / max(len(notes), 1), 3),
+        "velocity_spread_p90_p10": round(
+            float(np.percentile(velocities, 90) - np.percentile(velocities, 10)), 1
+        ),
     }
 
 
@@ -125,6 +129,21 @@ def summarize_midi_structure(
         if short_ratio > 0.60:
             warnings.append(
                 f"{label}: {short_ratio:.0%} nốt ngắn hơn 80 ms; cần kiểm tra lỗi bắt transient."
+            )
+        elif len(track["note_duration_seconds"]) and short_ratio >= 0.20:
+            warnings.append(
+                f"{label}: {short_ratio:.0%} nốt ngắn hơn 80 ms; tỷ lệ cao, cần rà soát độ dài nốt."
+            )
+        retrigger_ratio = float(track["same_pitch_retrigger_ratio"])
+        if retrigger_ratio >= 0.18:
+            warnings.append(
+                f"{label}: {retrigger_ratio:.0%} số nốt có lần đánh lại cùng cao độ trong 120 ms; "
+                "cần phân biệt nốt lặp thật với lỗi tách nốt."
+            )
+        if len(notes) >= 12 and float(track["velocity_spread_p90_p10"]) <= 4.0:
+            warnings.append(
+                f"{label}: dynamics gần như phẳng (độ chênh velocity P90–P10 ≤ 4); "
+                "cần kiểm tra sắc thái biểu cảm."
             )
         if median_velocity >= 115 or median_velocity <= 25:
             warnings.append(
