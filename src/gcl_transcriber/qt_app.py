@@ -840,6 +840,25 @@ class StudioWindow(QMainWindow):
         self.progress.setFormat("Phân tích hoàn tất • Đã xác minh MIDI")
         self.statusBar().showMessage("Hoàn tất phân tích ensemble.")
         theory_lines = []
+        if result.rhythm is not None:
+            rhythm = result.rhythm
+            bpm_text = (
+                f"Tempo: {rhythm.tempo_bpm:.1f} BPM"
+                if rhythm.tempo_bpm is not None else "Tempo: chưa xác định"
+            )
+            meter_text = (
+                f"  •  Nhịp: {rhythm.meter}"
+                if rhythm.meter else "  •  Số chỉ nhịp: chưa đủ bằng chứng"
+            )
+            theory_lines.append(
+                bpm_text + meter_text
+                + f"  •  Độ ổn định phách: {rhythm.beat_confidence:.0%}"
+            )
+            if rhythm.meter_alternatives:
+                theory_lines.append(
+                    "Nhịp thay thế: " + ", ".join(rhythm.meter_alternatives)
+                )
+            theory_lines.extend(rhythm.warnings)
         if result.music_theory is not None:
             theory = result.music_theory
             key_text = (
