@@ -80,7 +80,7 @@ def analyze_rhythm(
             "Đoạn âm thanh quá ngắn để xác định nhịp đáng tin cậy.",
         ))
     if float(np.max(np.abs(audio), initial=0.0)) < 1e-7:
-        return RhythmReport(None, (), 0.0, None, 0.0, 0.0, (), (
+        return RhythmReport(None, (), (), 0.0, None, 0.0, 0.0, (), (
             "Không có tín hiệu đủ mạnh để theo dõi nhịp.",
         ))
 
