@@ -885,6 +885,23 @@ class StudioWindow(QMainWindow):
                     "(giả thuyết, không phải nhãn cấu trúc chắc chắn)"
                 )
             theory_lines.extend(phrase_report.warnings)
+        if result.section_analysis is not None:
+            section_report = result.section_analysis
+            theory_lines.append(
+                f"Cấu trúc toàn bài: {len(section_report.sections)} vùng • "
+                f"{len(section_report.candidate_boundaries)} ranh giới nghi vấn"
+            )
+            for section in section_report.sections[:8]:
+                repeat = (
+                    f" • nhóm lặp {section.recurrence_group + 1}"
+                    if section.recurrence_group is not None else ""
+                )
+                theory_lines.append(
+                    f"Vùng {section.index + 1}: {section.start:.1f}–{section.end:.1f}s"
+                    f" • năng lượng {section.energy:.3f}"
+                    f" • mật độ nốt {section.note_density:.1f}/s{repeat}"
+                )
+            theory_lines.extend(section_report.warnings)
         if result.music_theory is not None:
             theory = result.music_theory
             key_text = (
