@@ -1,7 +1,7 @@
 """Phrase- and beat-aware velocity shaping for source-derived piano parts.
 
 Pitch and timing are intentionally immutable here. The pass adds only restrained
-performance dynamics from the audio beat grid and detected phrase boundaries.
+performance dynamics from the audio beat grid and detected phrase boundaries, with a firmer attack curve.
 """
 from __future__ import annotations
 
@@ -24,9 +24,15 @@ def apply_musical_dynamics(
     beat_times: np.ndarray,
     *,
     phrase_gap_seconds: float = 0.42,
-    max_velocity_change: int = 7,
+    max_velocity_change: int = 10,
 ) -> DynamicsReport:
-    """Apply subtle beat/phrase accents without changing any note pitch or time."""
+    """Give piano notes a firmer attack with controlled metrical accents.
+
+    A small baseline lift sharpens every onset; stronger downbeats and phrase
+    re-entries receive extra emphasis. Off-beats are restrained so the result
+    stays punchy without turning every note into an equal-volume hammer strike.
+    Pitch and note timing are never changed here.
+    """
     beats = np.asarray(beat_times, dtype=float).reshape(-1)
     beats = beats[np.isfinite(beats)]
     beats.sort()
@@ -49,13 +55,14 @@ def apply_musical_dynamics(
         previous_end: float | None = None
         for note in ordered:
             original = int(note.velocity)
-            delta = 0
+            # Gentle attack lift on every note; the beat grid adds hierarchy.
+            delta = 2
             beat_index = int(np.argmin(np.abs(beats - note.start)))
             beat_distance = abs(float(beats[beat_index]) - note.start)
             if beat_distance <= beat_period * 0.22:
                 # A detected beat is stronger than an inferred subdivision.
                 phase = beat_index % 4
-                delta += 4 if phase == 0 else (2 if phase == 2 else 0)
+                delta += 6 if phase == 0 else (3 if phase == 2 else 0)
                 beat_accents += 1
             elif beat_distance <= beat_period * 0.48:
                 delta -= 2
