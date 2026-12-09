@@ -193,24 +193,18 @@ class PianoRollView(QGraphicsView):
             semitones = 12 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1
             if event.key() == Qt.Key.Key_Down:
                 semitones *= -1
+            selected_note = selected[-1].note
             for item in selected:
-                item.note.pitch = max(
-                    0, min(127, item.note.pitch + semitones)
-                )
-                item.setPos(
-                    item.pos().x(),
-                    (item.pitch_high - item.note.pitch) * ROW_HEIGHT,
-                )
-                item.setToolTip(
-                    f"{pretty_midi.note_number_to_name(item.note.pitch)}  "
-                    f"{item.note.start:.3f}s – {item.note.end:.3f}s  "
-                    f"velocity {item.note.velocity}"
-                )
-            self.note_selected.emit(selected[-1].note)
+                item.note.pitch = max(0, min(127, item.note.pitch + semitones))
+            self._render_midi()
+            self.note_selected.emit(selected_note)
             self.midi_edited.emit()
             event.accept()
             return
-        if event.key() == Qt.Key.Key_A and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+        if (
+            event.key() == Qt.Key.Key_A
+            and event.modifiers() & Qt.KeyboardModifier.ControlModifier
+        ):
             for item in self._items:
                 item.setSelected(True)
             event.accept()
