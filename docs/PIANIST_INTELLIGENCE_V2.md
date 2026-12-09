@@ -26,7 +26,7 @@ Dettato is deliberately evaluated before it is allowed to feed the final arrange
 
 The first practical experiment is **Unblend 1.0.2 + Mel-Band RoFormer Kim**, which separates synchronized `vocals` and `other/instrumental` stems. Unblend requires Python 3.11+ and PyTorch 2.13+/TorchAudio 2.11+, whereas the legacy app runtime is pinned to an older PyTorch family. Therefore this first adapter runs as a separate worker process/environment; do not install it into the main application environment. The model registry declares this checkpoint MIT; other Unblend model weights are not all licensed for redistribution.
 
-This two-stem split is deliberate: remove the vocal source before asking music models to recognize the instrumental arrangement. The next step is to transcribe vocals and instrumental stems independently, preserving each stem's provenance. Do not claim a piano stem from this model: it only outputs vocals/other.
+This two-stem split is deliberate: remove the vocal source before asking music models to recognize the instrumental arrangement. The next step is to transcribe vocals and instrumental stems independently, preserving each stem's provenance. The evaluation script `scripts/smoke_transcribe_dettato_stems.py` runs Dettato separately on both outputs, exports separate MIDI files, and creates a source-labelled combined MIDI. Do not claim a piano stem from this model: it only outputs vocals/other.
 
 For the reference GTX 1660 Ti (Turing, compute capability 7.5), the Windows worker uses an isolated Python 3.12 environment with PyTorch 2.13.0 + CUDA 12.6 and TorchAudio 2.11.0. PyTorch 2.13 publishes CUDA 12.6 wheels and includes Turing support; the CUDA 12.6 Windows driver floor is 560.76, below the user-provided 560.94 driver. The first local GPU run must still confirm CUDA availability and peak VRAM. The install helper is `scripts/install_unblend_worker_windows.ps1`; its environment lives under `.unblend-worker` and must never overwrite the main Studio Python environment. The CPU-only GitHub Actions worker is used for reproducible separation testing, not as a target-PC speed benchmark.
 
@@ -69,10 +69,11 @@ This borrows the principle of audio-feedback MIDI refinement used by current res
 ## First evaluation gates
 
 1. Run Dettato and V1 on exactly the same committed MP3.
-2. Inspect note density, register, duration distribution, repeated attacks, polyphony, track roles, velocity spread and whole-song coverage.
-3. Render both MIDI files to audio and perform a blind A/B listening comparison against the source.
-4. Only after the challenger proves better on this song do we integrate it as a production source.
-5. Then test source separation + specialist per-stem transcription. Do not change the GUI or remove the current Piano Roll / report while the audio engine is being replaced.
+2. Run Unblend vocal separation; verify both stems have valid full-song duration and inspect mixture-reconstruction diagnostics.
+3. Run Dettato independently on the vocals and instrumental stems. Keep track names and stem provenance.
+4. Inspect note density, register, duration distribution, repeated attacks, polyphony, track roles, velocity spread and whole-song coverage.
+5. Render V1 and source-aware MIDI candidates to the same piano sound and perform an A/B listening comparison against the source.
+6. Only after the source-aware candidate demonstrates a real listening improvement do we integrate it as a production engine. Do not change the GUI or remove the current Piano Roll / report while the audio engine is being replaced.
 
 ## Hardware and licensing constraints
 
@@ -85,6 +86,7 @@ This borrows the principle of audio-feedback MIDI refinement used by current res
 ## Research references
 
 - Dettato: https://github.com/kobimusic/dettato
+- Unblend stem + per-stem Dettato experiments: `scripts/smoke_separate_vocals_unblend.py`, `scripts/smoke_transcribe_dettato_stems.py`, `.github/workflows/unblend-vocal-separation.yml`
 - Unblend / Mel-Band RoFormer Kim: https://github.com/Ryan5453/unblend
 - PyTorch 2.13 release compatibility: https://github.com/pytorch/pytorch/blob/main/RELEASE.md
 - Tsumugi: https://github.com/anime-song/tsumugi
