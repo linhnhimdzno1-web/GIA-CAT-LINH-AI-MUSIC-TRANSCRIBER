@@ -957,7 +957,8 @@ class StudioWindow(QMainWindow):
                     if section.recurrence_group is not None else ""
                 )
                 theory_lines.append(
-                    f"Vùng {section.index + 1}: {section.start:.1f}–{section.end:.1f}s"                    f" • năng lượng {section.energy:.3f}"
+                    f"Vùng {section.index + 1}: {section.start:.1f}–{section.end:.1f}s"
+                    f" • năng lượng {section.energy:.3f}"
                     f" • mật độ nốt {section.note_density:.1f}/s{repeat}"
                 )
             theory_lines.extend(section_report.warnings)
