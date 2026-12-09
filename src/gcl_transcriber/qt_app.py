@@ -1,0 +1,599 @@
+"""Qt-based professional desktop workspace for GIA CAT LINH AI Music Transcriber.
+
+The inference core remains UI-independent. Long-running inference executes in a
+QThread; the editor manipulates the current MIDI object and writes verified
+snapshots for preview, project save and export.
+"""
+from __future__ import annotations
+
+import shutil
+import sys
+from pathlib import Path
+
+import pretty_midi
+from PySide6.QtCore import QObject, QPointF, Qt, QThread, Signal
+from PySide6.QtGui import QAction, QColor, QBrush, QFont, QPen
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QFrame,
+    QGraphicsRectItem,
+    QGraphicsScene,
+    QGraphicsView,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSplitter,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .diagnostics import summarize_midi_structure
+from .gui import _WindowsMciPlayer
+from .project import open_project, save_project
+from .transcription import TranscriptionResult, transcribe_audio
+
+APP_BG = "#08111f"
+PANEL = "#101d2e"
+PANEL_ALT = "#14253a"
+BORDER = "#263b53"
+TEXT = "#e8f0fa"
+MUTED = "#91a6bd"
+TEAL = "#36d6c4"
+GOLD = "#e7c27a"
+PITCH_LOW = 28
+PITCH_HIGH = 96
+PX_PER_SECOND = 14.0
+ROW_HEIGHT = 13.0
+
+
+class _TranscriptionWorker(QObject):
+    finished = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, audio_path: Path, output_path: Path) -> None:
+        super().__init__()
+        self.audio_path = audio_path
+        self.output_path = output_path
+
+    def run(self) -> None:
+        try:
+            result = transcribe_audio(
+                self.audio_path, self.output_path,
+                level="balanced", use_chords=False, backend="ensemble",
+            )
+            self.finished.emit(result)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class _PianoNoteItem(QGraphicsRectItem):
+    def __init__(self, note: pretty_midi.Note, on_change, on_select) -> None:
+        super().__init__(0, 0, max(8.0, (note.end - note.start) * PX_PER_SECOND), ROW_HEIGHT - 2)
+        self.note = note
+        self.on_change = on_change
+        self.on_select = on_select
+        self.setBrush(QBrush(QColor("#35bdb4" if note.pitch >= 60 else "#d6ad68")))
+        self.setPen(QPen(QColor("#b8f7eb"), 0.7))
+        self.setFlags(
+            QGraphicsRectItem.GraphicsItemFlag.ItemIsMovable
+            | QGraphicsRectItem.GraphicsItemFlag.ItemIsSelectable
+            | QGraphicsRectItem.GraphicsItemFlag.ItemSendsGeometryChanges
+        )
+        self.setPos(note.start * PX_PER_SECOND, (PITCH_HIGH - note.pitch) * ROW_HEIGHT)
+        self.setToolTip(
+            f"{pretty_midi.note_number_to_name(note.pitch)}  "
+            f"{note.start:.3f}s – {note.end:.3f}s  velocity {note.velocity}"
+        )
+
+    def mousePressEvent(self, event) -> None:
+        self.on_select(self.note)
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        super().mouseReleaseEvent(event)
+        x = max(0.0, self.pos().x())
+        y = min((PITCH_HIGH - PITCH_LOW) * ROW_HEIGHT, max(0.0, self.pos().y()))
+        pitch = max(PITCH_LOW, min(PITCH_HIGH, PITCH_HIGH - round(y / ROW_HEIGHT)))
+        start = round((x / PX_PER_SECOND) / 0.025) * 0.025
+        duration = max(0.06, self.note.end - self.note.start)
+        self.note.pitch = pitch
+        self.note.start = start
+        self.note.end = start + duration
+        self.setPos(start * PX_PER_SECOND, (PITCH_HIGH - pitch) * ROW_HEIGHT)
+        self.setBrush(QBrush(QColor("#35bdb4" if pitch >= 60 else "#d6ad68")))
+        self.on_change()
+
+
+class PianoRollView(QGraphicsView):
+    note_selected = Signal(object)
+    midi_edited = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setScene(QGraphicsScene(self))
+        self.setBackgroundBrush(QColor("#091321"))
+        self.setRenderHint(self.renderHints())
+        self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setMinimumHeight(390)
+        self._midi: pretty_midi.PrettyMIDI | None = None
+        self._items: list[_PianoNoteItem] = []
+
+    def set_midi(self, midi: pretty_midi.PrettyMIDI | None) -> None:
+        self._midi = midi
+        self._items.clear()
+        scene = self.scene()
+        scene.clear()
+        if midi is None:
+            scene.setSceneRect(0, 0, 1200, 900)
+            return
+        duration = max(30.0, midi.get_end_time() + 3.0)
+        width = duration * PX_PER_SECOND
+        height = (PITCH_HIGH - PITCH_LOW + 1) * ROW_HEIGHT
+        for pitch in range(PITCH_LOW, PITCH_HIGH + 1):
+            y = (PITCH_HIGH - pitch) * ROW_HEIGHT
+            if pitch % 12 in (1, 3, 6, 8, 10):
+                scene.addRect(0, y, width, ROW_HEIGHT, QPen(Qt.PenStyle.NoPen),
+                              QBrush(QColor("#0d1a2a")))
+            if pitch % 12 == 0:
+                scene.addLine(0, y, width, y, QPen(QColor("#2c425b"), 0.8))
+            if pitch % 12 == 0:
+                label = scene.addText(pretty_midi.note_number_to_name(pitch))
+                label.setDefaultTextColor(QColor("#a6bbd0"))
+                label.setPos(2, y - 1)
+        for second in range(int(duration) + 1):
+            x = second * PX_PER_SECOND
+            scene.addLine(x, 0, x, height, QPen(QColor("#1d3047"), 0.7))
+        for instrument in midi.instruments:
+            for note in instrument.notes:
+                item = _PianoNoteItem(note, self.midi_edited.emit, self.note_selected.emit)
+                scene.addItem(item)
+                self._items.append(item)
+        scene.setSceneRect(0, 0, width, height)
+
+    def select_all_notes(self) -> None:
+        for item in self._items:
+            item.setSelected(True)
+
+
+class StudioWindow(QMainWindow):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("GIA CAT LINH — AI MUSIC TRANSCRIBER")
+        self.resize(1500, 940)
+        self.setMinimumSize(1120, 720)
+        self.audio_path: Path | None = None
+        self.midi_path: Path | None = None
+        self.midi: pretty_midi.PrettyMIDI | None = None
+        self.result: TranscriptionResult | None = None
+        self._thread: QThread | None = None
+        self._worker: _TranscriptionWorker | None = None
+        self._player: _WindowsMciPlayer | None = None
+        self._build_ui()
+        self._apply_style()
+        self._build_menu()
+        self.setStatusBar(QStatusBar())
+        self.statusBar().showMessage("Sẵn sàng • Local-first • Collaborative AI Ensemble")
+
+    def _build_ui(self) -> None:
+        root = QWidget()
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(18, 14, 18, 14)
+        outer.setSpacing(12)
+
+        header = QFrame()
+        header.setObjectName("header")
+        header_layout = QHBoxLayout(header)
+        brand = QVBoxLayout()
+        title = QLabel("GIA CAT LINH")
+        title.setObjectName("brand")
+        subtitle = QLabel("AI MUSIC TRANSCRIBER     /     PIANIST INTELLIGENCE")
+        subtitle.setObjectName("subtitle")
+        brand.addWidget(title)
+        brand.addWidget(subtitle)
+        header_layout.addLayout(brand)
+        header_layout.addStretch(1)
+        self.file_label = QLabel("Chưa có bản nhạc")
+        self.file_label.setObjectName("fileLabel")
+        header_layout.addWidget(self.file_label, 1)
+        self.open_button = self._button("MỞ AUDIO", self.open_audio, primary=True)
+        self.analyze_button = self._button("PHÂN TÍCH AI", self.start_analysis, primary=True)
+        self.analyze_button.setEnabled(False)
+        header_layout.addWidget(self.open_button)
+        header_layout.addWidget(self.analyze_button)
+        outer.addWidget(header)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setTextVisible(True)
+        self.progress.setFormat("Sẵn sàng phân tích")
+        outer.addWidget(self.progress)
+
+        split = QSplitter(Qt.Orientation.Horizontal)
+        left = self._panel("COLLABORATIVE AI ENSEMBLE")
+        left.setMinimumWidth(225)
+        left.setMaximumWidth(290)
+        left_layout = left.layout()
+        left_layout.addWidget(self._model_card("01  YOURMT3+", "Phân tích đa nhạc cụ"))
+        left_layout.addWidget(self._model_card("02  BASIC PITCH", "Bắt nốt và đường cao độ"))
+        left_layout.addWidget(self._model_card("03  TRANSKUN V2", "Phân tích piano đa âm"))
+        left_layout.addSpacing(12)
+        left_layout.addWidget(self._section_label("MUSICAL INTELLIGENCE"))
+        self.tempo_value = self._metric("TEMPO", "— BPM")
+        self.duration_value = self._metric("SOURCE LENGTH", "—")
+        self.note_value = self._metric("EXPORTED NOTES", "—")
+        left_layout.addWidget(self.tempo_value)
+        left_layout.addWidget(self.duration_value)
+        left_layout.addWidget(self.note_value)
+        left_layout.addStretch(1)
+        left_layout.addWidget(self._button("PHÁT AUDIO GỐC", self.play_audio))
+        left_layout.addWidget(self._button("PHÁT MIDI HIỆN TẠI", self.play_midi))
+        left_layout.addWidget(self._button("LƯU DỰ ÁN", self.save_session))
+        left_layout.addWidget(self._button("XUẤT MIDI", self.export_midi))
+
+        center = QWidget()
+        center_layout = QVBoxLayout(center)
+        center_layout.setContentsMargins(10, 0, 10, 0)
+        center_layout.setSpacing(8)
+        timeline = QFrame()
+        timeline.setObjectName("timeline")
+        timeline_layout = QVBoxLayout(timeline)
+        timeline_layout.addWidget(self._section_label("SOURCE TIMELINE  /  FULL-SONG STRUCTURE"))
+        self.timeline_label = QLabel("Mở audio để bắt đầu • Giữ nguyên intro, thân bài và ending")
+        self.timeline_label.setObjectName("timelineText")
+        timeline_layout.addWidget(self.timeline_label)
+        center_layout.addWidget(timeline)
+        piano_header = QHBoxLayout()
+        piano_header.addWidget(self._section_label("PIANO ROLL"))
+        piano_header.addStretch(1)
+        piano_header.addWidget(QLabel("Kéo nốt để chỉnh cao độ và vị trí • Chọn nhiều nốt bằng khung kéo"))
+        center_layout.addLayout(piano_header)
+        self.piano_roll = PianoRollView()
+        self.piano_roll.note_selected.connect(self._show_selected_note)
+        self.piano_roll.midi_edited.connect(self._save_edited_midi)
+        center_layout.addWidget(self.piano_roll, 1)
+        self.selection_label = QLabel("Chưa chọn nốt")
+        self.selection_label.setObjectName("selection")
+        center_layout.addWidget(self.selection_label)
+
+        right = self._panel("NOTE INSPECTOR")
+        right.setMinimumWidth(190)
+        right.setMaximumWidth(250)
+        self.inspector = QLabel("Chọn một nốt trong Piano Roll để xem thông tin.")
+        self.inspector.setWordWrap(True)
+        self.inspector.setObjectName("inspector")
+        right.layout().addWidget(self.inspector)
+        right.layout().addSpacing(16)
+        right.layout().addWidget(self._section_label("ARRANGEMENT POLICY"))
+        policy = QLabel(
+            "FAITHFUL TO SOURCE\n\n"
+            "• Giữ nguyên toàn bộ timeline\n"
+            "• Không tự thêm climax/fill\n"
+            "• Không biến transient thành nốt piano\n"
+            "• Đệm suy luận ở mức thận trọng"
+        )
+        policy.setWordWrap(True)
+        policy.setObjectName("policy")
+        right.layout().addWidget(policy)
+        right.layout().addStretch(1)
+
+        split.addWidget(left)
+        split.addWidget(center)
+        split.addWidget(right)
+        split.setStretchFactor(0, 0)
+        split.setStretchFactor(1, 1)
+        split.setStretchFactor(2, 0)
+        outer.addWidget(split, 1)
+
+        report = QFrame()
+        report.setObjectName("report")
+        report_layout = QVBoxLayout(report)
+        report_layout.addWidget(self._section_label("ANALYSIS REPORT"))
+        self.report_label = QLabel("Báo cáo cấu trúc MIDI sẽ xuất hiện sau khi phân tích.")
+        self.report_label.setWordWrap(True)
+        self.report_label.setObjectName("reportText")
+        report_layout.addWidget(self.report_label)
+        outer.addWidget(report)
+        self.setCentralWidget(root)
+
+    def _apply_style(self) -> None:
+        self.setStyleSheet(f"""
+            QMainWindow, QWidget {{ background:{APP_BG}; color:{TEXT}; font-family:'Segoe UI'; font-size:10pt; }}
+            #header {{ background:{PANEL_ALT}; border:1px solid {BORDER}; border-radius:12px; }}
+            #brand {{ color:{TEAL}; font-size:25pt; font-weight:800; letter-spacing:2px; }}
+            #subtitle {{ color:{MUTED}; font-size:8pt; letter-spacing:1px; }}
+            #fileLabel {{ color:#c4d4e5; padding:8px; }}
+            #panel {{ background:{PANEL}; border:1px solid {BORDER}; border-radius:10px; }}
+            #section {{ color:{TEAL}; font-size:9pt; font-weight:700; letter-spacing:1px; }}
+            #metric {{ background:{PANEL_ALT}; border:1px solid {BORDER}; border-radius:7px; padding:8px; }}
+            #metricTitle {{ color:{MUTED}; font-size:8pt; }}
+            #metricValue {{ color:{GOLD}; font-size:15pt; font-weight:700; }}
+            #timeline, #report {{ background:{PANEL}; border:1px solid {BORDER}; border-radius:9px; padding:5px; }}
+            #timelineText, #reportText {{ color:#c4d4e5; }}
+            #selection {{ color:{GOLD}; padding:5px; }}
+            #inspector, #policy {{ background:{PANEL_ALT}; border:1px solid {BORDER}; border-radius:8px; padding:10px; }}
+            QPushButton {{ background:#1a3048; color:{TEXT}; border:1px solid #35516d; border-radius:7px; padding:9px 13px; font-weight:600; }}
+            QPushButton:hover {{ background:#24445f; border-color:{TEAL}; }}
+            QPushButton:disabled {{ color:#64778a; background:#172536; border-color:#26384b; }}
+            QProgressBar {{ background:{PANEL}; color:{TEXT}; border:1px solid {BORDER}; border-radius:5px; height:16px; text-align:center; }}
+            QProgressBar::chunk {{ background:{TEAL}; border-radius:4px; }}
+            QStatusBar {{ color:{MUTED}; }}
+            QSplitter::handle {{ background:{BORDER}; width:3px; }}
+        """)
+
+    def _build_menu(self) -> None:
+        file_menu = self.menuBar().addMenu("Tệp")
+        for label, callback in (
+            ("Mở audio…", self.open_audio),
+            ("Mở dự án…", self.open_session),
+            ("Lưu dự án…", self.save_session),
+            ("Xuất MIDI…", self.export_midi),
+        ):
+            action = QAction(label, self)
+            action.triggered.connect(callback)
+            file_menu.addAction(action)
+
+    def _button(self, label: str, callback, primary: bool = False) -> QPushButton:
+        button = QPushButton(label)
+        button.clicked.connect(callback)
+        if primary:
+            button.setStyleSheet(
+                f"background:{TEAL}; color:#06141d; border:0; font-weight:800; padding:11px 16px;"
+            )
+        return button
+
+    def _panel(self, title: str) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName("panel")
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(12, 14, 12, 12)
+        layout.setSpacing(9)
+        layout.addWidget(self._section_label(title))
+        return frame
+
+    def _section_label(self, text: str) -> QLabel:
+        label = QLabel(text)
+        label.setObjectName("section")
+        return label
+
+    def _model_card(self, name: str, description: str) -> QFrame:
+        card = QFrame()
+        card.setObjectName("metric")
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(8, 7, 8, 7)
+        title = QLabel(name)
+        title.setStyleSheet(f"color:{GOLD};font-weight:800;")
+        detail = QLabel(description + "\nChờ phân tích")
+        detail.setObjectName("metricTitle")
+        layout.addWidget(title)
+        layout.addWidget(detail)
+        return card
+
+    def _metric(self, title: str, value: str) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName("metric")
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(8, 6, 8, 6)
+        name = QLabel(title)
+        name.setObjectName("metricTitle")
+        value_label = QLabel(value)
+        value_label.setObjectName("metricValue")
+        layout.addWidget(name)
+        layout.addWidget(value_label)
+        frame.value_label = value_label
+        return frame
+
+    def _set_metric(self, frame: QFrame, value: str) -> None:
+        frame.value_label.setText(value)
+
+    def open_audio(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Chọn tệp âm thanh", "",
+            "Audio (*.mp3 *.wav *.flac *.m4a *.ogg *.aiff);;All files (*)",
+        )
+        if not name:
+            return
+        self.audio_path = Path(name)
+        self.midi_path = None
+        self.midi = None
+        self.result = None
+        self.piano_roll.set_midi(None)
+        self.file_label.setText(self.audio_path.name)
+        self.timeline_label.setText(f"NGUỒN: {self.audio_path.name}  •  Toàn bộ bản ghi sẽ được giữ nguyên")
+        self.analyze_button.setEnabled(True)
+        self.report_label.setText("Đã nạp audio. Sẵn sàng chạy đủ ba mô hình AI.")
+        self.statusBar().showMessage("Đã nạp nguồn âm thanh.")
+
+    def start_analysis(self) -> None:
+        if self.audio_path is None or self._thread is not None:
+            return
+        output = self.audio_path.with_name(self.audio_path.stem + "_GiaCatLinh.mid")
+        self.analyze_button.setEnabled(False)
+        self.open_button.setEnabled(False)
+        self.progress.setRange(0, 0)
+        self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
+        self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
+        self._thread = QThread(self)
+        self._worker = _TranscriptionWorker(self.audio_path, output)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.finished.connect(self._analysis_finished)
+        self._worker.failed.connect(self._analysis_failed)
+        self._worker.finished.connect(self._thread.quit)
+        self._worker.failed.connect(self._thread.quit)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._clear_worker)
+        self._thread.start()
+
+    def _clear_worker(self) -> None:
+        self._thread = None
+        self._worker = None
+        self.open_button.setEnabled(True)
+        self.analyze_button.setEnabled(self.audio_path is not None)
+
+    def _analysis_finished(self, result: TranscriptionResult) -> None:
+        self.result = result
+        self.midi_path = result.midi_path
+        self._load_midi(result.midi_path)
+        self.progress.setRange(0, 100)
+        self.progress.setValue(100)
+        self.progress.setFormat("Phân tích hoàn tất • Đã xác minh MIDI")
+        self.statusBar().showMessage("Hoàn tất phân tích ensemble.")
+        self.report_label.setText(
+            f"Backend: {result.backend}  •  {result.detected_notes:,} nốt bằng chứng  •  "
+            f"{result.exported_notes:,} nốt xuất  •  {result.detected_chords} hợp âm  •  "
+            f"{result.duration_seconds:.1f}s\n" + "\n".join(result.warnings)
+        )
+
+    def _analysis_failed(self, message: str) -> None:
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setFormat("Phân tích thất bại • Không xuất bản kết quả một phần")
+        self.statusBar().showMessage("Ensemble thất bại.")
+        QMessageBox.critical(self, "Không thể hoàn tất phân tích", message)
+
+    def _load_midi(self, path: Path) -> None:
+        self.midi = pretty_midi.PrettyMIDI(str(path))
+        self.piano_roll.set_midi(self.midi)
+        self._set_metric(self.tempo_value, f"{self.midi.estimate_tempi()[0]:.1f} BPM")
+        self._set_metric(self.duration_value, f"{self.midi.get_end_time():.1f}s")
+        self._set_metric(self.note_value, str(sum(len(t.notes) for t in self.midi.instruments)))
+        if self.audio_path:
+            self.timeline_label.setText(
+                f"{self.audio_path.name}  •  {self.midi.get_end_time():.1f}s MIDI  •  "
+                "Chỉnh sửa không phá hủy"
+            )
+        diagnostics, warnings = summarize_midi_structure(
+            self.midi, max(self.midi.get_end_time(), 0.1)
+        )
+        self.report_label.setText(
+            f"Tracks: {diagnostics['midi_tracks']}  •  Pitch: "
+            f"{diagnostics['pitch_min']}–{diagnostics['pitch_max']}  •  "
+            f"Warnings: {len(warnings)}\n" + "\n".join(warnings or ["Không có cảnh báo cấu trúc."])
+        )
+
+    def _show_selected_note(self, note: pretty_midi.Note) -> None:
+        name = pretty_midi.note_number_to_name(note.pitch)
+        self.inspector.setText(
+            f"NOTE\n\n{name}  (MIDI {note.pitch})\n\n"
+            f"Start: {note.start:.3f}s\nEnd: {note.end:.3f}s\n"
+            f"Duration: {note.end - note.start:.3f}s\nVelocity: {note.velocity}\n\n"
+            "Kéo nốt trên Piano Roll để thay đổi cao độ hoặc vị trí."
+        )
+        self.selection_label.setText(f"Đang chọn: {name}  •  {note.start:.3f}s  •  velocity {note.velocity}")
+
+    def _save_edited_midi(self) -> None:
+        if self.midi is None or self.midi_path is None:
+            return
+        self.midi.write(str(self.midi_path))
+        self._set_metric(self.note_value, str(sum(len(t.notes) for t in self.midi.instruments)))
+        self.statusBar().showMessage("Đã lưu thay đổi Piano Roll vào MIDI hiện tại.", 2500)
+
+    def _ensure_player(self) -> _WindowsMciPlayer:
+        if self._player is None:
+            self._player = _WindowsMciPlayer()
+        return self._player
+
+    def play_audio(self) -> None:
+        if self.audio_path is None:
+            return
+        try:
+            self._ensure_player().play(self.audio_path)
+        except Exception as exc:
+            QMessageBox.warning(self, "Phát audio", str(exc))
+
+    def play_midi(self) -> None:
+        if self.midi_path is None or not self.midi_path.is_file():
+            QMessageBox.information(self, "Phát MIDI", "Hãy phân tích hoặc mở một dự án có MIDI trước.")
+            return
+        try:
+            self._save_edited_midi()
+            self._ensure_player().play(self.midi_path, midi=True)
+        except Exception as exc:
+            QMessageBox.warning(self, "Phát MIDI", str(exc))
+
+    def save_session(self) -> None:
+        if self.audio_path is None:
+            QMessageBox.information(self, "Lưu dự án", "Hãy mở audio trước.")
+            return
+        name, _ = QFileDialog.getSaveFileName(self, "Lưu dự án", "", "GCL Project (*.gclproj)")
+        if not name:
+            return
+        try:
+            if self.midi is not None:
+                self._save_edited_midi()
+            path = save_project(
+                name, audio_path=self.audio_path, midi_path=self.midi_path,
+                settings={"backend": "ensemble", "arrangement": "faithful_to_source"},
+            )
+            self.statusBar().showMessage(f"Đã lưu dự án: {path}")
+        except Exception as exc:
+            QMessageBox.critical(self, "Lưu dự án thất bại", str(exc))
+
+    def open_session(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(self, "Mở dự án", "", "GCL Project (*.gclproj)")
+        if not name:
+            return
+        try:
+            session = open_project(name)
+            self.audio_path = session.audio_path
+            self.midi_path = session.midi_path
+            self.file_label.setText(Path(name).name)
+            self.analyze_button.setEnabled(self.midi_path is None)
+            if self.midi_path:
+                self._load_midi(self.midi_path)
+            else:
+                self.piano_roll.set_midi(None)
+            self.timeline_label.setText(f"DỰ ÁN: {Path(name).name}")
+            self.statusBar().showMessage("Đã mở dự án.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Không thể mở dự án", str(exc))
+
+    def export_midi(self) -> None:
+        if self.midi is None or self.midi_path is None:
+            QMessageBox.information(self, "Xuất MIDI", "Chưa có bản MIDI để xuất.")
+            return
+        default = self.audio_path.with_suffix(".mid").name if self.audio_path else self.midi_path.name
+        name, _ = QFileDialog.getSaveFileName(self, "Xuất MIDI", default, "MIDI (*.mid)")
+        if not name:
+            return
+        try:
+            self._save_edited_midi()
+            destination = Path(name)
+            if destination.suffix.lower() != ".mid":
+                destination = destination.with_suffix(".mid")
+            shutil.copy2(self.midi_path, destination)
+            self.statusBar().showMessage(f"Đã xuất MIDI: {destination}")
+        except Exception as exc:
+            QMessageBox.critical(self, "Xuất MIDI thất bại", str(exc))
+
+    def closeEvent(self, event) -> None:
+        if self._player is not None:
+            try:
+                self._player.stop()
+            except Exception:
+                pass
+        if self._thread is not None and self._thread.isRunning():
+            self._thread.quit()
+            self._thread.wait(3000)
+        super().closeEvent(event)
+
+
+def main() -> None:
+    app = QApplication(sys.argv)
+    app.setApplicationName("GIA CAT LINH AI Music Transcriber")
+    app.setOrganizationName("Gia Cat Linh")
+    window = StudioWindow()
+    window.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()
