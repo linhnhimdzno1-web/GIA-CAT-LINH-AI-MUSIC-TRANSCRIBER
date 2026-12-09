@@ -227,3 +227,27 @@ def test_vocal_guidance_does_not_change_high_confidence_or_nonoverlapping_note()
 
     assert [note.pitch for note in updated_notes] == [66, 66]
     assert not updated_report.suggestions[0].applied
+
+
+def test_vocal_guidance_anchors_follow_phrase_not_loudest_upper_note():
+    from gcl_transcriber.vocal_guidance import _melodic_events
+
+    notes = [
+        _note(72, 0.00, confidence=0.91, salience=0.90, end=0.45),
+        _note(86, 0.01, confidence=1.00, salience=1.00, end=0.70),
+        _note(74, 0.50, confidence=0.90, salience=0.90),
+        _note(76, 1.00, confidence=0.90, salience=0.90),
+    ]
+    anchors, uncertain = _melodic_events(
+        notes,
+        voice_low=48,
+        voice_high=88,
+        onset_tolerance_seconds=0.085,
+        anchor_confidence=0.76,
+        anchor_salience=0.45,
+        candidate_min_confidence=0.20,
+        candidate_max_confidence=0.72,
+    )
+
+    assert [event.pitch for event in anchors] == [72, 74, 76]
+    assert not uncertain
