@@ -870,6 +870,21 @@ class StudioWindow(QMainWindow):
                     "Nhịp thay thế: " + ", ".join(rhythm.meter_alternatives)
                 )
             theory_lines.extend(rhythm.warnings)
+        if result.phrase_analysis is not None:
+            phrase_report = result.phrase_analysis
+            motif_count = len(phrase_report.motifs)
+            theory_lines.append(
+                f"Câu nhạc: {len(phrase_report.phrases)} đoạn • "
+                f"Motif lặp khả nghi: {motif_count}"
+            )
+            for motif in phrase_report.motifs[:3]:
+                intervals = ", ".join(f"{value:+d}" for value in motif.intervals)
+                starts = ", ".join(f"{item.start:.1f}s" for item in motif.occurrences[:4])
+                theory_lines.append(
+                    f"Motif [{intervals}] xuất hiện tại: {starts} "
+                    "(giả thuyết, không phải nhãn cấu trúc chắc chắn)"
+                )
+            theory_lines.extend(phrase_report.warnings)
         if result.music_theory is not None:
             theory = result.music_theory
             key_text = (
