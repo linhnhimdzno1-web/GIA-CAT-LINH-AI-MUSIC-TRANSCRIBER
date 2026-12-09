@@ -45,6 +45,8 @@ jobs:
             --chunk-batch-size 1
       - name: Install Dettato for separated-stem recognition
         run: python -m pip install "dettato==2.0.1"
+      - name: Install audio analysis dependencies for pianist stage
+        run: python -m pip install "librosa>=0.10.2,<0.12"
       - name: Transcribe vocals and instrumental independently
         run: |
           python scripts/smoke_transcribe_dettato_stems.py \
