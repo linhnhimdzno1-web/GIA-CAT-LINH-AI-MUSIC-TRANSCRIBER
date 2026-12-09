@@ -91,11 +91,16 @@ def main() -> None:
         "policy": {
             "vocal_stem_is_primary_melody": True,
             "instrumental_bass_is_left_hand": True,
-            "piano_epiano_guitar_synth_high_register_notes_omitted": True,
+            "piano_keyboard_guitar_mid_register_events_selectively_used": True,
+            "synth_support_events_omitted": True,
             "low_register_keyboard_notes_may_support_left_hand_bass": True,
+            "support_notes_require_local_chord_shape_or_reliable_chord_hypotheses": True,
+            "at_most_one_inner_voice_per_melody_attack": True,
+            "arpeggiated_accompaniment_requires_coherent_source_contour": True,
             "drum_tracks_ignored": True,
-            "only_melody_and_bass_tracks_exported": True,
-            "chord_hypotheses_analysis_only": True,
+            "only_two_hand_tracks_exported": True,
+            "chord_hypotheses_guide_selection_but_do_not_generate_notes": True,
+            "source_derived_inner_and_accompaniment_notes_added": True,
             "inferred_notes_added": False,
             "source_velocity_preserved": False,
             "velocity_shaped_from_detected_beats_and_phrase_gaps": True,
@@ -129,12 +134,13 @@ def main() -> None:
             "warnings": list(theory_report.warnings),
         } if theory_report else None),
         "note": (
-            "Focused two-track pianist reduction with crisp, tempo-aware note releases. "
-            "Only the coherent vocal melody and bass line are exported. Accompaniment "
-            "and inferred chord backing are omitted; chord analysis guides note choice "
-            "but does not create backing notes. Pitch and onset are preserved; long "
-            "note-offs are shortened for a clear detached piano attack. Review by "
-            "listening before release."
+            "Two-track piano reduction with a vocal-derived right-hand lead, "
+            "instrumental bass foundation, and restrained source-detected inner "
+            "voicing/arpeggiated support. Support notes are selected from existing "
+            "piano/keyboard/guitar transcription evidence and are merged into the same "
+            "two hand tracks. Chord hypotheses guide note selection but never generate "
+            "new pitches. Pitch and onset are preserved; long note-offs receive "
+            "tempo-aware articulation. Review by listening before release."
         ),
     })
     args.report.write_text(
