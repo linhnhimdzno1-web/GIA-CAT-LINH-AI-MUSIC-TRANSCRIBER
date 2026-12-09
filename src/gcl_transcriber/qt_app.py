@@ -77,7 +77,7 @@ class _TranscriptionWorker(QObject):
 
 
 class _PianoNoteItem(QGraphicsRectItem):
-    def __init__(self, note: pretty_midi.Note, on_change, on_select,
+    def __init__(self, note: pretty_midi.Note, on_select,
                  pitch_low: int, pitch_high: int, track_index: int) -> None:
         super().__init__(0, 0, max(8.0, (note.end - note.start) * PX_PER_SECOND), ROW_HEIGHT - 2)
         self.note = note
@@ -85,7 +85,6 @@ class _PianoNoteItem(QGraphicsRectItem):
         self.pitch_high = pitch_high
         self.track_index = track_index
         self.track_color = TRACK_COLORS[track_index % len(TRACK_COLORS)]
-        self.on_change = on_change
         self.on_select = on_select
         self.setBrush(QBrush(QColor(self.track_color)))
         self.setPen(QPen(QColor("#b8f7eb"), 0.7))
@@ -106,17 +105,6 @@ class _PianoNoteItem(QGraphicsRectItem):
 
     def mouseReleaseEvent(self, event) -> None:
         super().mouseReleaseEvent(event)
-        x = max(0.0, self.pos().x())
-        y = min((self.pitch_high - self.pitch_low) * ROW_HEIGHT, max(0.0, self.pos().y()))
-        pitch = max(self.pitch_low, min(self.pitch_high, self.pitch_high - round(y / ROW_HEIGHT)))
-        start = round((x / PX_PER_SECOND) / 0.025) * 0.025
-        duration = max(0.06, self.note.end - self.note.start)
-        self.note.pitch = pitch
-        self.note.start = start
-        self.note.end = start + duration
-        self.setPos(start * PX_PER_SECOND, (self.pitch_high - pitch) * ROW_HEIGHT)
-        self.setBrush(QBrush(QColor(self.track_color)))
-        self.on_change()
 
 
 class PianoRollView(QGraphicsView):
@@ -134,6 +122,37 @@ class PianoRollView(QGraphicsView):
         self._midi: pretty_midi.PrettyMIDI | None = None
         self._items: list[_PianoNoteItem] = []
         self._instrument_index: int | None = None
+        self._press_positions = {}
+
+    def mousePressEvent(self, event) -> None:
+        self._press_positions = {item: item.pos() for item in self._items}
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        super().mouseReleaseEvent(event)
+        changed = False
+        for item, previous_position in self._press_positions.items():
+            if item.pos() == previous_position:
+                continue
+            x = max(0.0, item.pos().x())
+            y = min(
+                (item.pitch_high - item.pitch_low) * ROW_HEIGHT,
+                max(0.0, item.pos().y()),
+            )
+            pitch = max(
+                item.pitch_low,
+                min(item.pitch_high, item.pitch_high - round(y / ROW_HEIGHT)),
+            )
+            start = round((x / PX_PER_SECOND) / 0.025) * 0.025
+            duration = max(0.06, item.note.end - item.note.start)
+            item.note.pitch = pitch
+            item.note.start = start
+            item.note.end = start + duration
+            item.setPos(start * PX_PER_SECOND, (item.pitch_high - pitch) * ROW_HEIGHT)
+            changed = True
+        self._press_positions.clear()
+        if changed:
+            self.midi_edited.emit()
 
     def set_midi(self, midi: pretty_midi.PrettyMIDI | None) -> None:
         self._midi = midi
@@ -184,7 +203,7 @@ class PianoRollView(QGraphicsView):
                 continue
             for note in instrument.notes:
                 item = _PianoNoteItem(
-                    note, self.midi_edited.emit, self.note_selected.emit,
+                    note, self.note_selected.emit,
                     self.pitch_low, self.pitch_high, track_index,
                 )
                 scene.addItem(item)
