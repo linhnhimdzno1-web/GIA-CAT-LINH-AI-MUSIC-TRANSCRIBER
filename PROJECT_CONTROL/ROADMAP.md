@@ -24,8 +24,8 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Add source-specific gates for carefully selected specialist-only events.
 - [x] Implement reusable structural MIDI diagnostics for per-track register, duration, velocity, density, peak polyphony, repeated-note attacks and heuristic warnings.
 - [x] Display those diagnostics and warnings in the desktop Report panel after MIDI export.
-- [ ] Build a reliable audio-to-reference-MIDI alignment stage using the newly supplied COME MY WAY pair.
-- [ ] Evaluate pitch/onset/duration/velocity against the aligned reference; report uncertain/outro regions separately.
+- [x] Implement a first-pass chroma-based global alignment estimator and one-to-one pitch/onset MIDI evaluator, with a CLI JSON report.
+- [ ] Validate the evaluator in CI and against the COME MY WAY pair; inspect local weak/outro sections before treating metrics as meaningful.
 - [ ] Calibrate false-positive suppression without deleting valid melody, bass or accompaniment notes.
 - [ ] Improve musical structure, melody/harmony separation, piano voicing, hand assignment, note duration, velocity and sustain handling.
 - [ ] Keep note-level uncertainty/confidence visible in diagnostics.
