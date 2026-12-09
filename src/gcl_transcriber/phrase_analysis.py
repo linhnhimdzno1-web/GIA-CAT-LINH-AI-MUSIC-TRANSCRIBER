@@ -107,11 +107,16 @@ def _motif_groups(
     window_notes: int,
 ) -> tuple[MotifGroup, ...]:
     by_phrase: dict[int, list] = {phrase.index: [] for phrase in phrases}
+    phrase_starts = [phrase.start for phrase in phrases]
     for event in events:
-        for phrase in phrases:
-            if phrase.start <= float(event.start) <= phrase.end:
-                by_phrase[phrase.index].append(event)
+        event_time = float(event.start)
+        phrase_index = 0
+        for index, phrase_start in enumerate(phrase_starts):
+            if phrase_start <= event_time:
+                phrase_index = index
+            else:
                 break
+        by_phrase[phrase_index].append(event)
 
     grouped: dict[tuple[tuple[int, ...], tuple[float, ...]], list[MotifOccurrence]] = {}
     for phrase in phrases:
