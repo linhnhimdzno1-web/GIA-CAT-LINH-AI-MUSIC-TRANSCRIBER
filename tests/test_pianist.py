@@ -8,6 +8,7 @@ from gcl_transcriber.pianist import (
     arrange_as_piano,
     reduce_to_musical_essentials,
     select_melodic_line,
+    select_piano_voices,
 )
 
 
@@ -152,3 +153,45 @@ def test_melodic_line_allows_a_supported_octave_leap():
     ]
     melody = select_melodic_line(notes)
     assert [note.pitch for note in melody] == [68, 80, 81]
+
+
+
+def test_piano_voice_reduction_rejects_dense_competing_instrument_events():
+    notes = [
+        NoteEvidence(72, 0.00, 0.30, confidence=0.95, salience=0.95),
+        NoteEvidence(74, 0.50, 0.80, confidence=0.94, salience=0.93),
+        NoteEvidence(76, 1.00, 1.30, confidence=0.94, salience=0.93),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.92),
+        NoteEvidence(50, 0.50, 0.85, confidence=0.91, salience=0.91),
+        NoteEvidence(52, 1.00, 1.35, confidence=0.91, salience=0.91),
+        # Loud competing high line and short transients should not be copied wholesale.
+        NoteEvidence(86, 0.01, 0.24, confidence=1.0, salience=1.0),
+        NoteEvidence(89, 0.51, 0.55, confidence=0.55, salience=0.9),
+        NoteEvidence(87, 1.01, 1.22, confidence=0.7, salience=0.7),
+        NoteEvidence(64, 0.00, 0.20, confidence=0.88, salience=0.86),
+        NoteEvidence(67, 0.00, 0.20, confidence=0.88, salience=0.86),
+        NoteEvidence(69, 0.00, 0.20, confidence=0.88, salience=0.86),
+    ]
+    chords = [ChordEvidence(0.0, 2.0, root=0, quality="major", confidence=0.95)]
+    reduced = select_piano_voices(notes, chords)
+    assert len(reduced) < len(notes)
+    assert sum(note.pitch >= 60 for note in reduced) <= 3 * 3
+    assert all(note.end - note.start >= 0.055 for note in reduced)
+
+
+def test_piano_voice_reduction_keeps_melody_bass_and_only_supported_inner_tones():
+    notes = [
+        NoteEvidence(72, 0.00, 0.30, confidence=0.95, salience=0.95),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.92),
+        NoteEvidence(64, 0.01, 0.25, confidence=0.88, salience=0.86),
+        NoteEvidence(67, 0.02, 0.24, confidence=0.87, salience=0.85),
+        NoteEvidence(66, 0.03, 0.24, confidence=0.99, salience=0.99),
+    ]
+    chords = [ChordEvidence(0.0, 0.5, root=0, quality="major", confidence=0.95)]
+    reduced = select_piano_voices(notes, chords)
+    pitches = {note.pitch for note in reduced}
+    assert 72 in pitches
+    assert 48 in pitches
+    assert 64 in pitches
+    assert 67 in pitches
+    assert 66 not in pitches
