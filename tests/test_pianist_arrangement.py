@@ -95,7 +95,7 @@ def test_chords_remain_analysis_only_and_do_not_create_backing_track():
     assert report.inferred_harmony_notes == 0
 
 
-def test_low_register_keys_are_routed_to_left_hand_and_high_keys_are_omitted():
+def test_low_keyboard_notes_do_not_compete_with_an_explicit_bass_track():
     source = pretty_midi.PrettyMIDI()
     voice = pretty_midi.Instrument(52, name="voice")
     voice.notes = [_note(72, 0.0, 0.3)]
@@ -108,9 +108,9 @@ def test_low_register_keys_are_routed_to_left_hand_and_high_keys_are_omitted():
     result, report = arrange_source_aware_midi(source, tempo_bpm=120.0)
 
     left = next(track for track in result.instruments if "Left Hand" in track.name)
-    assert {note.pitch for note in left.notes} == {38, 42}
+    assert {note.pitch for note in left.notes} == {38}
     assert len(result.instruments) == 2
-    assert report.omitted_accompaniment_notes == 1
+    assert report.omitted_accompaniment_notes == 2
 
 
 def test_bass_contour_prefers_low_line_over_simultaneous_chord_tone():
@@ -150,3 +150,44 @@ def test_vocal_polyphony_is_reduced_to_a_coherent_right_hand_melody():
     assert len(melody.notes) == 2
     assert [note.pitch for note in melody.notes] == [60, 62]
     assert report.melody_notes == 2
+
+
+
+def test_low_keyboard_notes_are_a_fallback_only_when_bass_stem_is_missing():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="voice")
+    voice.notes = [_note(72, 0.0, 0.3)]
+    piano = pretty_midi.Instrument(0, name="instrumental piano")
+    piano.notes = [_note(40, 0.0, 0.3)]
+    source.instruments = [voice, piano]
+
+    result, report = arrange_source_aware_midi(source, tempo_bpm=120.0)
+
+    left = next(track for track in result.instruments if "Left Hand" in track.name)
+    assert [note.pitch for note in left.notes] == [40]
+    assert report.omitted_accompaniment_notes == 0
+
+
+def test_reliable_chord_root_helps_choose_the_bass_note_without_adding_notes():
+    source = pretty_midi.PrettyMIDI()
+    bass = pretty_midi.Instrument(32, name="instrumental double bass")
+    bass.notes = [
+        _note(36, 0.0, 0.35, 80),  # C: chord root
+        _note(40, 0.01, 0.35, 80),  # E: chord third
+    ]
+    source.instruments = [bass]
+    chords = [
+        ChordHypothesis(
+            start=0.0, end=0.5, root=0, quality="major",
+            score=0.90, margin=0.18,
+        )
+    ]
+
+    result, report = arrange_source_aware_midi(
+        source, tempo_bpm=120.0, chord_hypotheses=chords
+    )
+
+    assert len(result.instruments) == 1
+    assert [note.pitch for note in result.instruments[0].notes] == [36]
+    assert report.bass_notes == 1
+    assert report.inferred_harmony_notes == 0
