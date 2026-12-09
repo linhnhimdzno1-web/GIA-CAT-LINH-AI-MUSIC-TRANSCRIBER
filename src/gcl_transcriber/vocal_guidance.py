@@ -265,9 +265,6 @@ def analyze_vocal_guidance(
             ),
             None,
         )
-        source_in_scale = bool(
-            scale_confident and candidate.pitch % 12 in (scale_pcs or set())
-        )
         source_in_chord = False
         for chord in chords:
             overlaps_note = (
