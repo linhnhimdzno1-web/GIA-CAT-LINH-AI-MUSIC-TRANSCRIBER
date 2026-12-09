@@ -724,12 +724,12 @@ def test_torch_cpu_threads_scale_with_host_and_leave_headroom():
     assert _configure_torch_cpu_threads(FakeTorch, 64) == 32
 
 def test_vocal_pitch_correction_preserves_pianist_voice_role():
+    from gcl_transcriber.pianist import NoteEvidence
     from gcl_transcriber.transcription import _apply_vocal_guidance_suggestions
     from gcl_transcriber.vocal_guidance import (
         VocalGuidanceReport,
         VocalNoteSuggestion,
     )
-    from gcl_transcriber.pianist import NoteEvidence
 
     source = NoteEvidence(
         66, 1.0, 1.3, confidence=0.55, velocity=70,
