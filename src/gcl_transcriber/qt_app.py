@@ -11,9 +11,10 @@ import shutil
 import sys
 from pathlib import Path
 
+import numpy as np
 import pretty_midi
-from PySide6.QtCore import QObject, Qt, QThread, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPen
+from PySide6.QtCore import QObject, QPointF, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -34,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .audio import load_audio
 from .diagnostics import summarize_midi_structure
 from .gui import _WindowsMciPlayer
 from .midi import save_midi_verified
@@ -75,6 +77,146 @@ class _TranscriptionWorker(QObject):
             self.finished.emit(result)
         except Exception as exc:  # noqa: BLE001 - surface worker/UI failures to the user
             self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+
+
+class _WaveformWorker(QThread):
+    ready = Signal(str, object, object, float)
+    failed = Signal(str, str)
+
+    def __init__(self, audio_path: Path, parent=None) -> None:
+        super().__init__(parent)
+        self.audio_path = audio_path
+
+    def run(self) -> None:
+        try:
+            audio = load_audio(self.audio_path, sample_rate=11025)
+            samples = audio.samples
+            bucket_count = min(3000, max(1, samples.size // 256))
+            chunks = np.array_split(samples, bucket_count)
+            lows = np.asarray([float(np.min(chunk)) for chunk in chunks], dtype=np.float32)
+            highs = np.asarray([float(np.max(chunk)) for chunk in chunks], dtype=np.float32)
+            self.ready.emit(str(self.audio_path), lows, highs, audio.duration_seconds)
+        except Exception as exc:  # noqa: BLE001 - report decode failures to the Studio
+            self.failed.emit(str(self.audio_path), f"{type(exc).__name__}: {exc}")
+
+
+class WaveformWidget(QWidget):
+    seek_requested = Signal(float)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._lows = np.empty(0, dtype=np.float32)
+        self._highs = np.empty(0, dtype=np.float32)
+        self._duration = 0.0
+        self._position = 0.0
+        self.setMinimumHeight(94)
+        self.setMaximumHeight(130)
+        self.setToolTip("Nhấp vào waveform để phát từ vị trí đó")
+
+    def set_waveform(self, lows, highs, duration: float) -> None:
+        self._lows = np.asarray(lows, dtype=np.float32)
+        self._highs = np.asarray(highs, dtype=np.float32)
+        self._duration = max(0.0, float(duration))
+        self._position = 0.0
+        self.update()
+
+    def clear_waveform(self) -> None:
+        self._lows = np.empty(0, dtype=np.float32)
+        self._highs = np.empty(0, dtype=np.float32)
+        self._duration = 0.0
+        self._position = 0.0
+        self.update()
+
+    def set_position(self, seconds: float) -> None:
+        self._position = min(max(0.0, float(seconds)), self._duration)
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        if self._duration > 0 and self.width() > 0:
+            fraction = min(1.0, max(0.0, event.position().x() / self.width()))
+            self.seek_requested.emit(fraction * self._duration)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        bounds = self.rect()
+        painter.fillRect(bounds, QColor("#091321"))
+        plot = bounds.adjusted(10, 9, -10, -20)
+        if self._lows.size == 0 or plot.width() <= 0 or plot.height() <= 0:
+            painter.setPen(QColor("#91a6bd"))
+            painter.drawText(plot, Qt.AlignmentFlag.AlignCenter, "Mở audio để tải waveform")
+            painter.end()
+            return
+
+        center = plot.center().y()
+        amplitude = max(1.0, plot.height() * 0.44)
+        painter.setPen(QPen(QColor("#28445c"), 1))
+        painter.drawLine(plot.left(), center, plot.right(), center)
+        count = int(self._lows.size)
+        painter.setPen(QPen(QColor("#36d6c4"), 1))
+        for index, (low, high) in enumerate(zip(self._lows, self._highs)):
+            x = plot.left() + (index / max(1, count - 1)) * plot.width()
+            painter.drawLine(
+                QPointF(x, center - float(high) * amplitude),
+                QPointF(x, center - float(low) * amplitude),
+            )
+
+        painter.setPen(QPen(QColor("#35516d"), 1))
+        for fraction in (0.0, 0.25, 0.5, 0.75, 1.0):
+            x = plot.left() + fraction * plot.width()
+            painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+        painter.setPen(QColor("#91a6bd"))
+        for fraction in (0.0, 0.5, 1.0):
+            x = plot.left() + fraction * plot.width()
+            label = f"{self._duration * fraction:.0f}s"
+            painter.drawText(int(x - 18), bounds.bottom() - 3, label)
+
+        playhead_x = plot.left() + (self._position / self._duration) * plot.width()
+        painter.setPen(QPen(QColor("#e7c27a"), 2))
+        painter.drawLine(QPointF(playhead_x, plot.top()), QPointF(playhead_x, plot.bottom()))
+        painter.end()
+
+
+class _StudioMciPlayer(_WindowsMciPlayer):
+    """MCI transport with millisecond position and source-audio seeking."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._current_path: str | None = None
+        self._current_is_midi = False
+
+    def play(self, path: Path, *, midi: bool = False) -> None:
+        super().play(path, midi=midi)
+        self._current_path = str(path.resolve())
+        self._current_is_midi = midi
+        self._send("set gcl_preview time format milliseconds")
+
+    def position_ms(self) -> int | None:
+        if self._alias is None:
+            return None
+        buffer = __import__("ctypes").create_unicode_buffer(64)
+        error = self._winmm.mciSendStringW(
+            "status gcl_preview position", buffer, len(buffer), None
+        )
+        if error:
+            return None
+        try:
+            return int(buffer.value)
+        except (TypeError, ValueError):
+            return None
+
+    def seek_audio(self, path: Path, position_ms: int) -> None:
+        resolved = str(path.resolve())
+        if self._alias is None or self._current_path != resolved or self._current_is_midi:
+            self.play(path, midi=False)
+        self._send("stop gcl_preview")
+        self._send(f"seek gcl_preview to {max(0, int(position_ms))}")
+        self._send("play gcl_preview")
 
 
 class _PianoNoteItem(QGraphicsRectItem):
@@ -364,7 +506,11 @@ class StudioWindow(QMainWindow):
         self.result: TranscriptionResult | None = None
         self._thread: QThread | None = None
         self._worker: _TranscriptionWorker | None = None
-        self._player: _WindowsMciPlayer | None = None
+        self._player: _StudioMciPlayer | None = None
+        self._wave_threads: list[_WaveformWorker] = []
+        self._transport_timer = QTimer(self)
+        self._transport_timer.setInterval(40)
+        self._transport_timer.timeout.connect(self._update_playhead)
         self._build_ui()
         self._apply_style()
         self._build_menu()
@@ -445,6 +591,9 @@ class StudioWindow(QMainWindow):
         timeline_layout.addWidget(self._section_label("SOURCE TIMELINE  /  FULL-SONG STRUCTURE"))
         self.timeline_label = QLabel("Mở audio để bắt đầu • Giữ nguyên intro, thân bài và ending")
         self.timeline_label.setObjectName("timelineText")
+        self.waveform = WaveformWidget()
+        self.waveform.seek_requested.connect(self._seek_audio)
+        timeline_layout.addWidget(self.waveform)
         timeline_layout.addWidget(self.timeline_label)
         center_layout.addWidget(timeline)
         piano_header = QHBoxLayout()
@@ -605,6 +754,8 @@ class StudioWindow(QMainWindow):
         if not name:
             return
         self.audio_path = Path(name)
+        self.waveform.clear_waveform()
+        self._load_waveform(self.audio_path)
         self.midi_path = None
         self.midi = None
         self.result = None
@@ -743,22 +894,67 @@ class StudioWindow(QMainWindow):
         self.statusBar().showMessage("Đã lưu thay đổi Piano Roll vào MIDI hiện tại.", 2500)
         return True
 
-    def _ensure_player(self) -> _WindowsMciPlayer:
+    def _ensure_player(self) -> _StudioMciPlayer:
         if self._player is None:
-            self._player = _WindowsMciPlayer()
+            self._player = _StudioMciPlayer()
         return self._player
+
+    def _load_waveform(self, path: Path) -> None:
+        worker = _WaveformWorker(path, self)
+        self._wave_threads.append(worker)
+        worker.ready.connect(self._waveform_ready)
+        worker.failed.connect(self._waveform_failed)
+        worker.finished.connect(lambda current=worker: self._wave_threads.remove(current)
+                                if current in self._wave_threads else None)
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _waveform_ready(self, source: str, lows, highs, duration: float) -> None:
+        if self.audio_path is None or str(self.audio_path) != source:
+            return
+        self.waveform.set_waveform(lows, highs, duration)
+        self.timeline_label.setText(
+            f"{self.audio_path.name}  •  {duration:.1f}s  •  Nhấp waveform để nghe từ vị trí bất kỳ"
+        )
+        self.statusBar().showMessage("Đã tải waveform nguồn âm thanh.", 3000)
+
+    def _waveform_failed(self, source: str, message: str) -> None:
+        if self.audio_path is not None and str(self.audio_path) == source:
+            self.statusBar().showMessage(f"Không tạo được waveform: {message}", 7000)
+
+    def _seek_audio(self, seconds: float) -> None:
+        if self.audio_path is None:
+            return
+        try:
+            self._ensure_player().seek_audio(self.audio_path, round(seconds * 1000))
+            self.waveform.set_position(seconds)
+            self._transport_timer.start()
+        except Exception as exc:  # noqa: BLE001 - surface seek failures to the user
+            QMessageBox.warning(self, "Tua audio", str(exc))
+
+    def _update_playhead(self) -> None:
+        if self._player is None:
+            self._transport_timer.stop()
+            return
+        position = self._player.position_ms()
+        if position is None:
+            self._transport_timer.stop()
+            return
+        self.waveform.set_position(position / 1000.0)
 
     def play_audio(self) -> None:
         if self.audio_path is None:
             return
         try:
             self._ensure_player().play(self.audio_path)
+            self._transport_timer.start()
         except Exception as exc:  # noqa: BLE001 - surface player failures in the UI
             QMessageBox.warning(self, "Phát audio", str(exc))
 
     def stop_preview(self) -> None:
         if self._player is not None:
             self._player.stop()
+        self._transport_timer.stop()
 
     def play_midi(self) -> None:
         if self.midi_path is None or not self.midi_path.is_file():
@@ -768,6 +964,7 @@ class StudioWindow(QMainWindow):
             if not self._save_edited_midi():
                 return
             self._ensure_player().play(self.midi_path, midi=True)
+            self._transport_timer.start()
         except Exception as exc:  # noqa: BLE001 - surface player failures in the UI
             QMessageBox.warning(self, "Phát MIDI", str(exc))
 
@@ -796,6 +993,9 @@ class StudioWindow(QMainWindow):
         try:
             session = open_project(name)
             self.audio_path = session.audio_path
+            self.waveform.clear_waveform()
+            if self.audio_path is not None:
+                self._load_waveform(self.audio_path)
             self.midi_path = session.midi_path
             self.midi = None
             self.result = None
@@ -831,8 +1031,12 @@ class StudioWindow(QMainWindow):
             QMessageBox.critical(self, "Xuất MIDI thất bại", str(exc))
 
     def closeEvent(self, event) -> None:
+        self._transport_timer.stop()
         if self._player is not None:
             self._player.stop()
+        for worker in self._wave_threads:
+            if worker.isRunning():
+                worker.wait(1000)
         if self._thread is not None and self._thread.isRunning():
             self._thread.quit()
             self._thread.wait(3000)
