@@ -71,8 +71,9 @@ def main() -> None:
         tempo_source=tempo_source,
         chord_hypotheses=chord_hypotheses,
     )
-    # Beat locations provide restrained performance accents. The pass may alter
-    # velocity only; all detected pitches and note boundaries remain untouched.
+    # Beat locations sharpen MIDI attack velocity. Pitch and note timing remain
+    # untouched by this dynamics pass; note-off articulation was set by the
+    # source-aware arranger using tempo-relative gate lengths.
     import librosa
     rhythm_audio, rhythm_sr = librosa.load(str(args.audio), sr=22050, mono=True)
     _, beat_times = librosa.beat.beat_track(
@@ -98,7 +99,15 @@ def main() -> None:
             "inferred_notes_added": False,
             "source_velocity_preserved": False,
             "velocity_shaped_from_detected_beats_and_phrase_gaps": True,
-            "pitch_and_note_timing_preserved_by_dynamics_pass": True,
+            "firm_attack_baseline_velocity_lift": 2,
+            "downbeat_velocity_accent": 6,
+            "secondary_beat_velocity_accent": 3,
+            "tempo_aware_crisp_articulation": True,
+            "right_hand_gate_ratio": 0.78,
+            "left_hand_gate_ratio": 0.86,
+            "release_gap_seconds": 0.018,
+            "source_pitch_and_onset_preserved": True,
+            "note_off_shortened_for_detached_articulation": True,
             "tempo_estimated_from_audio_not_midi_default": True,
         },
         "performance_dynamics": asdict(dynamics_report),
