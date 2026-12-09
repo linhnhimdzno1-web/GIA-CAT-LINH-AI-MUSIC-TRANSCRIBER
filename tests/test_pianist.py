@@ -195,6 +195,11 @@ def test_piano_voice_reduction_keeps_melody_bass_and_only_supported_inner_tones(
     assert 64 in pitches
     assert 67 in pitches
     assert 66 not in pitches
+    roles = {note.pitch: note.voice for note in reduced}
+    assert roles[72] == "melody"
+    assert roles[48] == "bass"
+    assert roles[64] == "inner"
+    assert roles[67] == "inner"
 
 
 
@@ -223,3 +228,43 @@ def test_voice_reduction_does_not_promote_unverified_inner_chord_tones():
     assert 48 in pitches
     assert 64 not in pitches
     assert 67 not in pitches
+
+def test_piano_voice_reduction_preserves_chord_supported_arpeggiated_accompaniment():
+    notes = [
+        NoteEvidence(72, 0.00, 0.45, confidence=0.95, salience=0.95),
+        NoteEvidence(74, 0.50, 0.95, confidence=0.94, salience=0.93),
+        NoteEvidence(76, 1.00, 1.45, confidence=0.94, salience=0.93),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.92),
+        NoteEvidence(50, 0.50, 0.85, confidence=0.91, salience=0.91),
+        NoteEvidence(52, 1.00, 1.35, confidence=0.91, salience=0.91),
+        # Arpeggiated C-major support starts while the melody is sustaining.
+        NoteEvidence(60, 0.25, 0.40, confidence=0.90, salience=0.90),
+        NoteEvidence(64, 0.75, 0.90, confidence=0.90, salience=0.90),
+        NoteEvidence(67, 1.25, 1.40, confidence=0.90, salience=0.90),
+    ]
+    chords = [ChordEvidence(0.0, 1.6, root=0, quality="major", confidence=0.95)]
+
+    reduced = select_piano_voices(notes, chords)
+    roles = {note.pitch: note.voice for note in reduced}
+
+    assert roles[72] == "melody"
+    assert roles[48] == "bass"
+    assert roles[60] == "accompaniment"
+    assert roles[64] == "accompaniment"
+    assert roles[67] == "accompaniment"
+
+
+def test_arrangement_routes_explicit_voice_roles_to_separate_midi_tracks():
+    notes = [
+        NoteEvidence(72, 0.0, 0.4, voice="melody"),
+        NoteEvidence(48, 0.0, 0.4, voice="bass"),
+        NoteEvidence(64, 0.0, 0.3, voice="inner"),
+    ]
+
+    midi = arrange_as_piano(notes)
+    tracks = {instrument.name: [note.pitch for note in instrument.notes]
+              for instrument in midi.instruments}
+
+    assert tracks["Piano - Right Hand / Melody"] == [72]
+    assert tracks["Piano - Left Hand / Source"] == [48]
+    assert tracks["Piano - Source Accompaniment"] == [64]
