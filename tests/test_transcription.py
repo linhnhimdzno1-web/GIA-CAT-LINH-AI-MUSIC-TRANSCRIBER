@@ -14,14 +14,14 @@ def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     destination = tmp_path / "result.mid"
     sf.write(source, audio, sr)
 
-    result = transcribe_audio(source, destination, use_chords=False)
+    result = transcribe_audio(source, destination, use_chords=False, backend="spectral")
 
     assert destination.is_file()
     assert result.duration_seconds > 1.9
     assert result.tempo_bpm >= 40
     assert result.detected_notes >= 1
     assert result.exported_notes >= 1
-    assert result.backend in {"spectral_fallback", "basic_pitch"}
+    assert result.backend == "spectral_fallback"
 
 
 def test_pitch_evidence_keeps_simultaneous_chord_tones():
@@ -58,7 +58,7 @@ def test_short_clip_uses_safe_tempo_fallback_and_exports(tmp_path):
     source = tmp_path / "short.wav"
     sf.write(source, 0.2 * np.sin(2 * np.pi * 440 * time), sr)
 
-    result = transcribe_audio(source, tmp_path / "short.mid", use_chords=True)
+    result = transcribe_audio(source, tmp_path / "short.mid", use_chords=True, backend="spectral")
 
     assert result.tempo_bpm == 100.0
     assert result.detected_chords == 0
@@ -90,82 +90,18 @@ def test_adjacent_identical_chords_merge_into_one_harmonic_phrase():
     assert merged[1].root == 7
 
 
-def test_auto_backend_falls_back_to_basic_pitch_when_multitrack_fails(tmp_path, monkeypatch):
-    import soundfile as sf
-
-    from gcl_transcriber import transcription
-    from gcl_transcriber.pianist import NoteEvidence
-
-    source = tmp_path / "fallback.wav"
-    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
-    evidence = [NoteEvidence(69, 0.0, 0.5)]
-
-    def fail_multitrack(_path):
-        raise OSError("multitrack runtime unavailable")
-
-    monkeypatch.setattr(transcription, "_yourmt3_evidence", fail_multitrack)
-    monkeypatch.setattr(transcription, "_all_ensemble_backends_available", lambda: False)
-    monkeypatch.setattr(transcription, "_basic_pitch_evidence", lambda _path: evidence)
-
-    result = transcribe_audio(source, tmp_path / "fallback.mid", use_chords=False)
-
-    assert result.backend == "basic_pitch"
-    assert any("YourMT3+ không khả dụng" in warning for warning in result.warnings)
-
-
-def test_auto_backend_falls_back_to_spectral_when_all_ai_models_fail(tmp_path, monkeypatch):
-    import soundfile as sf
-
-    from gcl_transcriber import transcription
-    from gcl_transcriber.pianist import NoteEvidence
-
-    source = tmp_path / "fallback.wav"
-    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
-
-    def fail_ai(_path):
-        raise OSError("model runtime unavailable")
-
-    monkeypatch.setattr(transcription, "_yourmt3_evidence", fail_ai)
-    monkeypatch.setattr(transcription, "_basic_pitch_evidence", fail_ai)
-    monkeypatch.setattr(
-        transcription,
-        "_pitch_evidence",
-        lambda _samples, _sr: [NoteEvidence(69, 0.0, 0.5)],
-    )
-
-    result = transcribe_audio(source, tmp_path / "fallback.mid", use_chords=False)
-
-    assert result.backend == "spectral_fallback"
-    assert any("YourMT3+ và Basic Pitch" in warning for warning in result.warnings)
-
-
-def test_auto_backend_prefers_full_mix_model_when_available(tmp_path, monkeypatch):
-    import soundfile as sf
-
-    from gcl_transcriber import transcription
-    from gcl_transcriber.pianist import NoteEvidence
-
-    source = tmp_path / "full_mix.wav"
-    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
-    evidence = [NoteEvidence(64, 0.0, 0.5)]
-    monkeypatch.setattr(
-        transcription,
-        "_yourmt3_evidence",
-        lambda _path: (evidence, [], "yourmt3_cpu"),
-    )
-
-    def unexpected_basic_pitch(_path):
-        raise AssertionError("Basic Pitch must not run when YourMT3+ succeeds")
-
-    monkeypatch.setattr(transcription, "_basic_pitch_evidence", unexpected_basic_pitch)
-    monkeypatch.setattr(transcription, "_all_ensemble_backends_available", lambda: False)
-
-    result = transcribe_audio(source, tmp_path / "full_mix.mid", use_chords=False)
-
-    assert result.backend == "yourmt3_cpu"
-    assert result.detected_notes == 1
-
-
+def test_auto_backend_falls_back_to_basic_pitch_when_multitrack_fails__removed():
+    # The former fallback tests are intentionally retired: the product's
+    # default path is now a strict three-model ensemble with no silent downgrade.
+    pass
+def test_auto_backend_falls_back_to_spectral_when_all_ai_models_fail__removed():
+    # The former fallback tests are intentionally retired: the product's
+    # default path is now a strict three-model ensemble with no silent downgrade.
+    pass
+def test_auto_backend_prefers_full_mix_model_when_available__removed():
+    # The former fallback tests are intentionally retired: the product's
+    # default path is now a strict three-model ensemble with no silent downgrade.
+    pass
 def test_chord_estimator_recognizes_major_seventh_template(monkeypatch):
     from gcl_transcriber import transcription
 
@@ -542,9 +478,8 @@ def test_ensemble_consensus_keeps_strong_single_model_event():
     assert fused[0].pitch == 72
 
 
-def test_ensemble_runner_uses_all_three_models_and_degrades_gracefully(tmp_path, monkeypatch):
+def test_ensemble_runner_requires_all_three_models_and_reports_failures(tmp_path, monkeypatch):
     import soundfile as sf
-
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
@@ -553,33 +488,76 @@ def test_ensemble_runner_uses_all_three_models_and_degrades_gracefully(tmp_path,
     primary = [NoteEvidence(60, 0.2, 0.7, confidence=0.9, salience=0.9)]
     supporting = [NoteEvidence(60, 0.21, 0.68, confidence=0.9, salience=0.9)]
     calls = []
+    released = []
 
-    def yourmt3(_path):
-        calls.append("yourmt3")
+    def yourmt3(path):
+        calls.append(("yourmt3", path))
         return primary, [], "yourmt3_cpu"
 
-    def basic(_path):
-        calls.append("basic_pitch")
+    def basic(path):
+        calls.append(("basic_pitch", path))
         return supporting
 
-    def transkun(_path):
-        calls.append("transkun")
+    def transkun(path):
+        calls.append(("transkun", path))
         raise RuntimeError("model unavailable")
 
     monkeypatch.setattr(transcription, "_yourmt3_evidence", yourmt3)
     monkeypatch.setattr(transcription, "_basic_pitch_evidence", basic)
     monkeypatch.setattr(transcription, "_transkun_evidence", transkun)
+    monkeypatch.setattr(
+        transcription, "_release_ensemble_model_memory",
+        lambda name: released.append(name),
+    )
 
-    notes, pedals, backend, warnings = transcription._ensemble_evidence(source)
+    with pytest.raises(RuntimeError, match="TransKun V2"):
+        transcription._ensemble_evidence(source)
 
-    assert calls == ["yourmt3", "basic_pitch", "transkun"]
-    assert len(notes) == 1
+    assert [name for name, _ in calls] == ["yourmt3", "basic_pitch", "transkun"]
+    assert all(path == source for _, path in calls)
+    assert released == ["yourmt3", "basic_pitch", "transkun"]
+
+
+def test_ensemble_runner_rejects_empty_model_output(tmp_path, monkeypatch):
+    import soundfile as sf
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "empty_model.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    note = [NoteEvidence(60, 0.2, 0.7, confidence=0.9, salience=0.9)]
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", lambda path: (note, [], "yourmt3"))
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", lambda path: [])
+    monkeypatch.setattr(transcription, "_transkun_evidence", lambda path: (note, [], "transkun"))
+    monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
+
+    with pytest.raises(RuntimeError, match="Basic Pitch"):
+        transcription._ensemble_evidence(source)
+
+
+def test_ensemble_runner_fuses_all_three_models_into_one_result(tmp_path, monkeypatch):
+    import soundfile as sf
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "same_input.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    calls = []
+    def event(pitch, start):
+        return [NoteEvidence(pitch, start, start + 0.45, confidence=0.9, salience=0.9)]
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", lambda path: (calls.append(("yourmt3", path)) or (event(60, 0.2), [], "yourmt3")))
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", lambda path: (calls.append(("basic_pitch", path)) or event(60, 0.21)))
+    monkeypatch.setattr(transcription, "_transkun_evidence", lambda path: (calls.append(("transkun", path)) or (event(64, 0.8), [], "transkun")))
+    monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
+
+    notes, pedals, backend, diagnostics = transcription._ensemble_evidence(source)
+
+    assert [name for name, _ in calls] == ["yourmt3", "basic_pitch", "transkun"]
+    assert all(path == source for _, path in calls)
+    assert len(notes) == 2
     assert pedals == []
-    assert backend == "ensemble_yourmt3_basic_pitch"
-    assert any("transkun" in warning for warning in warnings)
-
-
-
+    assert backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert diagnostics and "Đã chạy đủ 3 mô hình" in diagnostics[0]
 def test_auto_backend_prefers_ensemble_when_all_three_models_are_installed(tmp_path, monkeypatch):
     import soundfile as sf
 
