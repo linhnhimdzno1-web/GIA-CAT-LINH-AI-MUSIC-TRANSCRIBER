@@ -1,8 +1,8 @@
-"""Run the specialist YourMT3+ full-mix model on the committed real-world sample.
+"""Run a real-audio transcription experiment and report structural MIDI diagnostics.
 
-This is a model-quality experiment, separate from the lightweight Windows
-portable build. It validates output structure, not note accuracy (there is no
-aligned reference MIDI for this recording).
+The report validates output structure and exposes suspicious note behavior.
+It does not measure transcription accuracy because no aligned reference MIDI
+exists for this recording.
 """
 from __future__ import annotations
 
@@ -11,10 +11,12 @@ import json
 import time
 from pathlib import Path
 
-import pretty_midi
 import numpy as np
+import pretty_midi
 
+from gcl_transcriber.diagnostics import summarize_midi_structure
 from gcl_transcriber.transcription import transcribe_audio
+
 
 def _json_default(value: object) -> object:
     """Convert NumPy scalar values emitted by model adapters to JSON types."""
@@ -64,7 +66,7 @@ def main() -> None:
     midi = pretty_midi.PrettyMIDI(str(args.output))
     notes = [note for track in midi.instruments for note in track.notes]
     if not notes:
-        raise RuntimeError("YourMT3+ produced a MIDI with no note events.")
+        raise RuntimeError(f"{result.backend} produced a MIDI with no note events.")
     invalid = [
         note for note in notes
         if not 0 <= note.pitch <= 127
@@ -74,28 +76,15 @@ def main() -> None:
         or note.end > result.duration_seconds + 2.0
     ]
     if invalid:
-        raise RuntimeError(f"YourMT3+ output contains {len(invalid)} invalid notes.")
+        raise RuntimeError(
+            f"{result.backend} output contains {len(invalid)} invalid notes."
+        )
     if source.stat().st_size != source_size:
         raise RuntimeError("The source MP3 was modified during transcription.")
 
-    track_summaries = []
-    for index, track in enumerate(midi.instruments, start=1):
-        track_notes = track.notes
-        if not track_notes:
-            continue
-        track_summaries.append({
-            "index": index,
-            "name": track.name,
-            "program": track.program,
-            "note_count": len(track_notes),
-            "pitch_min": min(note.pitch for note in track_notes),
-            "pitch_max": max(note.pitch for note in track_notes),
-            "duration_seconds": round(
-                max(note.end for note in track_notes)
-                - min(note.start for note in track_notes), 3
-            ),
-        })
-
+    structure, diagnostic_warnings = summarize_midi_structure(
+        midi, result.duration_seconds
+    )
     summary = {
         "sample": source.name,
         "backend_requested": args.backend,
@@ -109,16 +98,18 @@ def main() -> None:
         "notes_per_audio_second": round(
             len(notes) / max(result.duration_seconds, 1e-6), 3
         ),
-        "midi_tracks": len(midi.instruments),
-        "track_summaries": track_summaries,
-        "pitch_min": min(note.pitch for note in notes),
-        "pitch_max": max(note.pitch for note in notes),
+        **structure,
         "midi_bytes": args.output.stat().st_size,
         "reference_midi_used": False,
-        "warnings": list(result.warnings),
+        "warnings": list(result.warnings) + diagnostic_warnings,
+        "diagnostic_note": (
+            "Density, register and dynamics warnings are heuristics; "
+            "they do not establish transcription accuracy."
+        ),
     }
     args.output.with_suffix(".json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8"
+        json.dumps(summary, ensure_ascii=False, indent=2, default=_json_default),
+        encoding="utf-8",
     )
     print(json.dumps(summary, ensure_ascii=True, indent=2, default=_json_default))
 
