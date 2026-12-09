@@ -1,3 +1,20 @@
+# CURRENT HANDOFF UPDATE — 2026-12-09
+
+This update supersedes any conflicting older status below.
+
+- Current project: **GIA CAT LINH – AI MUSIC TRANSCRIBER**, branch `development`. Do not touch NARAKA MIDI MASTER.
+- The user's new reference pair is confirmed: `SON TUNG M-TP x TYGA - COME MY WAY - OFFICIAL MUSIC VIDEO.mp3` and `COME_MY_WAY_–_SON_TUNG_M-TP_x_TYGA.mid`. The MIDI is the reference for that MP3.
+- Audio is 234.661 s; MIDI has two piano tracks (980 and 981 notes) and ends at 195.833 s.
+- Preliminary chroma scan suggests an audio lead-in of about 21.0 s at near-1.0 time scale. This is provisional only. Chroma match weakens substantially after about reference-MIDI time 165 s.
+- MIDI tempo metadata becomes irregular from about 157.091 s onward, with numerous implausible tempo changes and late time-signature changes. Inspect/fix alignment handling before scoring the tail. Do not silently retime or rewrite the reference MIDI.
+- Treat the reference as a piano arrangement against a full-mix music video. Vocal/drum/other-instrument events are not expected to map one-to-one to piano notes.
+- The MP3 and MIDI remain conversation/runtime files and must **not** be uploaded to public GitHub without the user's explicit permission.
+- Next technical priority: alignment-aware evaluator for onset, pitch, duration/offset and note-level precision/recall. Then run the three-model ensemble on the same MP3 and compare only after robust alignment.
+- CI on commit `c2ed4fe`: pytest passed 70 tests, but Ruff failed only because imports in `tests/test_diagnostics.py` were out of order. Fixed in commit `0298d4f`; check its new CI run before claiming green.
+- Project-control files have been refreshed: see `PROJECT_CONTROL/STATUS.md` and `PROJECT_CONTROL/ROADMAP.md`.
+
+---
+
 # GIA CAT LINH – AI MUSIC TRANSCRIBER
 ## Development handoff and agreed roadmap
 
