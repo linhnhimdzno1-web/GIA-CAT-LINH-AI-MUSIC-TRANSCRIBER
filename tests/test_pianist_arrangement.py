@@ -96,3 +96,40 @@ def test_audio_supported_chords_add_a_separate_piano_harmony_track():
     assert report.inferred_chords == 1
     assert report.inferred_harmony_notes > 0
     assert all(note.velocity < 65 for note in harmony.notes)
+
+
+def test_low_register_keys_are_routed_to_left_hand_bass():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="voice")
+    voice.notes = [_note(72, 0.0, 0.3)]
+    bass = pretty_midi.Instrument(32, name="double bass")
+    bass.notes = [_note(38, 0.0, 0.3)]
+    piano = pretty_midi.Instrument(0, name="piano")
+    piano.notes = [_note(42, 0.5, 0.8), _note(60, 0.5, 0.8)]
+    source.instruments = [voice, bass, piano]
+
+    result, _ = arrange_source_aware_midi(source, tempo_bpm=120.0)
+
+    left = next(track for track in result.instruments if "Left Hand" in track.name)
+    accompaniment = next(track for track in result.instruments if "Accompaniment" in track.name)
+    assert {note.pitch for note in left.notes} == {38, 42}
+    assert {note.pitch for note in accompaniment.notes} == {60}
+
+
+def test_accompaniment_active_polyphony_is_bounded_without_cutting_sequential_notes():
+    notes = [_note(48 + i, 0.0, 0.4, 70 + i) for i in range(7)]
+    notes += [_note(62, 0.45, 0.7, 90), _note(65, 0.72, 0.95, 90)]
+
+    kept = __import__("gcl_transcriber.pianist_arrangement", fromlist=["_limit_active_polyphony"])._limit_active_polyphony(
+        notes, max_active=4
+    )
+
+    assert len([note for note in kept if note.start == 0.0]) == 4
+    assert any(note.pitch == 62 for note in kept)
+    assert any(note.pitch == 65 for note in kept)
+    events = sorted([(n.start, 1) for n in kept] + [(n.end, -1) for n in kept])
+    active = peak = 0
+    for _, delta in events:
+        active += delta
+        peak = max(peak, active)
+    assert peak <= 4
