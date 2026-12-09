@@ -309,7 +309,8 @@ class PianoRollView(QGraphicsView):
         self._restore_history(self._redo_stack, self._undo_stack)
 
     def mousePressEvent(self, event) -> None:
-        self._press_positions = {            item: (item.pos(), item.note.pitch, item.note.start, item.note.end, item.note.velocity)
+        self._press_positions = {
+            item: (item.pos(), item.note.pitch, item.note.start, item.note.end, item.note.velocity)
             for item in self._items
         }
         super().mousePressEvent(event)
@@ -1265,7 +1266,10 @@ def main() -> None:
     app.setApplicationName("GIA CAT LINH AI Music Transcriber")
     app.setOrganizationName("Gia Cat Linh")
     bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
-    icon_path = bundle_root / "assets" / "gcl_icon.ico"    if icon_path.is_file():
+    icon_path = bundle_root / "assets" / "gcl_icon.ico"
+    if not icon_path.is_file():
+        icon_path = bundle_root / "assets" / "gcl_muse_avatar.svg"
+    if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
     window = StudioWindow()
     window.show()
