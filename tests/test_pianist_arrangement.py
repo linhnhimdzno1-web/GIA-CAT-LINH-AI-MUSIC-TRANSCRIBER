@@ -1,0 +1,73 @@
+import pretty_midi
+import pytest
+
+from gcl_transcriber.pianist_arrangement import (
+    arrange_source_aware_midi,
+    estimate_audio_tempo,
+)
+
+
+def _note(pitch, start, end, velocity=80):
+    return pretty_midi.Note(velocity, pitch, start, end)
+
+
+def test_source_roles_become_three_piano_parts_and_drums_are_ignored():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="VOCALS :: voice")
+    voice.notes = [_note(64, 0.0, 0.3), _note(66, 0.5, 0.8)]
+    bass = pretty_midi.Instrument(32, name="INSTRUMENTAL :: double bass")
+    bass.notes = [_note(40, 0.0, 0.4)]
+    piano = pretty_midi.Instrument(0, name="INSTRUMENTAL :: piano")
+    piano.notes = [_note(60, 0.0, 0.2), _note(64, 0.01, 0.2)]
+    drums = pretty_midi.Instrument(0, is_drum=True, name="VOCALS :: Drums")
+    drums.notes = [_note(36, 0.0, 0.1)]
+    source.instruments = [voice, bass, piano, drums]
+
+    result, report = arrange_source_aware_midi(source, tempo_bpm=123.0)
+
+    assert [track.name for track in result.instruments] == [
+        "Piano - Right Hand / Vocal Melody",
+        "Piano - Left Hand / Bass",
+        "Piano - Accompaniment",
+    ]
+    assert report.ignored_drum_tracks == 1
+    assert report.output_notes == 5
+    assert result.get_tempo_changes()[1][0] == pytest.approx(123.0)
+
+
+def test_duplicate_stem_detections_are_merged_but_repeated_attacks_survive():
+    source = pretty_midi.PrettyMIDI()
+    vocal = pretty_midi.Instrument(52, name="voice")
+    vocal.notes = [
+        _note(67, 1.0, 1.4, 70),
+        _note(67, 1.02, 1.38, 95),
+        _note(67, 1.12, 1.5, 85),
+    ]
+    source.instruments = [vocal]
+
+    result, report = arrange_source_aware_midi(source, tempo_bpm=100.0)
+
+    notes = result.instruments[0].notes
+    assert len(notes) == 2
+    assert notes[0].velocity == 95
+    assert report.duplicate_notes_removed == 1
+
+
+def test_simultaneous_accompaniment_bursts_are_limited_not_arpeggios():
+    source = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(0, name="instrumental piano")
+    piano.notes = [_note(48 + i, 0.0 + i * 0.005, 0.3, 70 + i) for i in range(8)]
+    piano.notes += [_note(60, 0.3, 0.5), _note(64, 0.42, 0.6)]
+    source.instruments = [piano]
+
+    result, _ = arrange_source_aware_midi(source, tempo_bpm=90.0)
+
+    pitches = [note.pitch for note in result.instruments[0].notes]
+    assert len(pitches) == 6
+    assert 55 in pitches
+    assert 60 in pitches and 64 in pitches
+
+
+def test_invalid_tempo_is_rejected():
+    with pytest.raises(ValueError):
+        arrange_source_aware_midi(pretty_midi.PrettyMIDI(), tempo_bpm=20.0)
