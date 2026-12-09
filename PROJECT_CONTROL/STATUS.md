@@ -83,3 +83,19 @@ The separate Dữ thiên tề sample (137.555 seconds) previously ran all three 
 ## Hardware and packaging constraints
 
 Target PC: Windows 11, GTX 1660 Ti 6 GB VRAM, Intel Xeon E3-1270 v3, 16 GB DDR3. Run models sequentially and release model memory where possible. Do not share a Basic Pitch-only build as the requested application.
+
+## 2026-12-09 — Pianist Arrangement Engine implementation
+
+- Branch: `feature/pianist-v2-source-aware`; PR #7 remains Draft.
+- Added `src/gcl_transcriber/pianist_arrangement.py` and `scripts/build_pianist_arrangement.py`.
+- Added `tests/test_pianist_arrangement.py`.
+- Added workflow stage after per-stem Dettato: audio tempo recovery + instrumental-stem chord analysis + conservative piano arrangement.
+- Arrangement routing: vocal stem → RH melody; instrumental bass → LH; piano/e-piano/guitar/synth lead → piano accompaniment; all drum tracks excluded.
+- Duplicate same-pitch detections are merged; near-simultaneous accompaniment bursts are capped while sequential/arpeggiated notes are retained.
+- Audio-supported harmony is generated only for chord hypotheses clearing score >=0.66 and margin >=0.04; ambiguous chords are skipped. Generated harmony is separately named and reported as inferred.
+- Tempo is measured from source audio; sample beat-tracker median was ~123.05 BPM, correcting Dettato MIDI's default 120 BPM metadata without changing note timestamps.
+- Workflow adds concurrency cancellation to avoid wasting CPU on duplicate long-running source-separation runs.
+- Latest Python CI run: 48350788877 (queued/pending at last check).
+- Latest full source-aware workflow: 48350773965 (Unblend setup stage in progress at last check).
+- No new pianist MIDI has been generated or listened to yet. Do not claim the arrangement improved the user's 6.5/10 baseline until artifact inspection and listening.
+- Next: inspect CI and full workflow; inspect chord report and pianist MIDI; compare duration, note density, hand ranges, harmony coverage, and listen. Then refine melodic phrase contour, voice-leading, accompaniment patterns, articulation/dynamics and audio-feedback correction.
