@@ -257,8 +257,7 @@ def _transkun_evidence(
         ) from exc
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    # Decode through librosa rather than pydub: this avoids requiring a
-    # system-wide ffprobe executable in the portable Windows application.
+    # Decode through librosa rather than pydub: this avoids requiring a    # system-wide ffprobe executable in the portable Windows application.
     samples, sample_rate = librosa.load(
         str(audio_path), sr=None, mono=False, dtype=np.float32
     )
@@ -517,8 +516,7 @@ def _ensemble_evidence(
             notes, model_pedals, _backend = runner()
             if not notes:
                 failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
-            else:
-                outputs.append((name, notes))
+            else:                outputs.append((name, notes))
                 model_status = "succeeded"
                 if name == "transkun":
                     pedals.extend(model_pedals)
@@ -777,8 +775,7 @@ def _apply_vocal_guidance_suggestions(
             updated_suggestions.append(suggestion)
             continue
 
-        _, index, source_note = min(matches, key=lambda item: item[0])
-        claimed_indices.add(index)
+        _, index, source_note = min(matches, key=lambda item: item[0])        claimed_indices.add(index)
         updated_notes[index] = NoteEvidence(
             pitch=suggestion.suggested_pitch,
             start=source_note.start,
@@ -857,7 +854,11 @@ def transcribe_audio(
         note_evidence=selected,
         window_seconds=max(0.75, 120.0 / max(tempo, 40.0)),
     )
-    chords = [
+    # Keep detected chord evidence available to the source-note voice selector
+    # even when synthetic chord accompaniment is disabled. This lets the reducer
+    # recognize real chord tones already present in the recording without
+    # inventing extra notes in the exported MIDI.
+    source_chords = [
         ChordEvidence(
             start=segment.start,
             end=segment.end,
@@ -866,8 +867,9 @@ def transcribe_audio(
             confidence=segment.confidence,
         )
         for segment in theory_report.chords
-    ] if use_chords else []
-    arrangement_notes = select_piano_voices(selected, chords)
+    ]
+    chords = source_chords if use_chords else []
+    arrangement_notes = select_piano_voices(selected, source_chords)
     vocal_report = analyze_vocal_guidance(
         raw_notes,
         key=theory_report.key,
