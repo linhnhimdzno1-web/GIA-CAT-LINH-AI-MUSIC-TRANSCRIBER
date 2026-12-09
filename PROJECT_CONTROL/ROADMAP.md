@@ -26,6 +26,10 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Display those diagnostics and warnings in the desktop Report panel after MIDI export.
 - [x] Implement a first-pass chroma-based global alignment estimator and one-to-one pitch/onset MIDI evaluator, with a CLI JSON report.
 - [ ] Validate the evaluator in CI and against the COME MY WAY pair; inspect local weak/outro sections before treating metrics as meaningful.
+- [ ] Evaluate the pianist reference only over overlapping/faithful sections; treat its omitted intro and added ending flourishes as arrangement differences, not source ground truth.
+- [ ] Measure source-structure coverage separately so alignment cannot hide missing intro or ending sections.
+- [ ] Make faithful-to-source piano reduction the default: preserve full intro/ending and source structure; do not invent showy fills, climaxes or extra outro notes.
+- [ ] Keep source-derived notes distinct from conservative inferred accompaniment; no creative embellishment by default.
 - [ ] Calibrate false-positive suppression without deleting valid melody, bass or accompaniment notes.
 - [ ] Improve musical structure, melody/harmony separation, piano voicing, hand assignment, note duration, velocity and sustain handling.
 - [ ] Keep note-level uncertainty/confidence visible in diagnostics.
