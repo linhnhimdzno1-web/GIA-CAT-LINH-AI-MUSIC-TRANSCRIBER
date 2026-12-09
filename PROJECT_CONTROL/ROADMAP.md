@@ -53,13 +53,14 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Only then label the build ready for user testing.
 
 ## Phase 5 — Professional desktop experience
-- [ ] Introduce PySide6/Qt shell behind a stable application-service boundary; preserve the current inference core.
+- [x] Introduce first PySide6/Qt shell behind the existing inference service; preserve the current inference core.
 - [ ] Implement integrated source waveform/timeline, transport and section navigation.
-- [ ] Build a professional multi-lane Piano Roll with track/hand lanes, velocity/controller lanes, zoom, snap, multi-select and inspector.
+- [ ] Expand the first note-level Piano Roll into multi-lane track/hand editing with velocity/controller lanes, zoom, snap, multi-select and inspector.
 - [ ] Show model lifecycle/progress/errors and note provenance/confidence without exposing raw stack traces by default.
 - [ ] Add A/B playback of original audio vs current edited MIDI and guarantee preview/export use the same edit snapshot.
 - [ ] Refresh GCL logo/avatar/icon and establish consistent typography, spacing, colors and keyboard shortcuts.
-- [ ] Add UI automation/smoke tests for project open, audio import, editing, undo/redo, save and export.
+- [x] Add offscreen UI smoke test for Piano Roll note rendering.
+- [ ] Add UI automation for project open, audio import, editing, undo/redo, save and export.
 
 ## Phase 6 — Real listening evaluation and release
 - [ ] Run the three-model ensemble on COME MY WAY and compare against the supplied reference MIDI after alignment.
