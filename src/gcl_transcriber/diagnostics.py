@@ -169,7 +169,7 @@ def summarize_midi_structure(
             warnings.append(
                 f"{label}: bè tay phải có nốt dưới MIDI 52; nên kiểm tra phân chia hai tay."
             )
-    quality_score = int(round(max(0.0, min(100.0, quality_score))))
+    quality_score = round(max(0.0, min(100.0, quality_score)))
     diagnostics["quality_score"] = quality_score
     diagnostics["quality_label"] = (
         "Tốt" if quality_score >= 85 else
