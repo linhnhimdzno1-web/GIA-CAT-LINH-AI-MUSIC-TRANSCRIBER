@@ -191,3 +191,22 @@ def test_reliable_chord_root_helps_choose_the_bass_note_without_adding_notes():
     assert [note.pitch for note in result.instruments[0].notes] == [36]
     assert report.bass_notes == 1
     assert report.inferred_harmony_notes == 0
+
+
+
+def test_each_hand_releases_overlapping_notes_before_the_next_attack():
+    source = pretty_midi.PrettyMIDI()
+    voice = pretty_midi.Instrument(52, name="voice")
+    voice.notes = [_note(60, 0.0, 0.9), _note(62, 0.4, 0.8)]
+    bass = pretty_midi.Instrument(32, name="double bass")
+    bass.notes = [_note(36, 0.0, 0.8), _note(38, 0.4, 0.9)]
+    source.instruments = [voice, bass]
+
+    result, report = arrange_source_aware_midi(source, tempo_bpm=120.0)
+
+    assert len(result.instruments) == 2
+    for track in result.instruments:
+        notes = sorted(track.notes, key=lambda note: note.start)
+        assert len(notes) == 2
+        assert notes[0].end == pytest.approx(notes[1].start - 0.008)
+    assert report.overlap_notes_trimmed == 2
