@@ -8,6 +8,7 @@ MIDI velocity is expressive data, not model confidence.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from itertools import pairwise
 from dataclasses import dataclass
 
 import pretty_midi
@@ -233,7 +234,7 @@ def _resolve_monophonic_overlaps(
         key=lambda note: (note.start, note.pitch),
     )
     trimmed = 0
-    for previous, current in zip(ordered, ordered[1:]):
+    for previous, current in pairwise(ordered):
         overlap = previous.end - current.start
         available = current.start - previous.start
         if overlap <= minimum_overlap or available <= minimum_duration + release_gap:
