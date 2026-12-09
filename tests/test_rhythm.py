@@ -27,3 +27,31 @@ def test_rhythm_analysis_returns_unknown_for_short_or_silent_audio():
 def test_rhythm_analysis_rejects_non_mono_audio():
     with pytest.raises(ValueError, match="mono"):
         analyze_rhythm(np.zeros((2, 22050 * 6), dtype=np.float32), 22050)
+
+
+
+def test_rhythm_report_exposes_half_and_double_time_hypotheses(monkeypatch):
+    import gcl_transcriber.rhythm as rhythm_module
+
+    class FakeOnset:
+        @staticmethod
+        def onset_strength(**kwargs):
+            return np.tile(np.asarray([0.0, 1.0, 0.2, 0.1]), 80)
+
+    class FakeBeat:
+        @staticmethod
+        def beat_track(**kwargs):
+            beats = np.arange(0.0, 12.0, 0.5)
+            return np.asarray([120.0]), beats
+
+    class FakeLibrosa:
+        onset = FakeOnset()
+        beat = FakeBeat()
+
+    monkeypatch.setattr(rhythm_module.librosa, "onset", FakeOnset())
+    monkeypatch.setattr(rhythm_module.librosa, "beat", FakeBeat())
+    report = rhythm_module.analyze_rhythm(np.ones(22050 * 12, dtype=np.float32), 22050)
+    assert report.tempo_bpm is not None
+    assert report.tempo_hypotheses
+    assert any(abs(value - report.tempo_bpm * 0.5) < 0.2 for value in report.tempo_hypotheses)
+    assert any(abs(value - report.tempo_bpm * 2.0) < 0.2 for value in report.tempo_hypotheses)
