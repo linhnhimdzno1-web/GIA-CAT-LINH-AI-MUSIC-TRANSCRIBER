@@ -94,3 +94,29 @@ def test_piano_roll_edits_note_duration_and_velocity_with_shortcuts():
 
     view.close()
     app.processEvents()
+
+
+
+def test_piano_roll_undo_and_redo_restore_note_edits():
+    app = QApplication.instance() or QApplication([])
+    midi = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(program=0, name="Piano")
+    piano.notes.append(pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5))
+    midi.instruments.append(piano)
+
+    view = PianoRollView()
+    view.set_midi(midi)
+    view._items[0].setSelected(True)
+    view.setFocus()
+
+    QTest.keyClick(view, Qt.Key.Key_Right, Qt.KeyboardModifier.ControlModifier)
+    assert view._midi.instruments[0].notes[0].end == 1.55
+
+    QTest.keyClick(view, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert view._midi.instruments[0].notes[0].end == 1.5
+
+    QTest.keyClick(view, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+    assert view._midi.instruments[0].notes[0].end == 1.55
+
+    view.close()
+    app.processEvents()
