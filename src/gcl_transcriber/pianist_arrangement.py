@@ -280,6 +280,8 @@ def estimate_audio_tempo(audio_path: str) -> tuple[float, str]:
         bpm_values = np.asarray(tempo, dtype=float).reshape(-1)
         bpm = float(np.median(bpm_values)) if bpm_values.size else 0.0
         source = "librosa beat tracker fallback"
+    if not np.isfinite(bpm) or bpm <= 0.0:
+        raise RuntimeError("Beat tracker did not return a usable tempo estimate.")
     while bpm < 60.0:
         bpm *= 2.0
     while bpm > 180.0:
