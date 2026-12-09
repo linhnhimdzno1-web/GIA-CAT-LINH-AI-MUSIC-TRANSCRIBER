@@ -310,10 +310,50 @@ def select_piano_voices(
         "dominant7": (0, 4, 7, 10), "major7": (0, 4, 7, 11),
         "minor7": (0, 3, 7, 10),
     }
-    inner: list[NoteEvidence] = []
+    # Recover one sustained, chord-supported accompaniment contour as well as
+    # simultaneous inner chord tones. This matters for arpeggiated backing:
+    # those notes are not simultaneous with the melody, so an onset-only chord
+    # picker would otherwise throw the entire accompaniment away.
     claimed: set[tuple[int, int]] = {
         (note.pitch, round(note.start * 1000)) for note in (*melody, *bass)
     }
+
+    def supported_chord_tone(note: NoteEvidence) -> bool:
+        for chord in chords:
+            if not (
+                chord.start <= note.start < chord.end
+                and chord.confidence >= 0.62
+                and chord.quality in chord_intervals
+            ):
+                continue
+            if (note.pitch - chord.root) % 12 in chord_intervals[chord.quality]:
+                return True
+        return False
+
+    accompaniment_candidates = [
+        note for note in eligible
+        if 60 <= note.pitch <= 84
+        and (note.pitch, round(note.start * 1000)) not in claimed
+        and supported_chord_tone(note)
+    ]
+    accompaniment_line = select_melodic_line(
+        accompaniment_candidates,
+        minimum_pitch=60,
+        maximum_pitch=84,
+        onset_tolerance=onset_tolerance,
+        register_center=67.0,
+    )
+    if (
+        len(accompaniment_line) < 3
+        or sum(note.confidence * note.salience for note in accompaniment_line)
+        / max(1, len(accompaniment_line)) < 0.55
+    ):
+        accompaniment_line = []
+    claimed.update(
+        (note.pitch, round(note.start * 1000)) for note in accompaniment_line
+    )
+
+    inner: list[NoteEvidence] = []
     for lead in melody:
         active_chords = [
             chord for chord in chords
@@ -354,7 +394,7 @@ def select_piano_voices(
 
     # Keep a deterministic, non-duplicated event set. Never alter source timing.
     unique: dict[tuple[int, int, int], NoteEvidence] = {}
-    for note in (*melody, *bass, *inner):
+    for note in (*melody, *bass, *accompaniment_line, *inner):
         key = (note.pitch, round(note.start * 1000), round(note.end * 1000))
         old = unique.get(key)
         if old is None or note.confidence * note.salience > old.confidence * old.salience:
