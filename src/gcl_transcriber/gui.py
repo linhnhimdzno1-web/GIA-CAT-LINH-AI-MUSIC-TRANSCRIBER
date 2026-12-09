@@ -529,8 +529,9 @@ class TranscriberApp(tk.Tk):
                     f"{pretty_midi.note_number_to_name(int(track['pitch_min']))}–"
                     f"{pretty_midi.note_number_to_name(int(track['pitch_max']))}"
                 )
+                track_name = track["name"] or f"Track {track['index']}"
                 track_report.append(
-                    f"• {track['name'] or f'Track {track['index']}'}: "
+                    f"• {track_name}: "
                     f"{track['note_count']} nốt | quãng {pitch_range} | "
                     f"mật độ {track['note_density_per_audio_second']:.1f} nốt/giây | "
                     f"đa âm tối đa {track['peak_polyphony']} nốt"
