@@ -852,7 +852,10 @@ class StudioWindow(QMainWindow):
             if theory.chords:
                 chord_text = "  •  ".join(
                     f"{segment.start:.1f}s {segment.chord}"
-                    + (f"/{segment.inversion}" if segment.inversion else "")
+                    + (
+                        f" (đảo { {'first': 1, 'second': 2, 'third': 3}.get(segment.inversion, 0) })"
+                        if segment.inversion else ""
+                    )
                     + f" ({segment.confidence:.0%})"
                     for segment in theory.chords[:8]
                 )
