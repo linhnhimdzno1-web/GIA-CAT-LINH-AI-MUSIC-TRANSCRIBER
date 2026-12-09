@@ -8,7 +8,9 @@ on:
       - "scripts/smoke_separate_vocals_unblend.py"
       - "scripts/build_pianist_arrangement.py"
       - "src/gcl_transcriber/pianist_arrangement.py"
+      - "src/gcl_transcriber/pianist_expression.py"
       - "tests/test_pianist_arrangement.py"
+      - "tests/test_pianist_expression.py"
       - "docs/PIANIST_INTELLIGENCE_V2.md"
       - ".github/workflows/unblend-vocal-separation.yml"
 
