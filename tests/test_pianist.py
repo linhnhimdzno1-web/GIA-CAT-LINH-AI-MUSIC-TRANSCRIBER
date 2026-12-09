@@ -207,3 +207,19 @@ def test_piano_voice_reduction_does_not_collapse_sixteenth_note_melody():
     ]
     reduced = select_piano_voices(notes)
     assert [note.pitch for note in reduced] == [72, 74, 76, 77]
+
+def test_voice_reduction_does_not_promote_unverified_inner_chord_tones():
+    notes = [
+        NoteEvidence(72, 0.00, 0.32, confidence=0.96, salience=0.95),
+        NoteEvidence(64, 0.01, 0.25, confidence=0.94, salience=0.93),
+        NoteEvidence(67, 0.02, 0.26, confidence=0.93, salience=0.92),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.91),
+    ]
+
+    reduced = select_piano_voices(notes, chords=())
+    pitches = {note.pitch for note in reduced}
+
+    assert 72 in pitches
+    assert 48 in pitches
+    assert 64 not in pitches
+    assert 67 not in pitches
