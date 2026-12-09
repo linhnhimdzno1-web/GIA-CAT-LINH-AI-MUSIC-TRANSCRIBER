@@ -6,6 +6,7 @@ snapshots for preview, project save and export.
 """
 from __future__ import annotations
 
+import copy
 import shutil
 import sys
 from pathlib import Path
@@ -124,15 +125,49 @@ class PianoRollView(QGraphicsView):
         self._items: list[_PianoNoteItem] = []
         self._instrument_index: int | None = None
         self._press_positions = {}
+        self._undo_stack: list[list[pretty_midi.Instrument]] = []
+        self._redo_stack: list[list[pretty_midi.Instrument]] = []
+
+    def _push_undo_state(self) -> None:
+        if self._midi is None:
+            return
+        self._undo_stack.append(copy.deepcopy(self._midi.instruments))
+        if len(self._undo_stack) > 100:
+            self._undo_stack.pop(0)
+        self._redo_stack.clear()
+
+    def _restore_history(self, source, destination) -> None:
+        if self._midi is None or not source:
+            return
+        destination.append(copy.deepcopy(self._midi.instruments))
+        self._midi.instruments = copy.deepcopy(source.pop())
+        self._render_midi()
+        self.midi_edited.emit()
+
+    def undo(self) -> None:
+        self._restore_history(self._undo_stack, self._redo_stack)
+
+    def redo(self) -> None:
+        self._restore_history(self._redo_stack, self._undo_stack)
 
     def mousePressEvent(self, event) -> None:
-        self._press_positions = {item: item.pos() for item in self._items}
+        self._press_positions = {
+            item: (item.pos(), item.note.pitch, item.note.start, item.note.end, item.note.velocity)
+            for item in self._items
+        }
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
         super().mouseReleaseEvent(event)
         changed = False
-        for item, previous_position in self._press_positions.items():
+        changed_items = [
+            item for item, state in self._press_positions.items()
+            if item.pos() != state[0]
+        ]
+        if changed_items:
+            self._push_undo_state()
+        for item, state in self._press_positions.items():
+            previous_position = state[0]
             if item.pos() == previous_position:
                 continue
             x = max(0.0, item.pos().x())
@@ -169,6 +204,7 @@ class PianoRollView(QGraphicsView):
         if track_index >= len(self._midi.instruments):
             super().mouseDoubleClickEvent(event)
             return
+        self._push_undo_state()
         note = pretty_midi.Note(
             velocity=80, pitch=pitch, start=start, end=start + 0.25
         )
@@ -181,10 +217,19 @@ class PianoRollView(QGraphicsView):
     def keyPressEvent(self, event) -> None:
         selected = [item for item in self._items if item.isSelected()]
         modifiers = event.modifiers()
+        if modifiers & Qt.KeyboardModifier.ControlModifier and event.key() == Qt.Key.Key_Z:
+            self.undo()
+            event.accept()
+            return
+        if modifiers & Qt.KeyboardModifier.ControlModifier and event.key() == Qt.Key.Key_Y:
+            self.redo()
+            event.accept()
+            return
         if selected and modifiers & Qt.KeyboardModifier.ControlModifier:
             key = event.key()
             if key in (Qt.Key.Key_Left, Qt.Key.Key_Right):
                 delta = 0.05 if key == Qt.Key.Key_Right else -0.05
+                self._push_undo_state()
                 for item in selected:
                     duration = max(0.04, item.note.end - item.note.start + delta)
                     item.note.end = item.note.start + duration
@@ -197,6 +242,7 @@ class PianoRollView(QGraphicsView):
                 and key in (Qt.Key.Key_Up, Qt.Key.Key_Down)
             ):
                 delta = 5 if key == Qt.Key.Key_Up else -5
+                self._push_undo_state()
                 for item in selected:
                     item.note.velocity = max(1, min(127, item.note.velocity + delta))
                 self._render_midi(preserve_selection=True)
@@ -205,6 +251,7 @@ class PianoRollView(QGraphicsView):
                 event.accept()
                 return
         if selected and event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self._push_undo_state()
             for item in selected:
                 track = self._midi.instruments[item.track_index]
                 if item.note in track.notes:
@@ -218,6 +265,7 @@ class PianoRollView(QGraphicsView):
             if event.key() == Qt.Key.Key_Down:
                 semitones *= -1
             selected_note = selected[-1].note
+            self._push_undo_state()
             for item in selected:
                 item.note.pitch = max(0, min(127, item.note.pitch + semitones))
             self._render_midi(preserve_selection=True)
@@ -237,6 +285,8 @@ class PianoRollView(QGraphicsView):
 
     def set_midi(self, midi: pretty_midi.PrettyMIDI | None) -> None:
         self._midi = midi
+        self._undo_stack.clear()
+        self._redo_stack.clear()
         self._instrument_index = None
         self._render_midi()
 
@@ -406,7 +456,7 @@ class StudioWindow(QMainWindow):
         self.track_selector.currentIndexChanged.connect(self._change_track_filter)
         piano_header.addWidget(QLabel("Bè:"))
         piano_header.addWidget(self.track_selector)
-        piano_header.addWidget(QLabel("Double-click thêm • Delete xóa • ↑/↓ cao độ • Ctrl+←/→ độ dài • Ctrl+Shift+↑/↓ velocity"))
+        piano_header.addWidget(QLabel("Double-click thêm • Delete xóa • ↑/↓ cao độ • Ctrl+←/→ độ dài • Ctrl+Shift+↑/↓ velocity • Ctrl+Z/Y hoàn tác"))
         center_layout.addLayout(piano_header)
         self.piano_roll = PianoRollView()
         self.piano_roll.note_selected.connect(self._show_selected_note)
