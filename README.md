@@ -16,7 +16,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Keep the multi-peak spectral analyzer and individual model adapters as internal development/test tools, not normal user workflows.
 - Reduce detections by confidence and salience instead of blindly preserving every peak.
 - Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
-- Offer simple, balanced and performance density settings.
+- Offer simple, balanced and performance density settings in the Studio UI, with optional generated chord backing and project-session persistence.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
 - Interactive Piano Roll editor: track selection, note creation, drag-to-move/pitch, delete, semitone transpose, keyboard-based note-duration and velocity adjustments, undo/redo, and round-trip-verified save.
@@ -167,4 +167,4 @@ Vocal Intelligence reports now distinguish passing/neighbor gestures preserved b
 
 The Studio visual identity now includes the original **Gia Cat Linh Muse** application avatar and a refined midnight / jade / piano-gold visual system. The workspace keeps the core production hierarchy: AI model status and transport on the left, source waveform and Piano Roll in the center, note inspection and arrangement policy on the right, with the analysis report retained below.
 
-The product architecture, quality gates and staged roadmap are maintained in [docs/PRODUCT_BLUEPRINT.md](docs/PRODUCT_BLUEPRINT.md). The redesign does not change the local-first inference policy or the required three-model ensemble.
+The product architecture, quality gates and staged roadmap are maintained in [docs/PRODUCT_BLUEPRINT.md](docs/PRODUCT_BLUEPRINT.md). The Studio now exposes density profiles and an explicit optional generated-chord toggle; both settings are saved in .gclproj sessions. Source chord evidence still informs voice selection when generated backing is disabled. The redesign does not change the local-first inference policy or the required three-model ensemble.
