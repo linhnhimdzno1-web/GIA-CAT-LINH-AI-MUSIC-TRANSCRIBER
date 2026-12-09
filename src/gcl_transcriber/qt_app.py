@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, QPointF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -70,16 +71,21 @@ class _TranscriptionWorker(QObject):
     failed = Signal(str)
     progress = Signal(str, str)
 
-    def __init__(self, audio_path: Path, output_path: Path) -> None:
+    def __init__(
+        self, audio_path: Path, output_path: Path, *,
+        level: str = "balanced", use_chords: bool = False,
+    ) -> None:
         super().__init__()
         self.audio_path = audio_path
         self.output_path = output_path
+        self.level = level
+        self.use_chords = use_chords
 
     def run(self) -> None:
         try:
             result = transcribe_audio(
                 self.audio_path, self.output_path,
-                level="balanced", use_chords=False, backend="ensemble",
+                level=self.level, use_chords=self.use_chords, backend="ensemble",
                 progress_callback=self.progress.emit,
             )
             self.finished.emit(result)
@@ -615,7 +621,21 @@ class StudioWindow(QMainWindow):
         self.note_value = self._metric("EXPORTED NOTES", "—")
         left_layout.addWidget(self.tempo_value)
         left_layout.addWidget(self.duration_value)
-        left_layout.addWidget(self.note_value)        left_layout.addStretch(1)
+        left_layout.addWidget(self.note_value)
+        left_layout.addSpacing(10)
+        left_layout.addWidget(self._section_label("PIANIST ARRANGEMENT"))
+        self.density_selector = QComboBox()
+        self.density_selector.addItem("Gọn — ưu tiên giai điệu", "simple")
+        self.density_selector.addItem("Cân bằng — mặc định", "balanced")
+        self.density_selector.addItem("Biểu diễn — giàu chi tiết", "performance")
+        self.density_selector.setCurrentIndex(1)
+        self.density_selector.setToolTip("Điều chỉnh mật độ nốt được giữ lại, không thay đổi bản thu gốc.")
+        left_layout.addWidget(self.density_selector)
+        self.harmony_checkbox = QCheckBox("Thêm đệm hợp âm suy luận")
+        self.harmony_checkbox.setChecked(False)
+        self.harmony_checkbox.setToolTip("Tạo bè đệm piano bổ sung từ hòa âm; tắt mặc định để tránh thêm nốt không có trong bản thu.")
+        left_layout.addWidget(self.harmony_checkbox)
+        left_layout.addStretch(1)
         left_layout.addWidget(self._button("PHÁT AUDIO GỐC", self.play_audio))
         left_layout.addWidget(self._button("PHÁT MIDI HIỆN TẠI", self.play_midi))
         left_layout.addWidget(self._button("DỪNG PHÁT", self.stop_preview))
@@ -724,6 +744,9 @@ class StudioWindow(QMainWindow):
             QPushButton:pressed {{ background: #102536; }}
             QPushButton:disabled {{ color: #64788c; background: #142233; border-color: #24364a; }}
             QComboBox {{ background: #14263a; color: {TEXT}; border: 1px solid #36516b; border-radius: 7px; padding: 7px 10px; }}
+            QCheckBox {{ color: #c7d7e8; spacing: 8px; padding: 5px 2px; }}
+            QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid #527086; border-radius: 4px; background: #0b1928; }}
+            QCheckBox::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}
             QComboBox QAbstractItemView {{ background: #14263a; color: {TEXT}; selection-background-color: #245064; }}
             QProgressBar {{ background: #0d1a29; color: {TEXT}; border: 1px solid #2b435a; border-radius: 7px; height: 17px; text-align: center; }}
             QProgressBar::chunk {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #258f91, stop:1 {TEAL}); border-radius: 6px; }}
@@ -838,7 +861,11 @@ class StudioWindow(QMainWindow):
         self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
         self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
         self._thread = QThread(self)
-        self._worker = _TranscriptionWorker(self.audio_path, output)
+        self._worker = _TranscriptionWorker(
+            self.audio_path, output,
+            level=str(self.density_selector.currentData() or "balanced"),
+            use_chords=self.harmony_checkbox.isChecked(),
+        )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(self._update_model_status)
@@ -1160,7 +1187,12 @@ class StudioWindow(QMainWindow):
                 return
             path = save_project(
                 name, audio_path=self.audio_path, midi_path=self.midi_path,
-                settings={"backend": "ensemble", "arrangement": "faithful_to_source"},
+                settings={
+                    "backend": "ensemble",
+                    "arrangement": "faithful_to_source",
+                    "level": self.density_selector.currentData(),
+                    "use_chords": self.harmony_checkbox.isChecked(),
+                },
             )
             self.statusBar().showMessage(f"Đã lưu dự án: {path}")
         except Exception as exc:  # noqa: BLE001 - surface project/export failures in the UI
@@ -1173,6 +1205,11 @@ class StudioWindow(QMainWindow):
         try:
             session = open_project(name)
             self.audio_path = session.audio_path
+            saved_level = session.settings.get("level", "balanced")
+            density_index = self.density_selector.findData(saved_level)
+            if density_index >= 0:
+                self.density_selector.setCurrentIndex(density_index)
+            self.harmony_checkbox.setChecked(bool(session.settings.get("use_chords", False)))
             self.waveform.clear_waveform()
             if self.audio_path is not None:
                 self._load_waveform(self.audio_path)
