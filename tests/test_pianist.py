@@ -287,3 +287,32 @@ def test_unverified_short_countertones_are_not_assumed_to_be_piano_chord_tones()
         (72, "melody"),
         (48, "bass"),
     }
+
+
+def test_melodic_line_preserves_fast_successive_notes_and_repeated_attacks():
+    notes = [
+        NoteEvidence(72, 0.000, 0.090, confidence=0.95, salience=0.95),
+        NoteEvidence(72, 0.060, 0.150, confidence=0.96, salience=0.96),
+        NoteEvidence(74, 0.120, 0.210, confidence=0.94, salience=0.94),
+        NoteEvidence(76, 0.180, 0.270, confidence=0.93, salience=0.93),
+    ]
+
+    melody = select_melodic_line(
+        notes, minimum_pitch=60, maximum_pitch=88, onset_tolerance=0.085
+    )
+
+    assert [note.pitch for note in melody] == [72, 72, 74, 76]
+    assert [note.start for note in melody] == [0.0, 0.06, 0.12, 0.18]
+
+
+def test_melodic_line_still_groups_rolled_chord_tones_as_one_onset():
+    notes = [
+        NoteEvidence(72, 0.000, 0.420, confidence=0.95, salience=0.95),
+        NoteEvidence(67, 0.035, 0.390, confidence=0.99, salience=0.99),
+        NoteEvidence(64, 0.070, 0.400, confidence=0.99, salience=0.99),
+        NoteEvidence(74, 0.500, 0.850, confidence=0.93, salience=0.93),
+    ]
+
+    melody = select_melodic_line(notes, onset_tolerance=0.085)
+
+    assert [note.pitch for note in melody] == [72, 74]
