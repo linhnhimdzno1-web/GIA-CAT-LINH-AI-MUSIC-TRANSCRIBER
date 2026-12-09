@@ -129,10 +129,12 @@ def main() -> None:
             "warnings": list(theory_report.warnings),
         } if theory_report else None),
         "note": (
-            "Focused two-track pianist reduction. Only the coherent vocal melody "
-            "and bass line are exported. Accompaniment and inferred chord backing are "
-            "omitted from the piano MIDI; chord analysis is diagnostic only. Source "
-            "note timing is preserved. Review by listening before release."
+            "Focused two-track pianist reduction with crisp, tempo-aware note releases. "
+            "Only the coherent vocal melody and bass line are exported. Accompaniment "
+            "and inferred chord backing are omitted; chord analysis guides note choice "
+            "but does not create backing notes. Pitch and onset are preserved; long "
+            "note-offs are shortened for a clear detached piano attack. Review by "
+            "listening before release."
         ),
     })
     args.report.write_text(
