@@ -123,3 +123,23 @@ def test_vocal_guidance_preserves_neighbor_tone_shape():
     report = analyze_vocal_guidance(notes)
     assert not report.suggestions
     assert report.unresolved_candidates == 1
+
+
+def test_vocal_guidance_can_correct_weak_in_key_note_when_phrase_and_chord_agree():
+    notes = [
+        _note(60, 0.0),
+        _note(62, 0.5, confidence=0.48, salience=0.35),
+        _note(67, 1.0),
+    ]
+    chord = SimpleNamespace(
+        start=0.0, end=1.5, root=0, quality="major",
+        confidence=0.92, margin=0.12,
+    )
+    report = analyze_vocal_guidance(
+        notes, key="C major", key_confidence=0.9, key_margin=0.12,
+        chord_segments=[chord],
+    )
+    assert len(report.suggestions) == 1
+    assert report.suggestions[0].source_pitch == 62
+    assert report.suggestions[0].suggested_pitch == 64
+    assert report.suggestions[0].improvement >= 0.12
