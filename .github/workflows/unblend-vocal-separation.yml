@@ -48,11 +48,11 @@ jobs:
             --device cpu
       - name: Build first pianist arrangement and restore measured audio tempo
         run: |
-          python scripts/build_pianist_arrangement.py \\
-            --audio "[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - Chỉ Tiêm Tiếu - 指尖笑.mp3" \\
-            --input-midi artifacts/unblend-vocal-separation/dettato-stems/Du_Thien_Te_SourceAware_Combined.mid \\
-            --harmony-audio artifacts/unblend-vocal-separation/instrumental.wav \\
-            --output-midi artifacts/unblend-vocal-separation/dettato-stems/Du_Thien_Te_Pianist_Arrangement.mid \\
+          python scripts/build_pianist_arrangement.py \
+            --audio "[Vietsub + Pinyin] Dữ thiên tề - 与天齐 - Chỉ Tiêm Tiếu - 指尖笑.mp3" \
+            --input-midi artifacts/unblend-vocal-separation/dettato-stems/Du_Thien_Te_SourceAware_Combined.mid \
+            --harmony-audio artifacts/unblend-vocal-separation/instrumental.wav \
+            --output-midi artifacts/unblend-vocal-separation/dettato-stems/Du_Thien_Te_Pianist_Arrangement.mid \
             --report artifacts/unblend-vocal-separation/dettato-stems/pianist_arrangement_report.json
       - name: Upload synchronized stems, MIDI and diagnostics
         uses: actions/upload-artifact@v4
