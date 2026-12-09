@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import pretty_midi
 
 from gcl_transcriber.pianist_arrangement import (
+    ChordHypothesis,
     arrange_source_aware_midi,
     estimate_audio_tempo,
 )
@@ -22,6 +23,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--audio", type=Path, required=True)
     parser.add_argument("--input-midi", type=Path, required=True)
+    parser.add_argument("--harmony-audio", type=Path)
     parser.add_argument("--output-midi", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
@@ -31,8 +33,35 @@ def main() -> None:
             raise FileNotFoundError(path)
     tempo, tempo_source = estimate_audio_tempo(str(args.audio))
     source = pretty_midi.PrettyMIDI(str(args.input_midi))
+    chord_hypotheses = []
+    theory_report = None
+    if args.harmony_audio:
+        if not args.harmony_audio.is_file():
+            raise FileNotFoundError(args.harmony_audio)
+        import librosa
+        samples, sample_rate = librosa.load(
+            str(args.harmony_audio), sr=22050, mono=True
+        )
+        from gcl_transcriber.music_theory import analyze_music_theory
+        theory_report = analyze_music_theory(
+            samples, sample_rate, window_seconds=1.2
+        )
+        chord_hypotheses = [
+            ChordHypothesis(
+                start=chord.start,
+                end=chord.end,
+                root=chord.root,
+                quality=chord.quality,
+                score=chord.confidence,
+                margin=chord.margin,
+            )
+            for chord in theory_report.chords
+        ]
     arranged, report = arrange_source_aware_midi(
-        source, tempo_bpm=tempo, tempo_source=tempo_source
+        source,
+        tempo_bpm=tempo,
+        tempo_source=tempo_source,
+        chord_hypotheses=chord_hypotheses,
     )
     args.output_midi.parent.mkdir(parents=True, exist_ok=True)
     args.report.parent.mkdir(parents=True, exist_ok=True)
@@ -50,6 +79,23 @@ def main() -> None:
             "source_velocity_preserved": True,
             "tempo_estimated_from_audio_not_midi_default": True,
         },
+        "audio_harmony_analysis": ({
+            "key": theory_report.key,
+            "key_score": theory_report.key_confidence,
+            "key_margin": theory_report.key_margin,
+            "chord_hypotheses": [
+                {
+                    "start": chord.start,
+                    "end": chord.end,
+                    "name": chord.chord,
+                    "score": chord.confidence,
+                    "margin": chord.margin,
+                    "alternatives": list(chord.alternatives),
+                }
+                for chord in theory_report.chords
+            ],
+            "warnings": list(theory_report.warnings),
+        } if theory_report else None),
         "note": (
             "Conservative first pianist reduction. Source notes and timing are "
             "preserved; no unsupported chord tones are invented. Review by listening "
