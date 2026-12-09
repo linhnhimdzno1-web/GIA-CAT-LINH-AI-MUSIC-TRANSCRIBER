@@ -34,7 +34,8 @@ A local-first Windows music workbench that turns a full recording into a coheren
 - [x] First continuity-aware melody/bass reduction prototype.
 - [x] Distinguish source chord evidence from optional generated accompaniment.
 - [x] Use source chord evidence to validate already-detected inner voices even when synthetic accompaniment is off.
-- [ ] Phrase-local multi-voice tracking with rests and re-entry.
+- [x] Recover a chord-supported arpeggiated source-accompaniment contour and preserve melody / bass / accompaniment / inner roles as separate MIDI tracks.
+- [ ] Phrase-local multi-voice tracking with rests and re-entry (current role-aware paths are a conservative first pass, not a complete polyphonic tracker).
 - [ ] Beat/subdivision-aware timing repair that preserves expressive timing.
 - [ ] Density/polyphony and same-pitch retrigger diagnostics as quality warnings.
 - [ ] Full-ensemble listening evaluation on Dữ thiên tề and reference-pair tests.
