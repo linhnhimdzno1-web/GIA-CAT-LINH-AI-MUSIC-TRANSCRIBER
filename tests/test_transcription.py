@@ -627,3 +627,75 @@ def test_transcription_defaults_to_strict_ensemble():
 
     assert inspect.signature(transcribe_audio).parameters["backend"].default == "ensemble"
 
+
+
+def test_ensemble_emits_running_and_terminal_model_states(monkeypatch, tmp_path):
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
+    monkeypatch.setattr(
+        transcription, "_yourmt3_evidence",
+        lambda _path: (evidence, [], "yourmt3"),
+    )
+    monkeypatch.setattr(
+        transcription, "_basic_pitch_evidence",
+        lambda _path: evidence,
+    )
+    monkeypatch.setattr(
+        transcription, "_transkun_evidence",
+        lambda _path: (evidence, [], "transkun"),
+    )
+    monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
+    monkeypatch.setattr(transcription, "_ensemble_consensus", lambda _outputs: evidence)
+
+    events = []
+    fused, _pedals, backend, _warnings = transcription._ensemble_evidence(
+        tmp_path / "source.wav",
+        progress_callback=lambda model, state: events.append((model, state)),
+    )
+
+    assert backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert fused == evidence
+    assert events == [
+        ("yourmt3", "running"), ("yourmt3", "succeeded"),
+        ("basic_pitch", "running"), ("basic_pitch", "succeeded"),
+        ("transkun", "running"), ("transkun", "succeeded"),
+    ]
+
+
+def test_ensemble_progress_marks_failed_model_and_still_runs_remaining(monkeypatch, tmp_path):
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
+    calls = []
+
+    def broken(_path):
+        calls.append("yourmt3")
+        raise RuntimeError("checkpoint unavailable")
+
+    def basic(_path):
+        calls.append("basic_pitch")
+        return evidence
+
+    def transkun(_path):
+        calls.append("transkun")
+        return evidence, [], "transkun"
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", broken)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", basic)
+    monkeypatch.setattr(transcription, "_transkun_evidence", transkun)
+    monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
+    events = []
+
+    with pytest.raises(RuntimeError, match="checkpoint unavailable"):
+        transcription._ensemble_evidence(
+            tmp_path / "source.wav",
+            progress_callback=lambda model, state: events.append((model, state)),
+        )
+
+    assert calls == ["yourmt3", "basic_pitch", "transkun"]
+    assert ("yourmt3", "failed") in events
+    assert ("basic_pitch", "succeeded") in events
+    assert ("transkun", "succeeded") in events
