@@ -389,7 +389,6 @@ def _ensemble_consensus(
     fused: list[NoteEvidence] = []
     for cluster in clusters:
         names = {name for name, _ in cluster}
-        weighted_support = sum(weights.get(name, 0.0) for name in names)
         primary = [note for name, note in cluster if name == "yourmt3"]
         strongest = max(note.confidence * note.salience for _, note in cluster)
         # YourMT3 anchors full-mix detections. Cross-model agreement is the
