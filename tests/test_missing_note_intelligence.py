@@ -95,15 +95,15 @@ def test_missing_note_requires_two_melodic_anchors():
 def test_missing_note_can_use_confident_chord_when_global_key_is_uncertain():
     notes = [_note(60, 0.0), _note(64, 1.0)]
     chord = SimpleNamespace(
-        start=0.3, end=0.8, root=0, quality="major",
+        start=0.3, end=0.8, root=2, quality="minor",
         confidence=0.92, margin=0.12,
     )
     onset = AcousticOnset(
         time=0.5, strength=0.95,
-        pitches=(AcousticPitch(67, 0.94, 0.91),),
+        pitches=(AcousticPitch(62, 0.94, 0.91),),
     )
     report = rank_missing_note_hypotheses(
         notes, [onset], chord_segments=[chord]
     )
     assert len(report.hypotheses) == 1
-    assert report.hypotheses[0].pitch == 67
+    assert report.hypotheses[0].pitch == 62
