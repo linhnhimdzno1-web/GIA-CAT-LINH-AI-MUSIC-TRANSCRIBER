@@ -265,14 +265,40 @@ def analyze_vocal_guidance(
             scale_confident and candidate.pitch % 12 in (scale_pcs or set())
         )
         source_in_chord = False
-        if active_chord is not None:
-            active_intervals = _CHORD_INTERVALS.get(str(active_chord.quality), ())
-            source_in_chord = (
-                (candidate.pitch - int(active_chord.root)) % 12 in active_intervals
+        for chord in chords:
+            overlaps_note = (
+                float(chord.start) < candidate.end
+                and float(chord.end) > candidate.start
             )
-        # Preserve legitimate in-key passing tones and supported chord tones.
-        # Singing-line heuristics must not flatten chromatic or expressive nuance.
-        if source_in_scale or source_in_chord:
+            chord_is_confident = (
+                float(getattr(chord, "confidence", 0.0)) >= 0.68
+                and float(getattr(chord, "margin", 0.0)) >= 0.02
+            )
+            intervals = _CHORD_INTERVALS.get(str(chord.quality), ())
+            if (
+                overlaps_note and chord_is_confident
+                and (candidate.pitch - int(chord.root)) % 12 in intervals
+            ):
+                source_in_chord = True
+                break
+        incoming = candidate.pitch - previous.pitch
+        outgoing = following.pitch - candidate.pitch
+        stepwise_passing = (
+            incoming != 0
+            and outgoing != 0
+            and incoming * outgoing > 0
+            and abs(incoming) <= 2
+            and abs(outgoing) <= 2
+        )
+        neighbor_tone = (
+            previous.pitch == following.pitch
+            and 1 <= abs(candidate.pitch - previous.pitch) <= 2
+        )
+        # Passing/neighbor tones can be chromatic and need not belong to the
+        # currently estimated chord. Protect their melodic role before judging
+        # them by static key/chord fit. Also protect tones belonging to any
+        # confident chord overlapping the note (anticipations/suspensions).
+        if stepwise_passing or neighbor_tone or source_in_chord:
             unresolved += 1
             continue
 
