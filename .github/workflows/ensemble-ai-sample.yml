@@ -6,6 +6,7 @@ on:
     branches: [development]
     paths:
       - "src/gcl_transcriber/transcription.py"
+      - "tests/test_transcription.py"
       - "pyproject.toml"
       - "scripts/smoke_transcribe_yourmt3_sample.py"
       - ".github/workflows/ensemble-ai-sample.yml"
