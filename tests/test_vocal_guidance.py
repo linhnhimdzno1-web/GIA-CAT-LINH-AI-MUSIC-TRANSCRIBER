@@ -101,6 +101,8 @@ def test_vocal_guidance_preserves_in_key_non_chord_passing_note():
     )
     assert not report.suggestions
     assert report.unresolved_candidates == 1
+    assert report.preserved_passing_tones == 1
+    assert report.preserved_chord_tones == 0
 
 
 def test_vocal_guidance_preserves_chromatic_stepwise_passing_tone():
@@ -112,6 +114,7 @@ def test_vocal_guidance_preserves_chromatic_stepwise_passing_tone():
     report = analyze_vocal_guidance(notes)
     assert not report.suggestions
     assert report.unresolved_candidates == 1
+    assert report.preserved_passing_tones == 1
 
 
 def test_vocal_guidance_preserves_neighbor_tone_shape():
@@ -123,6 +126,7 @@ def test_vocal_guidance_preserves_neighbor_tone_shape():
     report = analyze_vocal_guidance(notes)
     assert not report.suggestions
     assert report.unresolved_candidates == 1
+    assert report.preserved_passing_tones == 1
 
 
 def test_vocal_guidance_can_correct_weak_in_key_note_when_phrase_and_chord_agree():
@@ -143,3 +147,25 @@ def test_vocal_guidance_can_correct_weak_in_key_note_when_phrase_and_chord_agree
     assert report.suggestions[0].source_pitch == 62
     assert report.suggestions[0].suggested_pitch == 64
     assert report.suggestions[0].improvement >= 0.12
+
+
+
+def test_vocal_guidance_counts_note_protected_by_a_later_overlapping_chord():
+    notes = [
+        _note(60, 0.0),
+        _note(65, 0.5, confidence=0.42, salience=0.3, end=1.1),
+        _note(67, 1.0),
+    ]
+    chords = [
+        SimpleNamespace(
+            start=0.0, end=0.4, root=2, quality="minor",
+            confidence=0.9, margin=0.1,
+        ),
+        SimpleNamespace(
+            start=0.8, end=1.4, root=5, quality="major",
+            confidence=0.9, margin=0.1,
+        ),
+    ]
+    report = analyze_vocal_guidance(notes, chord_segments=chords)
+    assert report.preserved_chord_tones == 1
+    assert not report.suggestions

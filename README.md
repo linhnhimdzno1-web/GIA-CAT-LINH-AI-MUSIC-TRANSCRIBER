@@ -159,3 +159,6 @@ The Qt workspace provides local audio import, strict three-model ensemble analys
 ### Vocal Intelligence v1
 
 The vocal-guidance layer uses conservative singing-line priors to review uncertain detected melody notes: observed tessitura, phrase contour between reliable anchors, stepwise motion, and confident key/chord support. It only considers a weak note event already detected by the models; it does **not** invent notes inside silent gaps, which may be singer breaths or phrase breaks. High-scoring alternatives replace only the matching weak note in the final piano arrangement, and the report preserves both the original pitch and the applied pitch. A suggestion is applied only when it matches an existing output note; no simultaneous duplicate review track is added. The GUI report lists source pitch, suggested pitch, heuristic score and musical reasons. It does not infer singer gender/type, lyrics, or claim to detect a human vocal stem. These are heuristic corrections, not calibrated probabilities; the analysis report records every applied substitution and its evidence.
+
+
+Vocal Intelligence reports now distinguish passing/neighbor gestures preserved by melodic role from notes protected by a confident chord overlapping the note duration. This makes conservative non-corrections inspectable rather than silently hiding them.

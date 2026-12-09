@@ -34,6 +34,8 @@ class VocalGuidanceReport:
     tessitura_high: int | None
     suggestions: tuple[VocalNoteSuggestion, ...]
     warnings: tuple[str, ...]
+    preserved_passing_tones: int = 0
+    preserved_chord_tones: int = 0
 
 
 @dataclass(frozen=True)
@@ -232,6 +234,8 @@ def analyze_vocal_guidance(
     chords = tuple(chord_segments)
     suggestions: list[VocalNoteSuggestion] = []
     unresolved = 0
+    preserved_passing_tones = 0
+    preserved_chord_tones = 0
 
     for candidate in uncertain:
         previous = next(
@@ -298,7 +302,12 @@ def analyze_vocal_guidance(
         # currently estimated chord. Protect their melodic role before judging
         # them by static key/chord fit. Also protect tones belonging to any
         # confident chord overlapping the note (anticipations/suspensions).
-        if stepwise_passing or neighbor_tone or source_in_chord:
+        if stepwise_passing or neighbor_tone:
+            preserved_passing_tones += 1
+            unresolved += 1
+            continue
+        if source_in_chord:
+            preserved_chord_tones += 1
             unresolved += 1
             continue
 
@@ -435,4 +444,6 @@ def analyze_vocal_guidance(
         tessitura_high=tessitura_high,
         suggestions=tuple(suggestions),
         warnings=tuple(warnings),
+        preserved_passing_tones=preserved_passing_tones,
+        preserved_chord_tones=preserved_chord_tones,
     )
