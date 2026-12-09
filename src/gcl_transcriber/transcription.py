@@ -855,15 +855,15 @@ def transcribe_audio(
         "Các nốt đa âm từ mô hình được giữ lại; hãy nghe đối chiếu trước khi dùng làm bản cuối.",
         "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
     ]
-    if vocal_report.suggestions:
-        warnings.append(
-            f"Có {len(vocal_report.suggestions)} nốt gợi ý theo thanh nhạc ở track riêng; "
-            "hãy nghe đối chiếu, nốt nguồn không bị thay thế."
-        )
     applied_vocal = sum(
         1 for suggestion in vocal_report.suggestions if suggestion.applied
     )
     pending_vocal = len(vocal_report.suggestions) - applied_vocal
+    if vocal_report.suggestions:
+        warnings.append(
+            f"Vocal Intelligence đề xuất {len(vocal_report.suggestions)} điều chỉnh: "
+            f"đã áp dụng {applied_vocal}, còn chờ đối chiếu {pending_vocal}."
+        )
     if applied_vocal:
         warnings.append(
             f"Vocal Intelligence đã hiệu chỉnh {applied_vocal} nốt yếu trong bản piano; "
