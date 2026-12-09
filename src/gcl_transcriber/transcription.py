@@ -22,6 +22,7 @@ import pretty_midi
 from .audio import load_audio
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
+from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
 from .pianist import (
     ArrangementOptions,
     ChordEvidence,
@@ -46,6 +47,7 @@ class TranscriptionResult:
     backend: str
     music_theory: MusicTheoryReport | None = None
     rhythm: RhythmReport | None = None
+    phrase_analysis: PhraseAnalysisReport | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -775,6 +777,7 @@ def transcribe_audio(
     # repeated chord tones and simultaneous notes. Register-based hand assignment
     # happens in arrange_as_piano without deleting source evidence.
     arrangement_notes = selected
+    phrase_report = analyze_phrases(arrangement_notes)
     theory_report = analyze_music_theory(
         samples,
         audio.sample_rate,
@@ -822,5 +825,5 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report, rhythm_report,
+        theory_report, rhythm_report, phrase_report,
     )
