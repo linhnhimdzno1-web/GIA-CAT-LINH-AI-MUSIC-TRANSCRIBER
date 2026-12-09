@@ -158,12 +158,10 @@ def _make_separator(
 
 def _run_separator(
     *,
-    audio_path: Path,
     output_dir: Path,
     model_dir: Path,
     model_filename: str,
     device: str,
-    custom_names: dict[str, str],
 ):
     output_dir.mkdir(parents=True, exist_ok=True)
     separator = _make_separator(
@@ -215,12 +213,10 @@ def main() -> None:
     started = time.perf_counter()
     karaoke_dir = args.output_dir / ".lead-vocal-split"
     separator, lead_candidates = _run_separator(
-        audio_path=source,
         output_dir=karaoke_dir,
         model_dir=model_dir,
         model_filename=args.karaoke_model,
         device=device,
-        custom_names={},
     )
     lead_stem, residual_stem = select_lead_and_residual(lead_candidates)
     karaoke_outputs = separator.separate(
@@ -256,12 +252,10 @@ def main() -> None:
     try:
         dereverb_dir = args.output_dir / ".lead-vocal-dereverb"
         dereverb_separator, dereverb_names = _run_separator(
-            audio_path=lead_raw_path,
             output_dir=dereverb_dir,
             model_dir=model_dir,
             model_filename=args.dereverb_model,
             device=device,
-            custom_names={},
         )
         dry_stem, reverb_stem = select_dry_and_residual(dereverb_names)
         dereverb_custom = {dry_stem: "lead_vocal_dry"}
