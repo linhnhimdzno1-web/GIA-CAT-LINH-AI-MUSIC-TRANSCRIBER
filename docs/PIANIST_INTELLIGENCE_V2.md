@@ -129,4 +129,4 @@ The user tested the four-track pianist preview and reported that only tracks 1 a
 - Do not export the accompaniment or inferred-harmony tracks. Keep their detections only in analysis diagnostics if needed.
 - Preserve source timing; continue refining the phrasing/contour and bass movement rather than adding more notes.
 
-The updated engine has regression coverage for exactly two output tracks, omission of chord/accompaniment notes, low-key routing, bass contour selection, and vocal melody continuity. The new hosted CI result and full audio artifact must still pass before treating this as a release.
+The updated engine has regression coverage for exactly two output tracks, omission of chord/accompaniment notes, low-key fallback routing, bass contour selection, vocal melody continuity, and same-hand overlap release. The new hosted CI result and full audio artifact must still pass before treating this as a release.
