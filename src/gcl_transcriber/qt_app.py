@@ -839,10 +839,30 @@ class StudioWindow(QMainWindow):
         self.progress.setValue(100)
         self.progress.setFormat("Phân tích hoàn tất • Đã xác minh MIDI")
         self.statusBar().showMessage("Hoàn tất phân tích ensemble.")
+        theory_lines = []
+        if result.music_theory is not None:
+            theory = result.music_theory
+            key_text = (
+                f"Giọng: {theory.key} (độ tin cậy {theory.key_confidence:.0%})"
+                if theory.key else "Giọng: chưa đủ bằng chứng"
+            )
+            theory_lines.append(key_text)
+            if theory.key_alternatives:
+                theory_lines.append("Giọng thay thế: " + ", ".join(theory.key_alternatives[:3]))
+            if theory.chords:
+                chord_text = "  •  ".join(
+                    f"{segment.start:.1f}s {segment.chord}"
+                    + (f"/{segment.inversion}" if segment.inversion else "")
+                    + f" ({segment.confidence:.0%})"
+                    for segment in theory.chords[:8]
+                )
+                theory_lines.append("Hòa âm: " + chord_text)
+            theory_lines.extend(theory.warnings)
         self.report_label.setText(
             f"Backend: {result.backend}  •  {result.detected_notes:,} nốt bằng chứng  •  "
             f"{result.exported_notes:,} nốt xuất  •  {result.detected_chords} hợp âm  •  "
-            f"{result.duration_seconds:.1f}s\n" + "\n".join(result.warnings)
+            f"{result.duration_seconds:.1f}s\n"
+            + "\n".join(theory_lines + list(result.warnings))
         )
 
     def _analysis_failed(self, message: str) -> None:
