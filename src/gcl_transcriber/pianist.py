@@ -413,10 +413,10 @@ def select_piano_voices(
                 note for note in eligible
                 if 60 <= note.pitch <= 84
                 and note.pitch != lead.pitch
-                and note.confidence >= 0.97
-                and note.salience >= 0.97
-                and lead.confidence >= 0.97
-                and lead.salience >= 0.97
+                and note.confidence >= 0.86
+                and note.salience >= 0.84
+                and lead.confidence >= 0.86
+                and lead.salience >= 0.84
                 and abs(note.start - lead.start) <= onset_tolerance
                 and note.end > lead.start
                 and (note.pitch, round(note.start * 1000)) not in claimed
