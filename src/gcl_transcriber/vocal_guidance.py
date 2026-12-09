@@ -114,9 +114,13 @@ def _classify_vocal_ornament(candidate, previous, following, chords, *, tonic):
     ), None)
     dissonant = active is not None and not _is_chord_tone(candidate.pitch, active)
 
-    if tonic is not None and candidate.pitch % 12 == (tonic - 1) % 12:
-        if following.pitch % 12 == tonic and outgoing == 1:
-            return "leading-tone"
+    if (
+        tonic is not None
+        and candidate.pitch % 12 == (tonic - 1) % 12
+        and following.pitch % 12 == tonic
+        and outgoing == 1
+    ):
+        return "leading-tone"
 
     if (
         dissonant and abs(incoming) >= 3 and 0 < abs(outgoing) <= 2
