@@ -118,7 +118,7 @@ The Unblend workflow now runs this arrangement stage after stem transcription an
 
 ## Pianist Expression v1
 
-The source-aware arrangement now has a separate, testable performance-dynamics pass. It uses the detected audio beat grid and phrase gaps to apply restrained velocity accents (strong beat, secondary beat, off-beat, phrase re-entry). It does not change pitch, onset or offset, and it is a no-op when the beat grid is too short or unstable. Source velocities remain the baseline; the report records how many events were adjusted. This is a first expressive layer, not a substitute for phrase-specific rubato, pedal, articulation or human performance review.
+The source-aware arrangement now applies tempo-aware crisp articulation to both hands. Right-hand notes are capped at 0.78 beat and left-hand notes at 0.86 beat, with an 18 ms release gap before the next attack. Naturally short detected notes remain untouched; only overlong note-offs are shortened, while pitch and note-onset are preserved. The report records the number of shortened notes and the total duration removed. A separate dynamics pass adds a restrained attack lift (+2 baseline, +6 downbeat and +3 secondary-beat accents, with phrase re-entry support). The goal is a firm, detached piano response without turning every note into a mechanical staccato.
 
 
 ## User listening feedback — focused two-track piano
@@ -127,6 +127,6 @@ The user tested the four-track pianist preview and reported that only tracks 1 a
 - Track 1: coherent right-hand vocal melody only.
 - Track 2: coherent left-hand bass only, with low-register keyboard support where it forms a bass contour.
 - Do not export the accompaniment or inferred-harmony tracks. Keep their detections only in analysis diagnostics if needed.
-- Preserve source timing; continue refining the phrasing/contour and bass movement rather than adding more notes.
+- Preserve source pitch and note-onset; shorten excessive note tails using hand-specific beat gates, with a small release gap and firmer attack accents. Naturally short notes must not be lengthened.
 
-The updated engine has regression coverage for exactly two output tracks, omission of chord/accompaniment notes, low-key fallback routing, bass contour selection, vocal melody continuity, and same-hand overlap release. The new hosted CI result and full audio artifact must still pass before treating this as a release.
+The updated engine has regression coverage for two-track output, accompaniment isolation, low-key fallback, harmony-guided bass selection, melody continuity, same-hand overlap release, tempo-aware duration caps and preservation of naturally short notes. The new hosted CI result and full audio artifact must still pass before treating this as a release.
