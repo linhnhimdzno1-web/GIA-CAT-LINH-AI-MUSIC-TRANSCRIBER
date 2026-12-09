@@ -56,7 +56,7 @@ For full-band recordings, install the YourMT3+ multitrack backend:
 pip install -e ".[multitrack]"
 ```
 
-YourMT3+ analyzes a complete mix and returns multiple instrument tracks. Its first run downloads a model checkpoint of roughly 536 MB; it uses CUDA when available. The standard portable Windows build does not bundle either specialist backend or their PyTorch runtimes, so the app disables those options when the dependencies are absent.
+YourMT3+ analyzes a complete mix and returns multiple instrument tracks. Its first run downloads a model checkpoint of roughly 536 MB; it uses CUDA when available. The lightweight Windows build is for development and does not contain the full three-model runtime. The user-facing release candidate must be built with the Windows Ensemble Desktop Build workflow; do not distribute the lightweight build as the collaborative AI application.
 
 ## Agreed product workflow: one strict collaborative ensemble
 
