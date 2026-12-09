@@ -90,9 +90,12 @@ def main() -> None:
         "policy": {
             "vocal_stem_is_primary_melody": True,
             "instrumental_bass_is_left_hand": True,
-            "piano_epiano_guitar_synth_are_piano_accompaniment": True,
+            "piano_epiano_guitar_synth_high_register_notes_omitted": True,
+            "low_register_keyboard_notes_may_support_left_hand_bass": True,
             "drum_tracks_ignored": True,
-            "inferred_notes_added": report.inferred_harmony_notes > 0,
+            "only_melody_and_bass_tracks_exported": True,
+            "chord_hypotheses_analysis_only": True,
+            "inferred_notes_added": False,
             "source_velocity_preserved": False,
             "velocity_shaped_from_detected_beats_and_phrase_gaps": True,
             "pitch_and_note_timing_preserved_by_dynamics_pass": True,
@@ -117,9 +120,10 @@ def main() -> None:
             "warnings": list(theory_report.warnings),
         } if theory_report else None),
         "note": (
-            "Conservative first pianist reduction. Source notes and timing are "
-            "preserved; no unsupported chord tones are invented. Review by listening "
-            "before treating this as a final piano performance."
+            "Focused two-track pianist reduction. Only the coherent vocal melody "
+            "and bass line are exported. Accompaniment and inferred chord backing are "
+            "omitted from the piano MIDI; chord analysis is diagnostic only. Source "
+            "note timing is preserved. Review by listening before release."
         ),
     })
     args.report.write_text(
