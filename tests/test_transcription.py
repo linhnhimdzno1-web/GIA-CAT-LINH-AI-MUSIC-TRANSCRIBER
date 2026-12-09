@@ -480,6 +480,7 @@ def test_ensemble_consensus_keeps_strong_single_model_event():
 
 def test_ensemble_runner_requires_all_three_models_and_reports_failures(tmp_path, monkeypatch):
     import soundfile as sf
+
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
@@ -520,6 +521,7 @@ def test_ensemble_runner_requires_all_three_models_and_reports_failures(tmp_path
 
 def test_ensemble_runner_rejects_empty_model_output(tmp_path, monkeypatch):
     import soundfile as sf
+
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
@@ -537,6 +539,7 @@ def test_ensemble_runner_rejects_empty_model_output(tmp_path, monkeypatch):
 
 def test_ensemble_runner_fuses_all_three_models_into_one_result(tmp_path, monkeypatch):
     import soundfile as sf
+
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
@@ -619,6 +622,7 @@ def test_explicit_ensemble_backend_runs_three_model_fusion(tmp_path, monkeypatch
 
 def test_transcription_defaults_to_strict_ensemble():
     import inspect
+
     from gcl_transcriber.transcription import transcribe_audio
 
     assert inspect.signature(transcribe_audio).parameters["backend"].default == "ensemble"
