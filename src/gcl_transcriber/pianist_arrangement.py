@@ -7,8 +7,7 @@ duplicate drum detections, and keeps the detected musical events in piano tracks
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
-from statistics import median
+from dataclasses import dataclass
 
 import pretty_midi
 
