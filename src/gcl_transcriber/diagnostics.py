@@ -112,12 +112,24 @@ def summarize_midi_structure(
     }
 
     warnings: list[str] = []
+    # Heuristic structural score: it measures transcription risk, not musical
+    # taste or resemblance to a reference performance. Every deduction is
+    # tied to an inspectable note-level symptom reported below.
+    quality_score = 100.0
     for track in tracks:
         label = str(track["name"] or f"Track {track['index']}")
         density = float(track["note_density_per_audio_second"])
         peak_polyphony = int(track["peak_polyphony"])
         short_ratio = float(track["note_duration_seconds"]["under_80ms_ratio"])
         median_velocity = float(track["velocity"]["median"])
+        quality_score -= min(16.0, max(0.0, short_ratio - 0.12) * 30.0)
+        quality_score -= min(18.0, max(0.0, retrigger_ratio - 0.08) * 55.0)
+        if int(track["note_count"]) >= 12 and float(track["velocity_spread_p90_p10"]) <= 4.0:
+            quality_score -= 10.0
+        if peak_polyphony > 5:
+            quality_score -= min(12.0, (peak_polyphony - 5) * 2.0)
+        if density > 14:
+            quality_score -= min(10.0, (density - 14.0) * 0.6)
         if density > 18:
             warnings.append(
                 f"{label}: mật độ {density:.1f} nốt/giây cao; cần nghe kiểm tra nốt thừa."
@@ -157,4 +169,15 @@ def summarize_midi_structure(
             warnings.append(
                 f"{label}: bè tay phải có nốt dưới MIDI 52; nên kiểm tra phân chia hai tay."
             )
+    quality_score = int(round(max(0.0, min(100.0, quality_score))))
+    diagnostics["quality_score"] = quality_score
+    diagnostics["quality_label"] = (
+        "Tốt" if quality_score >= 85 else
+        "Có cảnh báo" if quality_score >= 70 else
+        "Cần rà soát thủ công"
+    )
+    diagnostics["quality_score_note"] = (
+        "Điểm cấu trúc heuristic dựa trên độ ngắn, nốt lặp, đa âm và dynamics; "
+        "không thay thế nghe thử hoặc đối chiếu MIDI tham chiếu."
+    )
     return diagnostics, warnings
