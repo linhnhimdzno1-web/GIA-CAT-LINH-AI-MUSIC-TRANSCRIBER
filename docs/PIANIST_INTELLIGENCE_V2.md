@@ -113,7 +113,7 @@ The first **Pianist Arrangement Engine** is now implemented in `src/gcl_transcri
 2. Instrumental-stem bass track → left-hand bass.
 3. Piano, electric piano, guitar and synth-lead tracks → piano accompaniment.
 
-The reducer removes near-identical same-pitch detections, caps only dense near-simultaneous accompaniment bursts, preserves sequential/arpeggiated notes, source velocities and note timing, and ignores drum tracks. It deliberately does not invent harmony or claim model confidence from MIDI velocity.
+The reducer removes near-identical same-pitch detections, caps only dense near-simultaneous accompaniment bursts, preserves sequential/arpeggiated notes, source velocities and note timing, and ignores drum tracks. A separate chroma-based harmony pass analyzes the instrumental stem and adds a restrained piano arpeggio only for chord hypotheses that clear both a score and runner-up margin gate. These notes are explicitly marked as audio-inferred in the report; ambiguous chords are omitted. MIDI velocity is never presented as model confidence.
 
 **Tempo correction:** Dettato's combined MIDI container used a default 120 BPM. A full-mix beat-tracking pass on this sample found a stable pulse of approximately 123.05 BPM (median beat interval about 0.488 seconds). The new build writes this measured tempo into the pianist MIDI metadata while preserving note times in seconds. Tempo is estimated from the audio, not copied from the transcription MIDI.
 
