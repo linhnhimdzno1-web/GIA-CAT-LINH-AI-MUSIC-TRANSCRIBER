@@ -140,7 +140,7 @@ def summarize_midi_structure(
                 f"{label}: {retrigger_ratio:.0%} số nốt có lần đánh lại cùng cao độ trong 120 ms; "
                 "cần phân biệt nốt lặp thật với lỗi tách nốt."
             )
-        if len(notes) >= 12 and float(track["velocity_spread_p90_p10"]) <= 4.0:
+        if int(track["note_count"]) >= 12 and float(track["velocity_spread_p90_p10"]) <= 4.0:
             warnings.append(
                 f"{label}: dynamics gần như phẳng (độ chênh velocity P90–P10 ≤ 4); "
                 "cần kiểm tra sắc thái biểu cảm."
