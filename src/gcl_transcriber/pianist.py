@@ -296,6 +296,8 @@ def select_piano_voices(
     onset_tolerance: float = 0.045,
     minimum_note_duration: float = 0.075,
     maximum_inner_voices: int = 2,
+    anchor_melody: Sequence[NoteEvidence] | None = None,
+    anchor_bass: Sequence[NoteEvidence] | None = None,
 ) -> list[NoteEvidence]:
     """Reduce mixed polyphonic evidence into role-labelled piano source voices.
 
@@ -319,39 +321,52 @@ def select_piano_voices(
     if not eligible:
         return []
 
-    # A lower note that begins underneath a still-sounding, stronger upper
-    # note is often an accompaniment attack rather than a new melody syllable.
-    # Keep exceptionally strong attacks, but reserve the rest for the
-    # chord-supported accompaniment path below.
-    def is_lower_overlap_support(note: NoteEvidence) -> bool:
-        if note.confidence >= 0.95 and note.salience >= 0.95:
-            return False
-        return any(
-            anchor.pitch - note.pitch >= 8
-            and anchor.start < note.start - 0.01
-            and anchor.start <= note.start < anchor.end - 0.04
-            and anchor.confidence * anchor.salience
-            >= note.confidence * note.salience * 0.78
-            for anchor in eligible
-        )
+    for anchors in (anchor_melody, anchor_bass):
+        if anchors is not None:
+            for anchor in anchors:
+                _validate_note(anchor)
 
-    melody_candidates = [
-        note for note in eligible if not is_lower_overlap_support(note)
-    ]
-    melody = select_melodic_line(
-        melody_candidates,
-        minimum_pitch=60,
-        maximum_pitch=88,
-        onset_tolerance=onset_tolerance,
-        register_center=74.0,
-    )
-    bass = select_melodic_line(
-        eligible,
-        minimum_pitch=36,
-        maximum_pitch=59,
-        onset_tolerance=onset_tolerance,
-        register_center=46.0,
-    )
+    if anchor_melody is None:
+        # A lower note that begins underneath a still-sounding, stronger upper
+        # note is often accompaniment rather than a new melody syllable.
+        def is_lower_overlap_support(note: NoteEvidence) -> bool:
+            if note.confidence >= 0.95 and note.salience >= 0.95:
+                return False
+            return any(
+                anchor.pitch - note.pitch >= 8
+                and anchor.start < note.start - 0.01
+                and anchor.start <= note.start < anchor.end - 0.04
+                and anchor.confidence * anchor.salience
+                >= note.confidence * note.salience * 0.78
+                for anchor in eligible
+            )
+
+        melody_candidates = [
+            note for note in eligible if not is_lower_overlap_support(note)
+        ]
+        melody = select_melodic_line(
+            melody_candidates,
+            minimum_pitch=60,
+            maximum_pitch=88,
+            onset_tolerance=onset_tolerance,
+            register_center=74.0,
+        )
+    else:
+        # The caller may supply a vocal-derived melody so unrelated instrument
+        # attacks cannot replace the lead merely because they are louder.
+        melody = list(anchor_melody)
+
+    if anchor_bass is None:
+        bass = select_melodic_line(
+            eligible,
+            minimum_pitch=36,
+            maximum_pitch=59,
+            onset_tolerance=onset_tolerance,
+            register_center=46.0,
+        )
+    else:
+        bass = list(anchor_bass)
+
     melody = [replace(note, voice="melody") for note in melody]
     bass = [replace(note, voice="bass") for note in bass]
 
@@ -384,13 +399,13 @@ def select_piano_voices(
 
     accompaniment_candidates = [
         note for note in eligible
-        if 60 <= note.pitch <= 84
+        if 52 <= note.pitch <= 84
         and (note.pitch, round(note.start * 1000)) not in claimed
         and supported_chord_tone(note)
     ]
     accompaniment_line = select_melodic_line(
         accompaniment_candidates,
-        minimum_pitch=60,
+        minimum_pitch=52,
         maximum_pitch=84,
         onset_tolerance=onset_tolerance,
         register_center=67.0,
