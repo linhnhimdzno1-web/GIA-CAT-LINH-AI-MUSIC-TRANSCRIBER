@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 
 
 def _array(tensor) -> np.ndarray:
@@ -58,8 +60,27 @@ def main() -> None:
         chunk_batch_size=args.chunk_batch_size,
         custom_kernels=False,
     )
+    # Decode with FFmpeg + SoundFile and pass a tensor to Unblend. This avoids
+    # TorchCodec's native FFmpeg/CUDA loader, which is version-sensitive across
+    # CPU runners and the user's older CUDA 12.6 driver.
+    with tempfile.TemporaryDirectory(prefix="gcl_unblend_") as temp_dir:
+        decoded_path = Path(temp_dir) / "input_44100_stereo.wav"
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(source), "-ar", "44100", "-ac", "2",
+                "-c:a", "pcm_f32le", str(decoded_path),
+            ],
+            check=True,
+        )
+        audio, input_rate = sf.read(
+            decoded_path, dtype="float32", always_2d=True
+        )
+    audio_tensor = torch.from_numpy(
+        np.ascontiguousarray(audio.T, dtype=np.float32)
+    )
     separated = separator.separate(
-        str(source),
+        (audio_tensor, int(input_rate)),
         shifts=0,
         seed=20261209,
         chunk_batch_size=args.chunk_batch_size,
@@ -108,8 +129,8 @@ def main() -> None:
 
     vocals_path = args.output_dir / "vocals.wav"
     instrumental_path = args.output_dir / "instrumental.wav"
-    separated.export_stem("vocals", vocals_path, format="wav", clip=None)
-    separated.export_stem("other", instrumental_path, format="wav", clip=None)
+    sf.write(vocals_path, vocals.T, int(separated.sample_rate), subtype="FLOAT")
+    sf.write(instrumental_path, instrumental.T, int(separated.sample_rate), subtype="FLOAT")
 
     report = {
         "model": "melband_roformer_kim",
