@@ -38,6 +38,7 @@ class VocalGuidanceReport:
     warnings: tuple[str, ...]
     preserved_passing_tones: int = 0
     preserved_chord_tones: int = 0
+    preserved_ornaments: int = 0
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,84 @@ def _parse_scale(key: str | None) -> set[int] | None:
         return None
     tonic = _PITCH_CLASSES[parts[0]]
     return {(tonic + interval) % 12 for interval in scale}
+
+
+
+def _parse_tonic(key: str | None) -> int | None:
+    if not key:
+        return None
+    parts = key.strip().split()
+    if len(parts) != 2:
+        return None
+    return _PITCH_CLASSES.get(parts[0])
+
+
+def _is_chord_tone(pitch: int, chord) -> bool:
+    intervals = _CHORD_INTERVALS.get(str(getattr(chord, "quality", "")), ())
+    root = int(getattr(chord, "root", -1))
+    return bool(intervals) and (pitch - root) % 12 in intervals
+
+
+def _classify_vocal_ornament(candidate, previous, following, chords, *, tonic):
+    """Conservatively identify expressive non-chord-tone roles for preservation."""
+    incoming = candidate.pitch - previous.pitch
+    outgoing = following.pitch - candidate.pitch
+    active = next((
+        chord for chord in chords
+        if float(chord.start) <= candidate.start < float(chord.end)
+        and float(getattr(chord, "confidence", 0.0)) >= 0.68
+        and float(getattr(chord, "margin", 0.0)) >= 0.02
+    ), None)
+    dissonant = active is not None and not _is_chord_tone(candidate.pitch, active)
+
+    if tonic is not None and candidate.pitch % 12 == (tonic - 1) % 12:
+        if following.pitch % 12 == tonic and outgoing == 1:
+            return "leading-tone"
+
+    if (
+        dissonant and abs(incoming) >= 3 and 0 < abs(outgoing) <= 2
+        and incoming * outgoing < 0 and active is not None
+        and _is_chord_tone(following.pitch, active)
+    ):
+        return "appoggiatura"
+
+    if (
+        dissonant and 0 < abs(incoming) <= 2 and abs(outgoing) >= 3
+        and incoming * outgoing < 0
+    ):
+        return "escape-tone"
+
+    future_chords = [
+        chord for chord in chords
+        if candidate.start < float(chord.start) <= candidate.end + 0.08
+        and float(getattr(chord, "confidence", 0.0)) >= 0.68
+        and float(getattr(chord, "margin", 0.0)) >= 0.02
+        and _is_chord_tone(candidate.pitch, chord)
+    ]
+    if future_chords and (active is None or not _is_chord_tone(candidate.pitch, active)):
+        return "anticipation"
+
+    for new_chord in chords:
+        change = float(new_chord.start)
+        if not (
+            candidate.start < change < candidate.end
+            and float(getattr(new_chord, "confidence", 0.0)) >= 0.68
+            and float(getattr(new_chord, "margin", 0.0)) >= 0.02
+            and previous.pitch == candidate.pitch
+            and not _is_chord_tone(candidate.pitch, new_chord)
+            and abs(following.pitch - candidate.pitch) in (1, 2)
+            and _is_chord_tone(following.pitch, new_chord)
+        ):
+            continue
+        prior_chords = [
+            chord for chord in chords
+            if float(chord.start) < change
+            and float(chord.end) >= candidate.start
+            and _is_chord_tone(candidate.pitch, chord)
+        ]
+        if prior_chords:
+            return "suspension"
+    return None
 
 
 def _percentile(values: list[int], fraction: float) -> int:
@@ -243,6 +322,7 @@ def analyze_vocal_guidance(
     unresolved = 0
     preserved_passing_tones = 0
     preserved_chord_tones = 0
+    preserved_ornaments = 0
 
     for candidate in uncertain:
         previous = next(
@@ -282,13 +362,19 @@ def analyze_vocal_guidance(
                 float(getattr(chord, "confidence", 0.0)) >= 0.68
                 and float(getattr(chord, "margin", 0.0)) >= 0.02
             )
-            intervals = _CHORD_INTERVALS.get(str(chord.quality), ())
-            if (
-                overlaps_note and chord_is_confident
-                and (candidate.pitch - int(chord.root)) % 12 in intervals
-            ):
+            if overlaps_note and chord_is_confident and _is_chord_tone(candidate.pitch, chord):
                 source_in_chord = True
                 break
+
+        ornament_role = _classify_vocal_ornament(
+            candidate, previous, following, chords,
+            tonic=_parse_tonic(key) if scale_confident else None,
+        )
+        if ornament_role is not None:
+            preserved_ornaments += 1
+            unresolved += 1
+            continue
+
         incoming = candidate.pitch - previous.pitch
         outgoing = following.pitch - candidate.pitch
         stepwise_passing = (
@@ -436,6 +522,10 @@ def analyze_vocal_guidance(
         "Âm vực được ước lượng từ các nốt giai điệu chắc chắn, không suy đoán giới tính hay loại giọng.",
         "Điểm phù hợp là heuristic, không phải xác suất; mọi hiệu chỉnh đều được ghi rõ cao độ gốc và cao độ đích.",
     ]
+    if preserved_ornaments:
+        warnings.append(
+            f"Đã bảo vệ {preserved_ornaments} nốt trang trí/phi hợp âm có vai trò câu nhạc rõ ràng."
+        )
     if not suggestions:
         warnings.append(
             "Không có vị trí mơ hồ nào đủ bằng chứng độc lập để đề xuất thay thế."
@@ -450,4 +540,5 @@ def analyze_vocal_guidance(
         warnings=tuple(warnings),
         preserved_passing_tones=preserved_passing_tones,
         preserved_chord_tones=preserved_chord_tones,
+        preserved_ornaments=preserved_ornaments,
     )
