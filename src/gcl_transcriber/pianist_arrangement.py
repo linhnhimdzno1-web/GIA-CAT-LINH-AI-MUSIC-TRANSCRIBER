@@ -185,7 +185,7 @@ def _select_voice(
             # overlapping alternatives that may contradict one another.
             salience += max(chord_biases)
 
-        salience = min(1.0, max(0.55, salience))
+        salience = min(1.20, max(0.55, salience))
         evidence.append(
             NoteEvidence(
                 pitch=int(note.pitch),
@@ -232,6 +232,7 @@ def arrange_source_aware_midi(
     if not 40.0 <= tempo_bpm <= 240.0:
         raise ValueError("tempo_bpm must be between 40 and 240")
 
+    chord_hypotheses = tuple(chord_hypotheses)
     melody_sources: list[pretty_midi.Note] = []
     bass_sources: list[pretty_midi.Note] = []
     low_register_fallback: list[pretty_midi.Note] = []
@@ -282,9 +283,8 @@ def arrange_source_aware_midi(
         minimum_duration=0.055,
     )
 
-    # Left hand: use the detected bass plus only low-register keyboard support.
-    # A separate low contour prevents accompaniment chord clusters from
-    # becoming a dense block of left-hand notes.
+    # Left hand: prefer the dedicated bass stem. Low keyboard notes are only
+    # a fallback when no bass source exists, never a competing second bass.
     bass = _select_voice(
         bass_source,
         minimum_pitch=28,
