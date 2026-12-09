@@ -306,8 +306,10 @@ def analyze_missing_note_hypotheses(
             if energy[index] < energy[index - 1] or energy[index] < energy[index + 1]:
                 continue
             salience = float(energy[index] / maximum)
-            sustain_energy = float(np.mean(cqt[index, frame:min(cqt.shape[1], frame + 4)]))
-            sustain = min(1.0, sustain_energy / max(float(energy[index]), 1e-8))
+            attack_energy = float(cqt[index, frame])
+            tail = cqt[index, frame + 1:min(cqt.shape[1], frame + 4)]
+            sustain_energy = float(np.mean(tail)) if tail.size else 0.0
+            sustain = min(1.0, sustain_energy / max(attack_energy, 1e-8))
             if salience >= 0.38:
                 pitches.append(AcousticPitch(36 + index, salience, sustain))
         pitches.sort(key=lambda item: item.salience, reverse=True)
