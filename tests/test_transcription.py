@@ -616,3 +616,10 @@ def test_explicit_ensemble_backend_runs_three_model_fusion(tmp_path, monkeypatch
     assert calls == ["ensemble"]
     assert result.backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert result.detected_notes == 1
+
+def test_transcription_defaults_to_strict_ensemble():
+    import inspect
+    from gcl_transcriber.transcription import transcribe_audio
+
+    assert inspect.signature(transcribe_audio).parameters["backend"].default == "ensemble"
+
