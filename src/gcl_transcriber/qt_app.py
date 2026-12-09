@@ -843,7 +843,7 @@ class StudioWindow(QMainWindow):
         if result.music_theory is not None:
             theory = result.music_theory
             key_text = (
-                f"Giọng: {theory.key} (độ tin cậy {theory.key_confidence:.0%})"
+                f"Giọng: {theory.key} (điểm tương hợp {theory.key_confidence:.0%})"
                 if theory.key else "Giọng: chưa đủ bằng chứng"
             )
             theory_lines.append(key_text)
@@ -856,7 +856,7 @@ class StudioWindow(QMainWindow):
                         f" (đảo { {'first': 1, 'second': 2, 'third': 3}.get(segment.inversion, 0) })"
                         if segment.inversion else ""
                     )
-                    + f" ({segment.confidence:.0%})"
+                    + f" (điểm tương hợp {segment.confidence:.0%})"
                     for segment in theory.chords[:8]
                 )
                 theory_lines.append("Hòa âm: " + chord_text)
