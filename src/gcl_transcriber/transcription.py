@@ -201,8 +201,8 @@ def _get_transkun_model(device: str):
         try:
             import moduleconf
             import pkg_resources
-            import transkun  # noqa: F401
             import torch
+            import transkun  # noqa: F401
         except ImportError as exc:
             raise RuntimeError(
                 'Chưa cài Transkun V2. Cài bằng: pip install -e ".[piano]"'
