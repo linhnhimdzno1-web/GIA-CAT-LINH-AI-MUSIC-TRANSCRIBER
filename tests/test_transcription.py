@@ -699,3 +699,26 @@ def test_ensemble_progress_marks_failed_model_and_still_runs_remaining(monkeypat
     assert ("yourmt3", "failed") in events
     assert ("basic_pitch", "succeeded") in events
     assert ("transkun", "succeeded") in events
+
+
+
+def test_torch_cpu_threads_scale_with_host_and_leave_headroom():
+    from gcl_transcriber.transcription import _configure_torch_cpu_threads
+
+    class FakeTorch:
+        intra = None
+        inter = None
+
+        @classmethod
+        def set_num_threads(cls, value):
+            cls.intra = value
+
+        @classmethod
+        def set_num_interop_threads(cls, value):
+            cls.inter = value
+
+    assert _configure_torch_cpu_threads(FakeTorch, 8) == 7
+    assert FakeTorch.intra == 7
+    assert FakeTorch.inter == 3
+    assert _configure_torch_cpu_threads(FakeTorch, 4) == 3
+    assert _configure_torch_cpu_threads(FakeTorch, 64) == 32
