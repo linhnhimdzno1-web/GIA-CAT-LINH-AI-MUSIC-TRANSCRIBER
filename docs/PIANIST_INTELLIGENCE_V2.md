@@ -24,15 +24,11 @@ Dettato is deliberately evaluated before it is allowed to feed the final arrange
 
 ### Stage B — Source-aware separation
 
-The next production experiment is a source-separation layer that produces synchronized stems such as:
-- vocals,
-- bass,
-- piano,
-- guitar,
-- drums,
-- other.
+The first practical experiment is **Unblend 1.0.2 + Mel-Band RoFormer Kim**, which separates synchronized `vocals` and `other/instrumental` stems. Unblend requires Python 3.11+ and PyTorch 2.13+/TorchAudio 2.11+, whereas the legacy app runtime is pinned to an older PyTorch family. Therefore this first adapter runs as a separate worker process/environment; do not install it into the main application environment. The model registry declares this checkpoint MIT; other Unblend model weights are not all licensed for redistribution.
 
-The separation engine must be evaluated on this recording. Do not assume every separated stem is correct. Retain the original mix and measure whether the stems can reconstruct it closely enough; when separation damages a source, fall back to the original signal for that role.
+This two-stem split is deliberate: remove the vocal source before asking music models to recognize the instrumental arrangement. The next step is to transcribe vocals and instrumental stems independently, preserving each stem's provenance. Do not claim a piano stem from this model: it only outputs vocals/other.
+
+A multi-instrument stem separator may be evaluated later, but only after each checkpoint license is verified. Do not assume every separated stem is correct. Retain the original mix and measure mixture consistency; that metric alone cannot prove correct source assignment. When separation damages a source, retain original-mix evidence for that role.
 
 ### Stage C — Match each recognizer to the correct source
 
@@ -87,6 +83,7 @@ This borrows the principle of audio-feedback MIDI refinement used by current res
 ## Research references
 
 - Dettato: https://github.com/kobimusic/dettato
+- Unblend / Mel-Band RoFormer Kim: https://github.com/Ryan5453/unblend
 - Tsumugi: https://github.com/anime-song/tsumugi
 - p2midi / BS-Roformer piano isolation research: https://github.com/madebycm/p2midi
 - Muse's documented Demucs 6-stem → TransKun piano path: https://github.com/mqtik/muse
