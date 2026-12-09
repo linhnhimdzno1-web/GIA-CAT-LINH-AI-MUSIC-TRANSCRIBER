@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 import pretty_midi
-from PySide6.QtCore import QObject, QPointF, Qt, QThread, Signal
+from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtGui import QAction, QColor, QBrush, QFont, QPen
 from PySide6.QtWidgets import (
     QApplication,
@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from .diagnostics import summarize_midi_structure
 from .gui import _WindowsMciPlayer
 from .project import open_project, save_project
+from .midi import save_midi_verified
 from .transcription import TranscriptionResult, transcribe_audio
 
 APP_BG = "#08111f"
@@ -117,7 +118,6 @@ class PianoRollView(QGraphicsView):
         super().__init__(parent)
         self.setScene(QGraphicsScene(self))
         self.setBackgroundBrush(QColor("#091321"))
-        self.setRenderHint(self.renderHints())
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -492,7 +492,7 @@ class StudioWindow(QMainWindow):
     def _save_edited_midi(self) -> None:
         if self.midi is None or self.midi_path is None:
             return
-        self.midi.write(str(self.midi_path))
+        save_midi_verified(self.midi, self.midi_path)
         self._set_metric(self.note_value, str(sum(len(t.notes) for t in self.midi.instruments)))
         self.statusBar().showMessage("Đã lưu thay đổi Piano Roll vào MIDI hiện tại.", 2500)
 
