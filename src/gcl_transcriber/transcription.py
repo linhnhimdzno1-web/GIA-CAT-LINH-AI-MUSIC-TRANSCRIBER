@@ -20,6 +20,7 @@ import numpy as np
 import pretty_midi
 
 from .audio import load_audio
+from .diagnostics import summarize_midi_structure
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
 from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
@@ -944,6 +945,12 @@ def transcribe_audio(
         warnings.append("Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.")
     elif selected_backend == "basic_pitch":
         warnings.append("Basic Pitch hoạt động tốt nhất với một nguồn nhạc cụ riêng lẻ.")
+    # A MIDI can pass file-format validation and still be musically messy.
+    # Run structural quality checks before presenting it as a finished result.
+    _midi_diagnostics, quality_warnings = summarize_midi_structure(
+        midi, audio.duration_seconds
+    )
+    warnings.extend(quality_warnings)
     if backend_warning:
         warnings.append(backend_warning)
     return TranscriptionResult(
