@@ -143,3 +143,23 @@ def test_waveform_widget_click_emits_seek_position_and_tracks_playhead():
     assert widget._position == 120.0
     widget.close()
     app.processEvents()
+
+
+
+def test_piano_roll_playhead_tracks_seconds_and_clears_safely():
+    app = QApplication.instance() or QApplication([])
+    midi = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(program=0, name="Piano")
+    piano.notes.append(pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5))
+    midi.instruments.append(piano)
+
+    view = PianoRollView()
+    view.set_midi(midi)
+    view.set_playhead(5.25)
+    assert abs(view._playhead_item.line().x1() - 73.5) < 1e-6
+
+    view.set_midi(None)
+    assert view._playhead_item is None
+    view.set_playhead(6.0)
+    view.close()
+    app.processEvents()
