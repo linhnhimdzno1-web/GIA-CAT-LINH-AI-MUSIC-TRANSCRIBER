@@ -148,7 +148,8 @@ def _bass_at(notes, start: float, end: float) -> int | None:
     weights = np.zeros(12, dtype=np.float32)
     for note in bass_notes:
         overlap = max(0.0, min(end, note.end) - max(start, note.start))
-        weights[note.pitch % 12] += overlap * max(0.05, float(note.confidence))
+        # Use duration as the vote weight; Dettato MIDI does not expose calibrated confidence.
+        weights[note.pitch % 12] += overlap
     if float(weights.max()) <= 0:
         return None
     return int(np.argmax(weights))
