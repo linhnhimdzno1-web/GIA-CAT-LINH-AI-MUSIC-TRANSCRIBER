@@ -11,6 +11,20 @@ This is the standalone **GIA CAT LINH – AI MUSIC TRANSCRIBER** project. It is 
 
 Required workflow: one MP3/WAV → YourMT3+ + Basic Pitch + TransKun V2 analyze the same audio → evidence fusion / Pianist Intelligence Engine → one editable MIDI with Piano Roll, playback and export. Run the three models sequentially where practical. No silent single-model fallback or partial ensemble output.
 
+## Updated musical target — faithful piano transcription first
+
+The user clarified that the COME MY WAY pianist MIDI is an arrangement, not a complete ground-truth transcription of the music-video MP3: the pianist omitted part of the long intro and added notes/flourishes near the ending to create a climax. Do not teach the system to reproduce those edits as if they were present in the source.
+
+The default product target is now **faithful-to-source piano reduction**, not creative pianist embellishment:
+- Preserve the source song's full structure and timeline, including intro and ending.
+- Do not cut sections or add invented climaxes, fills, or showy notes.
+- Translate salient melody, bass and harmony into a playable piano arrangement; do not convert every drum/vocal/transient into piano notes.
+- Add only the minimum supporting notes needed for a coherent, playable piano texture, and keep such inferred accompaniment conservative/identifiable.
+- Use the supplied pianist MIDI as a partial/arranged reference: compare the genuinely overlapping sections, but do not penalize a faithful source intro for not matching a reference that intentionally omits it, nor treat pianist-added outro notes as source truth.
+- Report coverage/missing sections separately from note accuracy. Do not globally force-align away a missing intro or a changed ending.
+
+The 21-second lead-in estimate and weak tail chroma match are consistent with this explanation and must not be interpreted as evidence that the source should be trimmed or creatively rewritten.
+
 ## Implemented source
 
 - Strict three-model ensemble is the default transcription path; all models receive the same audio path.
