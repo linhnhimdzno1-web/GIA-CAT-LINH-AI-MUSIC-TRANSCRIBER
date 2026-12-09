@@ -1,8 +1,9 @@
-"""Hybrid AI audio-to-piano transcription and arrangement pipeline.
+"""Strict three-model audio-to-piano transcription and arrangement pipeline.
 
-Specialist neural backends handle piano solo and full-mix multitrack audio.
-A transparent spectral baseline remains available as a CPU fallback. Model
-detections are reduced and arranged separately by Pianist Intelligence.
+The user-facing workflow requires YourMT3+, Basic Pitch and TransKun V2 to
+process the same audio and contribute evidence to one MIDI. Specialist and
+spectral adapters remain internal development/test paths, never silent
+fallbacks for a failed ensemble. Pianist Intelligence arranges fused evidence.
 """
 from __future__ import annotations
 
