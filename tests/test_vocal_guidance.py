@@ -150,7 +150,7 @@ def test_vocal_guidance_can_correct_weak_in_key_note_when_phrase_and_chord_agree
 
 
 
-def test_vocal_guidance_counts_note_protected_by_a_later_overlapping_chord():
+def test_vocal_guidance_classifies_preheld_next_chord_tone_as_anticipation():
     notes = [
         _note(60, 0.0),
         _note(65, 0.5, confidence=0.42, salience=0.3, end=1.1),
@@ -167,7 +167,8 @@ def test_vocal_guidance_counts_note_protected_by_a_later_overlapping_chord():
         ),
     ]
     report = analyze_vocal_guidance(notes, chord_segments=chords)
-    assert report.preserved_chord_tones == 1
+    assert report.preserved_chord_tones == 0
+    assert report.preserved_ornaments == 1
     assert not report.suggestions
 
 
