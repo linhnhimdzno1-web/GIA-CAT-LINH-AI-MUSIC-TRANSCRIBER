@@ -195,3 +195,15 @@ def test_piano_voice_reduction_keeps_melody_bass_and_only_supported_inner_tones(
     assert 64 in pitches
     assert 67 in pitches
     assert 66 not in pitches
+
+
+
+def test_piano_voice_reduction_does_not_collapse_sixteenth_note_melody():
+    notes = [
+        NoteEvidence(72, 0.000, 0.090, confidence=0.92, salience=0.92),
+        NoteEvidence(74, 0.122, 0.212, confidence=0.92, salience=0.92),
+        NoteEvidence(76, 0.244, 0.334, confidence=0.92, salience=0.92),
+        NoteEvidence(77, 0.366, 0.456, confidence=0.92, salience=0.92),
+    ]
+    reduced = select_piano_voices(notes)
+    assert [note.pitch for note in reduced] == [72, 74, 76, 77]
