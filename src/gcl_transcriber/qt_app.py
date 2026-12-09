@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pretty_midi
 from PySide6.QtCore import QObject, Qt, QThread, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QPen
+from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -75,9 +75,12 @@ class _TranscriptionWorker(QObject):
 
 
 class _PianoNoteItem(QGraphicsRectItem):
-    def __init__(self, note: pretty_midi.Note, on_change, on_select) -> None:
+    def __init__(self, note: pretty_midi.Note, on_change, on_select,
+                 pitch_low: int, pitch_high: int) -> None:
         super().__init__(0, 0, max(8.0, (note.end - note.start) * PX_PER_SECOND), ROW_HEIGHT - 2)
         self.note = note
+        self.pitch_low = pitch_low
+        self.pitch_high = pitch_high
         self.on_change = on_change
         self.on_select = on_select
         self.setBrush(QBrush(QColor("#35bdb4" if note.pitch >= 60 else "#d6ad68")))
@@ -87,7 +90,7 @@ class _PianoNoteItem(QGraphicsRectItem):
             | QGraphicsRectItem.GraphicsItemFlag.ItemIsSelectable
             | QGraphicsRectItem.GraphicsItemFlag.ItemSendsGeometryChanges
         )
-        self.setPos(note.start * PX_PER_SECOND, (PITCH_HIGH - note.pitch) * ROW_HEIGHT)
+        self.setPos(note.start * PX_PER_SECOND, (self.pitch_high - note.pitch) * ROW_HEIGHT)
         self.setToolTip(
             f"{pretty_midi.note_number_to_name(note.pitch)}  "
             f"{note.start:.3f}s – {note.end:.3f}s  velocity {note.velocity}"
@@ -100,14 +103,14 @@ class _PianoNoteItem(QGraphicsRectItem):
     def mouseReleaseEvent(self, event) -> None:
         super().mouseReleaseEvent(event)
         x = max(0.0, self.pos().x())
-        y = min((PITCH_HIGH - PITCH_LOW) * ROW_HEIGHT, max(0.0, self.pos().y()))
-        pitch = max(PITCH_LOW, min(PITCH_HIGH, PITCH_HIGH - round(y / ROW_HEIGHT)))
+        y = min((self.pitch_high - self.pitch_low) * ROW_HEIGHT, max(0.0, self.pos().y()))
+        pitch = max(self.pitch_low, min(self.pitch_high, self.pitch_high - round(y / ROW_HEIGHT)))
         start = round((x / PX_PER_SECOND) / 0.025) * 0.025
         duration = max(0.06, self.note.end - self.note.start)
         self.note.pitch = pitch
         self.note.start = start
         self.note.end = start + duration
-        self.setPos(start * PX_PER_SECOND, (PITCH_HIGH - pitch) * ROW_HEIGHT)
+        self.setPos(start * PX_PER_SECOND, (self.pitch_high - pitch) * ROW_HEIGHT)
         self.setBrush(QBrush(QColor("#35bdb4" if pitch >= 60 else "#d6ad68")))
         self.on_change()
 
@@ -135,11 +138,17 @@ class PianoRollView(QGraphicsView):
         if midi is None:
             scene.setSceneRect(0, 0, 1200, 900)
             return
+        notes = [note for track in midi.instruments for note in track.notes]
+        if notes:
+            self.pitch_low = max(0, min(PITCH_LOW, min(note.pitch for note in notes) - 3))
+            self.pitch_high = min(127, max(PITCH_HIGH, max(note.pitch for note in notes) + 3))
+        else:
+            self.pitch_low, self.pitch_high = PITCH_LOW, PITCH_HIGH
         duration = max(30.0, midi.get_end_time() + 3.0)
         width = duration * PX_PER_SECOND
-        height = (PITCH_HIGH - PITCH_LOW + 1) * ROW_HEIGHT
-        for pitch in range(PITCH_LOW, PITCH_HIGH + 1):
-            y = (PITCH_HIGH - pitch) * ROW_HEIGHT
+        height = (self.pitch_high - self.pitch_low + 1) * ROW_HEIGHT
+        for pitch in range(self.pitch_low, self.pitch_high + 1):
+            y = (self.pitch_high - pitch) * ROW_HEIGHT
             if pitch % 12 in (1, 3, 6, 8, 10):
                 scene.addRect(0, y, width, ROW_HEIGHT, QPen(Qt.PenStyle.NoPen),
                               QBrush(QColor("#0d1a2a")))
@@ -154,7 +163,10 @@ class PianoRollView(QGraphicsView):
             scene.addLine(x, 0, x, height, QPen(QColor("#1d3047"), 0.7))
         for instrument in midi.instruments:
             for note in instrument.notes:
-                item = _PianoNoteItem(note, self.midi_edited.emit, self.note_selected.emit)
+                item = _PianoNoteItem(
+                    note, self.midi_edited.emit, self.note_selected.emit,
+                    self.pitch_low, self.pitch_high,
+                )
                 scene.addItem(item)
                 self._items.append(item)
         scene.setSceneRect(0, 0, width, height)
@@ -486,7 +498,9 @@ class StudioWindow(QMainWindow):
     def _load_midi(self, path: Path) -> None:
         self.midi = pretty_midi.PrettyMIDI(str(path))
         self.piano_roll.set_midi(self.midi)
-        self._set_metric(self.tempo_value, f"{self.midi.estimate_tempi()[0]:.1f} BPM")
+        tempi = self.midi.estimate_tempi()
+        estimated_tempo = float(tempi[0]) if len(tempi) else 120.0
+        self._set_metric(self.tempo_value, f"{estimated_tempo:.1f} BPM")
         self._set_metric(self.duration_value, f"{self.midi.get_end_time():.1f}s")
         self._set_metric(self.note_value, str(sum(len(t.notes) for t in self.midi.instruments)))
         if self.audio_path:
@@ -516,7 +530,12 @@ class StudioWindow(QMainWindow):
     def _save_edited_midi(self) -> None:
         if self.midi is None or self.midi_path is None:
             return
-        save_midi_verified(self.midi, self.midi_path)
+        try:
+            save_midi_verified(self.midi, self.midi_path)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.statusBar().showMessage(f"Không lưu được MIDI đã chỉnh sửa: {exc}")
+            QMessageBox.warning(self, "Lỗi xác minh MIDI", str(exc))
+            return
         self._set_metric(self.note_value, str(sum(len(t.notes) for t in self.midi.instruments)))
         self.statusBar().showMessage("Đã lưu thay đổi Piano Roll vào MIDI hiện tại.", 2500)
 
@@ -611,6 +630,10 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("GIA CAT LINH AI Music Transcriber")
     app.setOrganizationName("Gia Cat Linh")
+    bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    icon_path = bundle_root / "assets" / "gcl_icon.ico"
+    if icon_path.is_file():
+        app.setWindowIcon(QIcon(str(icon_path)))
     window = StudioWindow()
     window.show()
     sys.exit(app.exec())
