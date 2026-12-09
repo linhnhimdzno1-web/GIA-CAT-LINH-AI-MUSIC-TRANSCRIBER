@@ -427,7 +427,7 @@ class StudioWindow(QMainWindow):
         self.analyze_button.setEnabled(False)
         self.open_button.setEnabled(False)
         for label in self.model_status_labels.values():
-            label.setText(label.text().split("\\n")[0] + "\\nĐang chờ")
+            label.setText(label.text().splitlines()[0] + "\\nĐang chờ")
         self.progress.setRange(0, 0)
         self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
         self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
@@ -453,7 +453,7 @@ class StudioWindow(QMainWindow):
         label = self.model_status_labels.get(model)
         if label is not None and state in labels:
             message, color = labels[state]
-            label.setText(label.text().split("\\n")[0] + "\\n" + message)
+            label.setText(label.text().splitlines()[0] + "\\n" + message)
             label.setStyleSheet(f"color:{color};")
 
     def _clear_worker(self) -> None:
