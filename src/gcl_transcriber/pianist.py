@@ -186,10 +186,24 @@ def select_melodic_line(
 
     groups: list[list[NoteEvidence]] = []
     for note in candidates:
-        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+        # Onset tolerance is for rolled/simultaneous chord attacks, not a
+        # license to collapse fast successive melody notes. Two candidates
+        # share a chord group only when their sounding intervals overlap
+        # materially; repeated attacks on the same pitch stay independent.
+        overlapping_group = None
+        if groups and note.start - groups[-1][0].start <= onset_tolerance:
+            for member in groups[-1]:
+                overlap = min(member.end, note.end) - max(member.start, note.start)
+                if (
+                    member.pitch != note.pitch
+                    and overlap >= 0.045
+                ):
+                    overlapping_group = groups[-1]
+                    break
+        if overlapping_group is None:
             groups.append([note])
         else:
-            groups[-1].append(note)
+            overlapping_group.append(note)
 
     def evidence_score(note: NoteEvidence) -> float:
         register = max(0.0, 1.0 - abs(note.pitch - register_center) / 36.0)
@@ -218,46 +232,61 @@ def select_melodic_line(
             contour = -min(0.42, 0.035 * (interval - 12))
         return contour - min(0.30, 0.018 * excess)
 
-    # Dynamic programming over all candidates in each onset group.
-    path_scores: list[list[float]] = [
-        [evidence_score(note) for note in groups[0]]
-    ]
-    backpointers: list[list[int]] = [[-1] * len(groups[0])]
-    for group_index in range(1, len(groups)):
-        previous_group = groups[group_index - 1]
-        current_group = groups[group_index]
-        current_scores: list[float] = []
-        current_backpointers: list[int] = []
-        for note in current_group:
-            options = [
-                (
-                    path_scores[-1][previous_index]
-                    + transition_score(previous_note, note)
-                    + evidence_score(note),
-                    previous_index,
-                )
-                for previous_index, previous_note in enumerate(previous_group)
-            ]
-            best_score, best_previous = max(options, key=lambda item: item[0])
-            current_scores.append(best_score)
-            current_backpointers.append(best_previous)
-        path_scores.append(current_scores)
-        backpointers.append(current_backpointers)
+    def solve_phrase(phrase_groups: list[list[NoteEvidence]]) -> list[NoteEvidence]:
+        # Solve each audible phrase independently. A long silence or section
+        # break must not let an earlier register choice bias a later phrase.
+        path_scores: list[list[float]] = [
+            [evidence_score(note) for note in phrase_groups[0]]
+        ]
+        backpointers: list[list[int]] = [[-1] * len(phrase_groups[0])]
+        for group_index in range(1, len(phrase_groups)):
+            previous_group = phrase_groups[group_index - 1]
+            current_group = phrase_groups[group_index]
+            current_scores: list[float] = []
+            current_backpointers: list[int] = []
+            for note in current_group:
+                options = [
+                    (
+                        path_scores[-1][previous_index]
+                        + transition_score(previous_note, note)
+                        + evidence_score(note),
+                        previous_index,
+                    )
+                    for previous_index, previous_note in enumerate(previous_group)
+                ]
+                best_score, best_previous = max(options, key=lambda item: item[0])
+                current_scores.append(best_score)
+                current_backpointers.append(best_previous)
+            path_scores.append(current_scores)
+            backpointers.append(current_backpointers)
 
-    selected_indices = [0] * len(groups)
-    selected_indices[-1] = max(
-        range(len(path_scores[-1])),
-        key=lambda index: path_scores[-1][index],
-    )
-    for group_index in range(len(groups) - 1, 0, -1):
-        selected_indices[group_index - 1] = backpointers[group_index][
-            selected_indices[group_index]
+        selected_indices = [0] * len(phrase_groups)
+        selected_indices[-1] = max(
+            range(len(path_scores[-1])),
+            key=lambda index: path_scores[-1][index],
+        )
+        for group_index in range(len(phrase_groups) - 1, 0, -1):
+            selected_indices[group_index - 1] = backpointers[group_index][
+                selected_indices[group_index]
+            ]
+        return [
+            group[selected_index]
+            for group, selected_index in zip(
+                phrase_groups, selected_indices, strict=True
+            )
         ]
 
-    return [
-        group[selected_index]
-        for group, selected_index in zip(groups, selected_indices, strict=True)
-    ]
+    selected: list[NoteEvidence] = []
+    phrase: list[list[NoteEvidence]] = []
+    maximum_phrase_gap = max(0.9, onset_tolerance * 8.0)
+    for group in groups:
+        if phrase and group[0].start - phrase[-1][0].start > maximum_phrase_gap:
+            selected.extend(solve_phrase(phrase))
+            phrase = []
+        phrase.append(group)
+    if phrase:
+        selected.extend(solve_phrase(phrase))
+    return selected
 
 
 def select_piano_voices(
