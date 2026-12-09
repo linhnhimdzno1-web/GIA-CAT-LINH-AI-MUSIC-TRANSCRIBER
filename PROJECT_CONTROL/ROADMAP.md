@@ -15,7 +15,7 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Reject partial ensemble output if a model errors or returns no usable notes.
 - [x] Report model-specific failures and successful model note counts.
 - [x] Remove individual model selection from the primary GUI workflow.
-- [ ] Verify the complete strict-ensemble path with current CI.
+- [x] Verify the complete strict-ensemble path with current CI (Python 3.10/3.11 + real-audio Ensemble run passed on 2026-12-09).
 - [ ] Confirm all three models contribute useful evidence on the committed real-world test audio.
 
 ## Phase 2 — Evidence fusion and pianist intelligence
@@ -35,11 +35,11 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Verify long audio and edge cases do not freeze the GUI or corrupt output.
 
 ## Phase 4 — Windows Ensemble package
-- [ ] Build using the **Windows Ensemble Desktop Build** workflow, not the lightweight Basic Pitch-only Windows build.
-- [ ] Verify the package includes all three runtimes and required model assets/checkpoints where licensing permits.
-- [ ] Verify startup, model preflight, audio loading, inference, Piano Roll, playback, and export on Windows.
+- [x] Build using the **Windows Ensemble Desktop Build** workflow, not the lightweight Basic Pitch-only Windows build (successful artifact; source matches current application source, although artifact commit predates docs/tests-only commits).
+- [x] Verify the package includes all three runtimes and required model assets/checkpoints where licensing permits (workflow dependency/checkpoint verification passed).
+- [ ] Verify startup, model preflight, audio loading, inference, Piano Roll, playback, and export on Windows (startup smoke test passed; full user workflow remains unverified).
 - [ ] Verify sequential model loading/release is suitable for the user's GTX 1660 Ti 6 GB GPU.
-- [ ] Record package artifact name, size, run URL, commit SHA, and any model download requirements.
+- [x] Record package artifact name, size, run URL, and commit SHA in PROJECT_CONTROL/STATUS.md; confirm model download/offline behavior separately.
 - [ ] Only then label the build ready for user testing.
 
 ## Phase 5 — Real listening evaluation and release
