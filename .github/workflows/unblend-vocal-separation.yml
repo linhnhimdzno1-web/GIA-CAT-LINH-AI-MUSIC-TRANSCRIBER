@@ -12,6 +12,7 @@ on:
       - "src/gcl_transcriber/pianist_arrangement.py"
       - "src/gcl_transcriber/pianist_expression.py"
       - "src/gcl_transcriber/vocal_cleanup.py"
+      - "src/gcl_transcriber/uvr_deecho/**"
       - "tests/test_pianist.py"
       - "tests/test_pianist_arrangement.py"
       - "tests/test_pianist_expression.py"
@@ -49,21 +50,29 @@ jobs:
             --output-dir artifacts/unblend-vocal-separation \
             --device cpu \
             --chunk-batch-size 1
-      - name: Install CPU UVR de-reverb worker
-        run: python -m pip install "audio-separator[cpu]==0.49.1"
-      - name: Separate dry lead vocal from reverb residual
+      - name: Install torch-free UVR ONNX cleanup runtime
+        run: python -m pip install "onnxruntime>=1.20,<2" "scipy>=1.12,<2"
+      - name: Download and verify UVR De-Echo + De-Reverb model
+        run: |
+          mkdir -p models
+          curl --fail --location --retry 3 \
+            "https://github.com/santiquiroz/port-uvr-deecho-onnx/releases/download/models-v1.1/UVR-DeEcho-DeReverb.onnx" \
+            --output models/UVR-DeEcho-DeReverb.onnx
+          echo "fe64dfbbeb744cf8a648a25a473ce319bbfb59771eac01f4ff47a77312839bd3  models/UVR-DeEcho-DeReverb.onnx" | sha256sum --check -
+      - name: Keep direct vocal and separate echo/reverb residual
         run: |
           python scripts/clean_vocal_reverb.py \
             --input artifacts/unblend-vocal-separation/vocals.wav \
-            --dry-output artifacts/unblend-vocal-separation/vocals_dry.wav \
+            --no-echo-output artifacts/unblend-vocal-separation/vocals_dry.wav \
             --residual-output artifacts/unblend-vocal-separation/vocal_reverb_residual.wav \
             --report artifacts/unblend-vocal-separation/vocal_cleanup_report.json \
-            --model-dir models/audio-separator
+            --model models/UVR-DeEcho-DeReverb.onnx \
+            --aggression 5
       - name: Install Dettato for separated-stem recognition
         run: python -m pip install "dettato==2.0.1"
       - name: Install audio analysis dependencies for pianist stage
         run: python -m pip install "librosa>=0.10.2,<0.12"
-      - name: Transcribe dry lead vocals and instrumental independently
+      - name: Transcribe de-reverberated lead candidate and instrumental independently
         run: |
           python scripts/smoke_transcribe_dettato_stems.py \
             --vocals artifacts/unblend-vocal-separation/vocals_dry.wav \
@@ -78,7 +87,7 @@ jobs:
             --harmony-audio artifacts/unblend-vocal-separation/instrumental.wav \
             --output-midi artifacts/unblend-vocal-separation/dettato-stems/Du_Thien_Te_Pianist_Arrangement.mid \
             --report artifacts/unblend-vocal-separation/dettato-stems/pianist_arrangement_report.json
-      - name: Upload dry lead, reverb residual, synchronized stems, MIDI and diagnostics
+      - name: Upload original, dry vocal, echo/reverb residual, MIDI and diagnostics
         uses: actions/upload-artifact@v4
         with:
           name: GIA-CAT-LINH-Unblend-Vocal-Stems
