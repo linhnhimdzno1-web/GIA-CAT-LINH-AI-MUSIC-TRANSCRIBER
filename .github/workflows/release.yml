@@ -24,7 +24,7 @@ jobs:
           python scripts/build_icon.py
       - name: Build Windows portable app
         run: |
-          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg run_gui.py
+          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --add-data "assets/gcl_muse_avatar.svg;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg run_gui.py
       - name: Smoke test packaged app
         shell: pwsh
         run: |

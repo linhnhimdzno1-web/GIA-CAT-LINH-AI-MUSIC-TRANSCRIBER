@@ -20,6 +20,7 @@ import numpy as np
 import pretty_midi
 
 from .audio import load_audio
+from .diagnostics import summarize_midi_structure
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
 from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
@@ -786,6 +787,7 @@ def _apply_vocal_guidance_suggestions(
             confidence=source_note.confidence,
             velocity=source_note.velocity,
             salience=source_note.salience,
+            voice=source_note.voice,
         )
         updated_suggestions.append(replace(suggestion, applied=True))
 
@@ -857,7 +859,11 @@ def transcribe_audio(
         note_evidence=selected,
         window_seconds=max(0.75, 120.0 / max(tempo, 40.0)),
     )
-    chords = [
+    # Keep detected chord evidence available to the source-note voice selector
+    # even when synthetic chord accompaniment is disabled. This lets the reducer
+    # recognize real chord tones already present in the recording without
+    # inventing extra notes in the exported MIDI.
+    source_chords = [
         ChordEvidence(
             start=segment.start,
             end=segment.end,
@@ -866,8 +872,9 @@ def transcribe_audio(
             confidence=segment.confidence,
         )
         for segment in theory_report.chords
-    ] if use_chords else []
-    arrangement_notes = select_piano_voices(selected, chords)
+    ]
+    chords = source_chords if use_chords else []
+    arrangement_notes = select_piano_voices(selected, source_chords)
     vocal_report = analyze_vocal_guidance(
         raw_notes,
         key=theory_report.key,
@@ -897,9 +904,18 @@ def transcribe_audio(
         pedal_track.control_changes.sort(key=lambda control: control.time)
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
+    role_counts = {
+        role: sum(note.voice == role for note in arrangement_notes)
+        for role in ("melody", "bass", "accompaniment", "inner")
+    }
     warnings = [
-        "Pianist Intelligence đã tách đường giai điệu, bass và tối đa hai nốt đệm có hỗ trợ hợp âm; không sao chép toàn bộ nốt đa âm từ mô hình.",
+        "Pianist Intelligence tách đường giai điệu, bass, đệm rải và nốt hòa âm nguồn; không sao chép toàn bộ đa âm thô từ mô hình.",
         f"Pianist Intelligence: giữ {len(arrangement_notes)}/{len(selected)} nốt nguồn sau bước chọn bè có tính liên tục.",
+        (
+            "Phân vai nguồn: "
+            f"giai điệu {role_counts['melody']} • bass {role_counts['bass']} • "
+            f"đệm rải {role_counts['accompaniment']} • nốt trong {role_counts['inner']}."
+        ),
         "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
     ]
     applied_vocal = sum(
@@ -929,6 +945,18 @@ def transcribe_audio(
         warnings.append("Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.")
     elif selected_backend == "basic_pitch":
         warnings.append("Basic Pitch hoạt động tốt nhất với một nguồn nhạc cụ riêng lẻ.")
+    # A MIDI can pass file-format validation and still be musically messy.
+    # Run structural quality checks before presenting it as a finished result.
+    _midi_diagnostics, quality_warnings = summarize_midi_structure(
+        midi, audio.duration_seconds
+    )
+    warnings.extend(quality_warnings)
+    quality_score = int(_midi_diagnostics["quality_score"])
+    quality_label = str(_midi_diagnostics["quality_label"])
+    warnings.append(
+        f"MIDI Structure Check: {quality_score}/100 — {quality_label}. "
+        "Đây là điểm rủi ro cấu trúc, không phải điểm cảm thụ âm nhạc."
+    )
     if backend_warning:
         warnings.append(backend_warning)
     return TranscriptionResult(

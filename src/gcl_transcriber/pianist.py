@@ -7,7 +7,7 @@ musically prioritized piano sketch.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pretty_midi
 
@@ -20,6 +20,7 @@ class NoteEvidence:
     confidence: float = 1.0
     velocity: int = 80
     salience: float = 1.0
+    voice: str = "source"
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,8 @@ def _validate_note(note: NoteEvidence) -> None:
         raise ValueError("confidence must be between 0 and 1")
     if not 1 <= note.velocity <= 127:
         raise ValueError("velocity must be between 1 and 127")
+    if note.voice not in {"source", "melody", "bass", "accompaniment", "inner"}:
+        raise ValueError(f"Unsupported piano voice role: {note.voice}")
 
 
 def reduce_to_musical_essentials(
@@ -183,18 +186,32 @@ def select_melodic_line(
 
     groups: list[list[NoteEvidence]] = []
     for note in candidates:
-        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+        # Onset tolerance is for rolled/simultaneous chord attacks, not a
+        # license to collapse fast successive melody notes. Two candidates
+        # share a chord group only when their sounding intervals overlap
+        # materially; repeated attacks on the same pitch stay independent.
+        overlapping_group = None
+        if groups and note.start - groups[-1][0].start <= onset_tolerance:
+            for member in groups[-1]:
+                overlap = min(member.end, note.end) - max(member.start, note.start)
+                if (
+                    member.pitch != note.pitch
+                    and overlap >= 0.045
+                ):
+                    overlapping_group = groups[-1]
+                    break
+        if overlapping_group is None:
             groups.append([note])
         else:
-            groups[-1].append(note)
+            overlapping_group.append(note)
 
     def evidence_score(note: NoteEvidence) -> float:
         register = max(0.0, 1.0 - abs(note.pitch - register_center) / 36.0)
         duration = min(1.0, (note.end - note.start) / 0.45)
         return (
-            0.48 * note.confidence
-            + 0.34 * note.salience
-            + 0.10 * register
+            0.42 * note.confidence
+            + 0.28 * note.salience
+            + 0.22 * register
             + 0.08 * duration
         )
 
@@ -215,46 +232,61 @@ def select_melodic_line(
             contour = -min(0.42, 0.035 * (interval - 12))
         return contour - min(0.30, 0.018 * excess)
 
-    # Dynamic programming over all candidates in each onset group.
-    path_scores: list[list[float]] = [
-        [evidence_score(note) for note in groups[0]]
-    ]
-    backpointers: list[list[int]] = [[-1] * len(groups[0])]
-    for group_index in range(1, len(groups)):
-        previous_group = groups[group_index - 1]
-        current_group = groups[group_index]
-        current_scores: list[float] = []
-        current_backpointers: list[int] = []
-        for note in current_group:
-            options = [
-                (
-                    path_scores[-1][previous_index]
-                    + transition_score(previous_note, note)
-                    + evidence_score(note),
-                    previous_index,
-                )
-                for previous_index, previous_note in enumerate(previous_group)
-            ]
-            best_score, best_previous = max(options, key=lambda item: item[0])
-            current_scores.append(best_score)
-            current_backpointers.append(best_previous)
-        path_scores.append(current_scores)
-        backpointers.append(current_backpointers)
+    def solve_phrase(phrase_groups: list[list[NoteEvidence]]) -> list[NoteEvidence]:
+        # Solve each audible phrase independently. A long silence or section
+        # break must not let an earlier register choice bias a later phrase.
+        path_scores: list[list[float]] = [
+            [evidence_score(note) for note in phrase_groups[0]]
+        ]
+        backpointers: list[list[int]] = [[-1] * len(phrase_groups[0])]
+        for group_index in range(1, len(phrase_groups)):
+            previous_group = phrase_groups[group_index - 1]
+            current_group = phrase_groups[group_index]
+            current_scores: list[float] = []
+            current_backpointers: list[int] = []
+            for note in current_group:
+                options = [
+                    (
+                        path_scores[-1][previous_index]
+                        + transition_score(previous_note, note)
+                        + evidence_score(note),
+                        previous_index,
+                    )
+                    for previous_index, previous_note in enumerate(previous_group)
+                ]
+                best_score, best_previous = max(options, key=lambda item: item[0])
+                current_scores.append(best_score)
+                current_backpointers.append(best_previous)
+            path_scores.append(current_scores)
+            backpointers.append(current_backpointers)
 
-    selected_indices = [0] * len(groups)
-    selected_indices[-1] = max(
-        range(len(path_scores[-1])),
-        key=lambda index: path_scores[-1][index],
-    )
-    for group_index in range(len(groups) - 1, 0, -1):
-        selected_indices[group_index - 1] = backpointers[group_index][
-            selected_indices[group_index]
+        selected_indices = [0] * len(phrase_groups)
+        selected_indices[-1] = max(
+            range(len(path_scores[-1])),
+            key=lambda index: path_scores[-1][index],
+        )
+        for group_index in range(len(phrase_groups) - 1, 0, -1):
+            selected_indices[group_index - 1] = backpointers[group_index][
+                selected_indices[group_index]
+            ]
+        return [
+            group[selected_index]
+            for group, selected_index in zip(
+                phrase_groups, selected_indices, strict=True
+            )
         ]
 
-    return [
-        group[selected_index]
-        for group, selected_index in zip(groups, selected_indices, strict=True)
-    ]
+    selected: list[NoteEvidence] = []
+    phrase: list[list[NoteEvidence]] = []
+    maximum_phrase_gap = max(0.9, onset_tolerance * 8.0)
+    for group in groups:
+        if phrase and group[0].start - phrase[-1][0].start > maximum_phrase_gap:
+            selected.extend(solve_phrase(phrase))
+            phrase = []
+        phrase.append(group)
+    if phrase:
+        selected.extend(solve_phrase(phrase))
+    return selected
 
 
 def select_piano_voices(
@@ -265,13 +297,12 @@ def select_piano_voices(
     minimum_note_duration: float = 0.075,
     maximum_inner_voices: int = 2,
 ) -> list[NoteEvidence]:
-    """Reduce mixed polyphonic evidence to coherent piano melody, bass and chord support.
+    """Reduce mixed polyphonic evidence into role-labelled piano source voices.
 
-    The source transcription is retained for analysis, but only two independent
-    continuity-aware paths (melody and bass) are promoted to the piano sketch.
-    Inner voices are admitted only when they coincide with a melody attack and
-    match a confident local chord. This prevents every detected instrument
-    partial/transient from being dumped into the right hand.
+    Melody and bass use separate continuity paths. A third, chord-supported
+    path can recover arpeggiated accompaniment that begins under a sustained
+    melody note; simultaneous inner tones are admitted only with local chord
+    support. The returned voice role is preserved as a separate MIDI track.
     """
     if onset_tolerance < 0 or minimum_note_duration < 0:
         raise ValueError("Timing limits must not be negative")
@@ -288,8 +319,27 @@ def select_piano_voices(
     if not eligible:
         return []
 
+    # A lower note that begins underneath a still-sounding, stronger upper
+    # note is often an accompaniment attack rather than a new melody syllable.
+    # Keep exceptionally strong attacks, but reserve the rest for the
+    # chord-supported accompaniment path below.
+    def is_lower_overlap_support(note: NoteEvidence) -> bool:
+        if note.confidence >= 0.95 and note.salience >= 0.95:
+            return False
+        return any(
+            anchor.pitch - note.pitch >= 8
+            and anchor.start < note.start - 0.01
+            and anchor.start <= note.start < anchor.end - 0.04
+            and anchor.confidence * anchor.salience
+            >= note.confidence * note.salience * 0.78
+            for anchor in eligible
+        )
+
+    melody_candidates = [
+        note for note in eligible if not is_lower_overlap_support(note)
+    ]
     melody = select_melodic_line(
-        eligible,
+        melody_candidates,
         minimum_pitch=60,
         maximum_pitch=88,
         onset_tolerance=onset_tolerance,
@@ -302,6 +352,8 @@ def select_piano_voices(
         onset_tolerance=onset_tolerance,
         register_center=46.0,
     )
+    melody = [replace(note, voice="melody") for note in melody]
+    bass = [replace(note, voice="bass") for note in bass]
 
     chord_intervals = {
         "major": (0, 4, 7), "minor": (0, 3, 7),
@@ -310,30 +362,112 @@ def select_piano_voices(
         "dominant7": (0, 4, 7, 10), "major7": (0, 4, 7, 11),
         "minor7": (0, 3, 7, 10),
     }
-    inner: list[NoteEvidence] = []
+    # Recover one sustained, chord-supported accompaniment contour as well as
+    # simultaneous inner chord tones. This matters for arpeggiated backing:
+    # those notes are not simultaneous with the melody, so an onset-only chord
+    # picker would otherwise throw the entire accompaniment away.
     claimed: set[tuple[int, int]] = {
         (note.pitch, round(note.start * 1000)) for note in (*melody, *bass)
     }
+
+    def supported_chord_tone(note: NoteEvidence) -> bool:
+        for chord in chords:
+            if not (
+                chord.start <= note.start < chord.end
+                and chord.confidence >= 0.62
+                and chord.quality in chord_intervals
+            ):
+                continue
+            if (note.pitch - chord.root) % 12 in chord_intervals[chord.quality]:
+                return True
+        return False
+
+    accompaniment_candidates = [
+        note for note in eligible
+        if 60 <= note.pitch <= 84
+        and (note.pitch, round(note.start * 1000)) not in claimed
+        and supported_chord_tone(note)
+    ]
+    accompaniment_line = select_melodic_line(
+        accompaniment_candidates,
+        minimum_pitch=60,
+        maximum_pitch=84,
+        onset_tolerance=onset_tolerance,
+        register_center=67.0,
+    )
+    if (
+        len(accompaniment_line) < 3
+        or sum(note.confidence * note.salience for note in accompaniment_line)
+        / max(1, len(accompaniment_line)) < 0.55
+    ):
+        accompaniment_line = []
+    accompaniment_line = [
+        replace(note, voice="accompaniment") for note in accompaniment_line
+    ]
+    claimed.update(
+        (note.pitch, round(note.start * 1000)) for note in accompaniment_line
+    )
+
+    inner: list[NoteEvidence] = []
     for lead in melody:
+        if maximum_inner_voices == 0:
+            continue
         active_chords = [
             chord for chord in chords
             if chord.start <= lead.start < chord.end
             and chord.confidence >= 0.62
             and chord.quality in chord_intervals
         ]
-        if not active_chords or maximum_inner_voices == 0:
-            continue
-        chord = max(active_chords, key=lambda item: item.confidence)
-        pcs = {(chord.root + interval) % 12 for interval in chord_intervals[chord.quality]}
-        candidates = [
-            note for note in eligible
-            if 60 <= note.pitch <= 84
-            and note.pitch != lead.pitch
-            and note.pitch % 12 in pcs
-            and abs(note.start - lead.start) <= onset_tolerance
-            and note.end > lead.start
-            and (note.pitch, round(note.start * 1000)) not in claimed
-        ]
+        if active_chords:
+            chord = max(active_chords, key=lambda item: item.confidence)
+            pcs = {
+                (chord.root + interval) % 12
+                for interval in chord_intervals[chord.quality]
+            }
+            candidates = [
+                note for note in eligible
+                if 60 <= note.pitch <= 84
+                and note.pitch != lead.pitch
+                and note.pitch % 12 in pcs
+                and abs(note.start - lead.start) <= onset_tolerance
+                and note.end > lead.start
+                and (note.pitch, round(note.start * 1000)) not in claimed
+            ]
+        else:
+            # If the chord analyzer is uncertain, preserve only exceptionally
+            # strong simultaneous notes that independently form a recognizable
+            # triad/seventh pitch-class set with the lead. This protects clear
+            # piano chords without promoting ordinary weak competing events.
+            candidates = [
+                note for note in eligible
+                if 60 <= note.pitch <= 84
+                and note.pitch != lead.pitch
+                and note.confidence >= 0.86
+                and note.salience >= 0.84
+                and lead.confidence >= 0.86
+                and lead.salience >= 0.84
+                and abs(note.start - lead.start) <= onset_tolerance
+                and note.end > lead.start
+                # Without reliable chord evidence, simultaneous attacks alone
+                # are not enough: competing short notes often overlap a melody.
+                # Require comparable sustain to the lead before treating the
+                # cluster as a performed piano chord.
+                and (note.end - note.start)
+                >= 0.85 * (lead.end - lead.start)
+                and (note.pitch, round(note.start * 1000)) not in claimed
+            ]
+            cluster_pitch_classes = {
+                lead.pitch % 12, *(note.pitch % 12 for note in candidates)
+            }
+            has_chord_shape = any(
+                len(cluster_pitch_classes.intersection(
+                    {(root + interval) % 12 for interval in intervals}
+                )) >= 3
+                for intervals in chord_intervals.values()
+                for root in range(12)
+            )
+            if not has_chord_shape:
+                candidates = []
         candidates.sort(
             key=lambda note: (
                 -(note.confidence * note.salience),
@@ -346,7 +480,7 @@ def select_piano_voices(
             identity = (note.pitch, round(note.start * 1000))
             if identity in claimed:
                 continue
-            inner.append(note)
+            inner.append(replace(note, voice="inner"))
             claimed.add(identity)
             accepted += 1
             if accepted >= maximum_inner_voices:
@@ -354,7 +488,7 @@ def select_piano_voices(
 
     # Keep a deterministic, non-duplicated event set. Never alter source timing.
     unique: dict[tuple[int, int, int], NoteEvidence] = {}
-    for note in (*melody, *bass, *inner):
+    for note in (*melody, *bass, *accompaniment_line, *inner):
         key = (note.pitch, round(note.start * 1000), round(note.end * 1000))
         old = unique.get(key)
         if old is None or note.confidence * note.salience > old.confidence * old.salience:
@@ -397,10 +531,11 @@ def arrange_as_piano(
     *,
     options: ArrangementOptions | None = None,
 ) -> pretty_midi.PrettyMIDI:
-    """Create a two-hand piano arrangement from selected melody and chord evidence.
+    """Create a role-aware piano arrangement from source notes and chord evidence.
 
-    Chord evidence is optional. When absent, the function deliberately avoids
-    inventing harmony and exports a melody-only piano sketch.
+    Source melody, bass and accompaniment retain separate MIDI tracks. Optional
+    chord evidence can create an additional inferred-harmony track; without it,
+    the function never invents supporting notes.
     """
     settings = options or ArrangementOptions()
     if not 20 <= settings.tempo_bpm <= 300:
@@ -427,6 +562,11 @@ def arrange_as_piano(
     left = pretty_midi.Instrument(
         program=settings.accompaniment_program, name="Piano - Left Hand / Source"
     )
+    # Keep detected accompaniment independently editable/mutable; never
+    # merge it with the optional generated-harmony track.
+    source_accompaniment = pretty_midi.Instrument(
+        program=settings.accompaniment_program, name="Piano - Source Accompaniment"
+    )
     inferred = pretty_midi.Instrument(
         program=settings.accompaniment_program, name="Piano - Inferred Harmony"
     )
@@ -436,7 +576,12 @@ def arrange_as_piano(
     # Keep low-register source notes in the left hand; the right hand carries
     # the upper melodic line. This is a register-based first arrangement pass.
     for note in sorted(melody, key=lambda n: (n.start, n.pitch)):
-        target = left if note.pitch < 55 else right
+        if note.voice in {"inner", "accompaniment"}:
+            target = source_accompaniment
+        elif note.voice == "bass" or note.pitch < 55:
+            target = left
+        else:
+            target = right
         target.notes.append(
             pretty_midi.Note(
                 velocity=_expressive_velocity(
@@ -483,6 +628,9 @@ def arrange_as_piano(
     left.notes.sort(key=lambda n: (n.start, n.pitch))
     inferred.notes.sort(key=lambda n: (n.start, n.pitch))
     midi.instruments.extend([right, left])
+    if source_accompaniment.notes:
+        source_accompaniment.notes.sort(key=lambda n: (n.start, n.pitch))
+        midi.instruments.append(source_accompaniment)
     if inferred.notes:
         midi.instruments.append(inferred)
     return midi

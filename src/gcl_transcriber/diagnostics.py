@@ -76,6 +76,10 @@ def _track_summary(
         },
         "peak_polyphony": _max_polyphony(notes),
         "same_pitch_retriggers_within_120ms": _retrigger_count(notes),
+        "same_pitch_retrigger_ratio": round(_retrigger_count(notes) / max(len(notes), 1), 3),
+        "velocity_spread_p90_p10": round(
+            float(np.percentile(velocities, 90) - np.percentile(velocities, 10)), 1
+        ),
     }
 
 
@@ -108,12 +112,25 @@ def summarize_midi_structure(
     }
 
     warnings: list[str] = []
+    # Heuristic structural score: it measures transcription risk, not musical
+    # taste or resemblance to a reference performance. Every deduction is
+    # tied to an inspectable note-level symptom reported below.
+    quality_score = 100.0
     for track in tracks:
         label = str(track["name"] or f"Track {track['index']}")
         density = float(track["note_density_per_audio_second"])
         peak_polyphony = int(track["peak_polyphony"])
         short_ratio = float(track["note_duration_seconds"]["under_80ms_ratio"])
         median_velocity = float(track["velocity"]["median"])
+        retrigger_ratio = float(track["same_pitch_retrigger_ratio"])
+        quality_score -= min(16.0, max(0.0, short_ratio - 0.12) * 30.0)
+        quality_score -= min(18.0, max(0.0, retrigger_ratio - 0.08) * 55.0)
+        if int(track["note_count"]) >= 12 and float(track["velocity_spread_p90_p10"]) <= 4.0:
+            quality_score -= 10.0
+        if peak_polyphony > 5:
+            quality_score -= min(12.0, (peak_polyphony - 5) * 2.0)
+        if density > 14:
+            quality_score -= min(10.0, (density - 14.0) * 0.6)
         if density > 18:
             warnings.append(
                 f"{label}: mật độ {density:.1f} nốt/giây cao; cần nghe kiểm tra nốt thừa."
@@ -125,6 +142,20 @@ def summarize_midi_structure(
         if short_ratio > 0.60:
             warnings.append(
                 f"{label}: {short_ratio:.0%} nốt ngắn hơn 80 ms; cần kiểm tra lỗi bắt transient."
+            )
+        elif short_ratio >= 0.20:
+            warnings.append(
+                f"{label}: {short_ratio:.0%} nốt ngắn hơn 80 ms; tỷ lệ cao, cần rà soát độ dài nốt."
+            )
+        if retrigger_ratio >= 0.18:
+            warnings.append(
+                f"{label}: {retrigger_ratio:.0%} số nốt có lần đánh lại cùng cao độ trong 120 ms; "
+                "cần phân biệt nốt lặp thật với lỗi tách nốt."
+            )
+        if int(track["note_count"]) >= 12 and float(track["velocity_spread_p90_p10"]) <= 4.0:
+            warnings.append(
+                f"{label}: dynamics gần như phẳng (độ chênh velocity P90–P10 ≤ 4); "
+                "cần kiểm tra sắc thái biểu cảm."
             )
         if median_velocity >= 115 or median_velocity <= 25:
             warnings.append(
@@ -138,4 +169,15 @@ def summarize_midi_structure(
             warnings.append(
                 f"{label}: bè tay phải có nốt dưới MIDI 52; nên kiểm tra phân chia hai tay."
             )
+    quality_score = round(max(0.0, min(100.0, quality_score)))
+    diagnostics["quality_score"] = quality_score
+    diagnostics["quality_label"] = (
+        "Tốt" if quality_score >= 85 else
+        "Có cảnh báo" if quality_score >= 70 else
+        "Cần rà soát thủ công"
+    )
+    diagnostics["quality_score_note"] = (
+        "Điểm cấu trúc heuristic dựa trên độ ngắn, nốt lặp, đa âm và dynamics; "
+        "không thay thế nghe thử hoặc đối chiếu MIDI tham chiếu."
+    )
     return diagnostics, warnings

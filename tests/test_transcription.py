@@ -722,3 +722,32 @@ def test_torch_cpu_threads_scale_with_host_and_leave_headroom():
     assert FakeTorch.inter == 3
     assert _configure_torch_cpu_threads(FakeTorch, 4) == 3
     assert _configure_torch_cpu_threads(FakeTorch, 64) == 32
+
+def test_vocal_pitch_correction_preserves_pianist_voice_role():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _apply_vocal_guidance_suggestions
+    from gcl_transcriber.vocal_guidance import (
+        VocalGuidanceReport,
+        VocalNoteSuggestion,
+    )
+
+    source = NoteEvidence(
+        66, 1.0, 1.3, confidence=0.55, velocity=70,
+        salience=0.6, voice="accompaniment",
+    )
+    suggestion = VocalNoteSuggestion(
+        start=1.0, end=1.3, source_pitch=66, suggested_pitch=65,
+        source_confidence=0.55, score=0.9, margin=0.2,
+        improvement=0.2, velocity=70, reasons=("test",),
+    )
+    report = VocalGuidanceReport(
+        anchor_count=2, inspected_candidates=1, unresolved_candidates=0,
+        tessitura_low=60, tessitura_high=72, suggestions=(suggestion,),
+        warnings=(),
+    )
+
+    updated, updated_report = _apply_vocal_guidance_suggestions([source], report)
+
+    assert updated[0].pitch == 65
+    assert updated[0].voice == "accompaniment"
+    assert updated_report.suggestions[0].applied

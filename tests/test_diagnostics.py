@@ -59,3 +59,48 @@ def test_midi_diagnostics_reject_empty_midi_and_invalid_duration():
         summarize_midi_structure(midi, audio_duration=10.0)
     with pytest.raises(ValueError, match="positive"):
         summarize_midi_structure(midi, audio_duration=0.0)
+
+
+def test_midi_diagnostics_flag_fragmented_notes_retriggers_and_flat_dynamics():
+    midi = pretty_midi.PrettyMIDI()
+    track = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    track.notes.extend([
+        _note(60, 0.00, 0.045, 98),
+        _note(60, 0.060, 0.105, 98),
+        _note(60, 0.120, 0.165, 98),
+        _note(60, 0.180, 0.225, 98),
+        _note(62, 0.25, 0.295, 98),
+        _note(64, 0.35, 0.395, 98),
+        _note(65, 0.45, 0.495, 98),
+        _note(67, 0.55, 0.595, 98),
+        _note(69, 0.65, 0.695, 98),
+        _note(71, 0.75, 0.795, 98),
+        _note(72, 0.85, 0.895, 98),
+        _note(74, 0.95, 0.995, 98),
+    ])
+    midi.instruments.append(track)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=2.0)
+
+    metrics = summary["track_summaries"][0]
+    assert metrics["same_pitch_retrigger_ratio"] > 0
+    assert metrics["velocity_spread_p90_p10"] == 0
+    assert any("ngắn hơn 80 ms" in warning for warning in warnings)
+    assert any("đánh lại cùng cao độ" in warning for warning in warnings)
+    assert any("dynamics gần như phẳng" in warning for warning in warnings)
+
+
+def test_midi_diagnostics_report_a_bounded_quality_score():
+    midi = pretty_midi.PrettyMIDI()
+    track = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    track.notes.extend([
+        _note(64, 0.0, 0.3, 70),
+        _note(67, 0.5, 0.9, 78),
+        _note(69, 1.0, 1.4, 74),
+    ])
+    midi.instruments.append(track)
+
+    summary, _warnings = summarize_midi_structure(midi, audio_duration=2.0)
+
+    assert "quality_score" in summary
+    assert 0 <= summary["quality_score"] <= 100

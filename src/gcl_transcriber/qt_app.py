@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, QPointF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -59,21 +60,32 @@ PX_PER_SECOND = 14.0
 ROW_HEIGHT = 13.0
 
 
+def _asset_path(name: str) -> Path:
+    """Resolve bundled assets in both source and PyInstaller builds."""
+    root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    return root / "assets" / name
+
+
 class _TranscriptionWorker(QObject):
     finished = Signal(object)
     failed = Signal(str)
     progress = Signal(str, str)
 
-    def __init__(self, audio_path: Path, output_path: Path) -> None:
+    def __init__(
+        self, audio_path: Path, output_path: Path, *,
+        level: str = "balanced", use_chords: bool = False,
+    ) -> None:
         super().__init__()
         self.audio_path = audio_path
         self.output_path = output_path
+        self.level = level
+        self.use_chords = use_chords
 
     def run(self) -> None:
         try:
             result = transcribe_audio(
                 self.audio_path, self.output_path,
-                level="balanced", use_chords=False, backend="ensemble",
+                level=self.level, use_chords=self.use_chords, backend="ensemble",
                 progress_callback=self.progress.emit,
             )
             self.finished.emit(result)
@@ -550,6 +562,19 @@ class StudioWindow(QMainWindow):
         header = QFrame()
         header.setObjectName("header")
         header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(18, 12, 18, 12)
+        header_layout.setSpacing(16)
+        avatar = QLabel("GCL")
+        avatar.setObjectName("brandAvatar")
+        avatar.setFixedSize(58, 58)
+        avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        avatar_icon = QIcon(str(_asset_path("gcl_muse_avatar.svg")))
+        avatar_pixmap = avatar_icon.pixmap(54, 54)
+        if not avatar_pixmap.isNull():
+            avatar.setPixmap(avatar_pixmap)
+            avatar.setText("")
+        avatar.setToolTip("Gia Cat Linh Muse — musical intelligence")
+        header_layout.addWidget(avatar)
         brand = QVBoxLayout()
         title = QLabel("GIA CAT LINH")
         title.setObjectName("brand")
@@ -598,6 +623,19 @@ class StudioWindow(QMainWindow):
         left_layout.addWidget(self.tempo_value)
         left_layout.addWidget(self.duration_value)
         left_layout.addWidget(self.note_value)
+        left_layout.addSpacing(10)
+        left_layout.addWidget(self._section_label("PIANIST ARRANGEMENT"))
+        self.density_selector = QComboBox()
+        self.density_selector.addItem("Gọn — ưu tiên giai điệu", "simple")
+        self.density_selector.addItem("Cân bằng — mặc định", "balanced")
+        self.density_selector.addItem("Biểu diễn — giàu chi tiết", "performance")
+        self.density_selector.setCurrentIndex(1)
+        self.density_selector.setToolTip("Điều chỉnh mật độ nốt được giữ lại, không thay đổi bản thu gốc.")
+        left_layout.addWidget(self.density_selector)
+        self.harmony_checkbox = QCheckBox("Thêm đệm hợp âm suy luận")
+        self.harmony_checkbox.setChecked(False)
+        self.harmony_checkbox.setToolTip("Tạo bè đệm piano bổ sung từ hòa âm; tắt mặc định để tránh thêm nốt không có trong bản thu.")
+        left_layout.addWidget(self.harmony_checkbox)
         left_layout.addStretch(1)
         left_layout.addWidget(self._button("PHÁT AUDIO GỐC", self.play_audio))
         left_layout.addWidget(self._button("PHÁT MIDI HIỆN TẠI", self.play_midi))
@@ -681,27 +719,45 @@ class StudioWindow(QMainWindow):
 
     def _apply_style(self) -> None:
         self.setStyleSheet(f"""
-            QMainWindow, QWidget {{ background:{APP_BG}; color:{TEXT}; font-family:'Segoe UI'; font-size:10pt; }}
-            #header {{ background:{PANEL_ALT}; border:1px solid {BORDER}; border-radius:12px; }}
-            #brand {{ color:{TEAL}; font-size:25pt; font-weight:800; letter-spacing:2px; }}
-            #subtitle {{ color:{MUTED}; font-size:8pt; letter-spacing:1px; }}
-            #fileLabel {{ color:#c4d4e5; padding:8px; }}
-            #panel {{ background:{PANEL}; border:1px solid {BORDER}; border-radius:10px; }}
-            #section {{ color:{TEAL}; font-size:9pt; font-weight:700; letter-spacing:1px; }}
-            #metric {{ background:{PANEL_ALT}; border:1px solid {BORDER}; border-radius:7px; padding:8px; }}
-            #metricTitle {{ color:{MUTED}; font-size:8pt; }}
-            #metricValue {{ color:{GOLD}; font-size:15pt; font-weight:700; }}
-            #timeline, #report {{ background:{PANEL}; border:1px solid {BORDER}; border-radius:9px; padding:5px; }}
-            #timelineText, #reportText {{ color:#c4d4e5; }}
-            #selection {{ color:{GOLD}; padding:5px; }}
-            #inspector, #policy {{ background:{PANEL_ALT}; border:1px solid {BORDER}; border-radius:8px; padding:10px; }}
-            QPushButton {{ background:#1a3048; color:{TEXT}; border:1px solid #35516d; border-radius:7px; padding:9px 13px; font-weight:600; }}
-            QPushButton:hover {{ background:#24445f; border-color:{TEAL}; }}
-            QPushButton:disabled {{ color:#64778a; background:#172536; border-color:#26384b; }}
-            QProgressBar {{ background:{PANEL}; color:{TEXT}; border:1px solid {BORDER}; border-radius:5px; height:16px; text-align:center; }}
-            QProgressBar::chunk {{ background:{TEAL}; border-radius:4px; }}
-            QStatusBar {{ color:{MUTED}; }}
-            QSplitter::handle {{ background:{BORDER}; width:3px; }}
+            QMainWindow, QWidget {{ background: {APP_BG}; color: {TEXT}; font-family: 'Segoe UI Variable', 'Segoe UI'; font-size: 10pt; }}
+            QMenuBar {{ background: #0b1726; color: {TEXT}; border-bottom: 1px solid {BORDER}; padding: 5px 10px; }}
+            QMenuBar::item {{ padding: 7px 12px; border-radius: 6px; }}
+            QMenuBar::item:selected {{ background: #1b344a; }}
+            QMenu {{ background: #122237; color: {TEXT}; border: 1px solid {BORDER}; padding: 6px; }}
+            QMenu::item {{ padding: 7px 24px; border-radius: 5px; }}
+            QMenu::item:selected {{ background: #1d4053; }}
+            #header {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #14283b, stop:1 #0d1b2b); border: 1px solid #29445b; border-radius: 16px; }}
+            #brandAvatar {{ background: #0b1928; color: {TEAL}; border: 1px solid #3a6a70; border-radius: 14px; font-size: 13pt; font-weight: 900; }}
+            #brand {{ color: #f0d39a; font-size: 23pt; font-weight: 850; letter-spacing: 2px; }}
+            #subtitle {{ color: #91b2c5; font-size: 8pt; letter-spacing: 1.2px; }}
+            #fileLabel {{ color: #c7d7e8; padding: 8px 12px; background: #0b1928; border: 1px solid #263e55; border-radius: 8px; }}
+            #panel {{ background: #0e1b2b; border: 1px solid #263c52; border-radius: 13px; }}
+            #section {{ color: {TEAL}; font-size: 8pt; font-weight: 800; letter-spacing: 1.15px; }}
+            #metric {{ background: #14263a; border: 1px solid #2a435a; border-radius: 10px; padding: 7px; }}
+            #metricTitle {{ color: #9aafc4; font-size: 8pt; }}
+            #metricValue {{ color: #f0d39a; font-size: 16pt; font-weight: 750; }}
+            #timeline, #report {{ background: #0e1b2b; border: 1px solid #263c52; border-radius: 12px; padding: 8px; }}
+            #timelineText, #reportText {{ color: #c7d7e8; }}
+            #selection {{ color: #f0d39a; padding: 6px 8px; }}
+            #inspector, #policy {{ background: #14263a; border: 1px solid #2a435a; border-radius: 10px; padding: 12px; }}
+            QPushButton {{ background: #192f45; color: {TEXT}; border: 1px solid #36536d; border-radius: 8px; padding: 10px 13px; font-weight: 650; }}
+            QPushButton:hover {{ background: #24445d; border-color: {TEAL}; }}
+            QPushButton:pressed {{ background: #102536; }}
+            QPushButton:disabled {{ color: #64788c; background: #142233; border-color: #24364a; }}
+            QComboBox {{ background: #14263a; color: {TEXT}; border: 1px solid #36516b; border-radius: 7px; padding: 7px 10px; }}
+            QCheckBox {{ color: #c7d7e8; spacing: 8px; padding: 5px 2px; }}
+            QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid #527086; border-radius: 4px; background: #0b1928; }}
+            QCheckBox::indicator:checked {{ background: {TEAL}; border-color: {TEAL}; }}
+            QComboBox QAbstractItemView {{ background: #14263a; color: {TEXT}; selection-background-color: #245064; }}
+            QProgressBar {{ background: #0d1a29; color: {TEXT}; border: 1px solid #2b435a; border-radius: 7px; height: 17px; text-align: center; }}
+            QProgressBar::chunk {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #258f91, stop:1 {TEAL}); border-radius: 6px; }}
+            QScrollBar:vertical {{ background: #0b1725; width: 12px; margin: 2px; }}
+            QScrollBar::handle:vertical {{ background: #35516a; min-height: 28px; border-radius: 5px; }}
+            QScrollBar:horizontal {{ background: #0b1725; height: 12px; margin: 2px; }}
+            QScrollBar::handle:horizontal {{ background: #35516a; min-width: 28px; border-radius: 5px; }}
+            QStatusBar {{ color: #9aafc4; background: #091522; border-top: 1px solid #20364b; }}
+            QSplitter::handle {{ background: #263c52; width: 4px; }}
+            QToolTip {{ background: #172b40; color: {TEXT}; border: 1px solid #426078; padding: 5px; }}
         """)
 
     def _build_menu(self) -> None:
@@ -806,7 +862,11 @@ class StudioWindow(QMainWindow):
         self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
         self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
         self._thread = QThread(self)
-        self._worker = _TranscriptionWorker(self.audio_path, output)
+        self._worker = _TranscriptionWorker(
+            self.audio_path, output,
+            level=str(self.density_selector.currentData() or "balanced"),
+            use_chords=self.harmony_checkbox.isChecked(),
+        )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(self._update_model_status)
@@ -1129,7 +1189,12 @@ class StudioWindow(QMainWindow):
                 return
             path = save_project(
                 name, audio_path=self.audio_path, midi_path=self.midi_path,
-                settings={"backend": "ensemble", "arrangement": "faithful_to_source"},
+                settings={
+                    "backend": "ensemble",
+                    "arrangement": "faithful_to_source",
+                    "level": self.density_selector.currentData(),
+                    "use_chords": self.harmony_checkbox.isChecked(),
+                },
             )
             self.statusBar().showMessage(f"Đã lưu dự án: {path}")
         except Exception as exc:  # noqa: BLE001 - surface project/export failures in the UI
@@ -1142,6 +1207,11 @@ class StudioWindow(QMainWindow):
         try:
             session = open_project(name)
             self.audio_path = session.audio_path
+            saved_level = session.settings.get("level", "balanced")
+            density_index = self.density_selector.findData(saved_level)
+            if density_index >= 0:
+                self.density_selector.setCurrentIndex(density_index)
+            self.harmony_checkbox.setChecked(bool(session.settings.get("use_chords", False)))
             self.waveform.clear_waveform()
             if self.audio_path is not None:
                 self._load_waveform(self.audio_path)
@@ -1198,6 +1268,8 @@ def main() -> None:
     app.setOrganizationName("Gia Cat Linh")
     bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
     icon_path = bundle_root / "assets" / "gcl_icon.ico"
+    if not icon_path.is_file():
+        icon_path = bundle_root / "assets" / "gcl_muse_avatar.svg"
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
     window = StudioWindow()

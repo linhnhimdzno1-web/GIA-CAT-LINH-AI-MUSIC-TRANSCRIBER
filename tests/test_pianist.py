@@ -195,6 +195,11 @@ def test_piano_voice_reduction_keeps_melody_bass_and_only_supported_inner_tones(
     assert 64 in pitches
     assert 67 in pitches
     assert 66 not in pitches
+    roles = {note.pitch: note.voice for note in reduced}
+    assert roles[72] == "melody"
+    assert roles[48] == "bass"
+    assert roles[64] == "inner"
+    assert roles[67] == "inner"
 
 
 
@@ -207,3 +212,107 @@ def test_piano_voice_reduction_does_not_collapse_sixteenth_note_melody():
     ]
     reduced = select_piano_voices(notes)
     assert [note.pitch for note in reduced] == [72, 74, 76, 77]
+
+def test_voice_reduction_does_not_promote_unverified_inner_chord_tones():
+    notes = [
+        NoteEvidence(72, 0.00, 0.32, confidence=0.96, salience=0.95),
+        NoteEvidence(64, 0.01, 0.25, confidence=0.94, salience=0.93),
+        NoteEvidence(67, 0.02, 0.26, confidence=0.93, salience=0.92),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.91),
+    ]
+
+    reduced = select_piano_voices(notes, chords=())
+    pitches = {note.pitch for note in reduced}
+
+    assert 72 in pitches
+    assert 48 in pitches
+    assert 64 not in pitches
+    assert 67 not in pitches
+
+def test_piano_voice_reduction_preserves_chord_supported_arpeggiated_accompaniment():
+    notes = [
+        NoteEvidence(72, 0.00, 0.45, confidence=0.95, salience=0.95),
+        NoteEvidence(74, 0.50, 0.95, confidence=0.94, salience=0.93),
+        NoteEvidence(76, 1.00, 1.45, confidence=0.94, salience=0.93),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.92),
+        NoteEvidence(50, 0.50, 0.85, confidence=0.91, salience=0.91),
+        NoteEvidence(52, 1.00, 1.35, confidence=0.91, salience=0.91),
+        # Arpeggiated C-major support starts while the melody is sustaining.
+        NoteEvidence(60, 0.25, 0.40, confidence=0.90, salience=0.90),
+        NoteEvidence(64, 0.75, 0.90, confidence=0.90, salience=0.90),
+        NoteEvidence(67, 1.25, 1.40, confidence=0.90, salience=0.90),
+    ]
+    chords = [ChordEvidence(0.0, 1.6, root=0, quality="major", confidence=0.95)]
+
+    reduced = select_piano_voices(notes, chords)
+    roles = {note.pitch: note.voice for note in reduced}
+
+    assert roles[72] == "melody"
+    assert roles[48] == "bass"
+    assert roles[60] == "accompaniment"
+    assert roles[64] == "accompaniment"
+    assert roles[67] == "accompaniment"
+
+
+def test_arrangement_routes_explicit_voice_roles_to_separate_midi_tracks():
+    notes = [
+        NoteEvidence(72, 0.0, 0.4, voice="melody"),
+        NoteEvidence(48, 0.0, 0.4, voice="bass"),
+        NoteEvidence(64, 0.0, 0.3, voice="inner"),
+    ]
+
+    midi = arrange_as_piano(notes)
+    tracks = {instrument.name: [note.pitch for note in instrument.notes]
+              for instrument in midi.instruments}
+
+    assert tracks["Piano - Right Hand / Melody"] == [72]
+    assert tracks["Piano - Left Hand / Source"] == [48]
+    assert tracks["Piano - Source Accompaniment"] == [64]
+
+
+def test_unverified_short_countertones_are_not_assumed_to_be_piano_chord_tones():
+    # These upper notes overlap the melody, but are substantially shorter.
+    # Without chord evidence, they must not become inner voices merely because
+    # their pitch classes happen to form a familiar triad with the lead.
+    notes = [
+        NoteEvidence(72, 0.00, 0.32, confidence=0.96, salience=0.95),
+        NoteEvidence(64, 0.01, 0.25, confidence=0.94, salience=0.93),
+        NoteEvidence(67, 0.02, 0.26, confidence=0.93, salience=0.92),
+        NoteEvidence(48, 0.00, 0.35, confidence=0.92, salience=0.91),
+    ]
+
+    reduced = select_piano_voices(notes, chords=())
+
+    assert {(note.pitch, note.voice) for note in reduced} == {
+        (72, "melody"),
+        (48, "bass"),
+    }
+
+
+def test_melodic_line_preserves_fast_successive_notes_and_repeated_attacks():
+    notes = [
+        NoteEvidence(72, 0.000, 0.090, confidence=0.95, salience=0.95),
+        NoteEvidence(72, 0.060, 0.150, confidence=0.96, salience=0.96),
+        NoteEvidence(74, 0.120, 0.210, confidence=0.94, salience=0.94),
+        NoteEvidence(76, 0.180, 0.270, confidence=0.93, salience=0.93),
+    ]
+
+    melody = select_melodic_line(
+        notes, minimum_pitch=60, maximum_pitch=88, onset_tolerance=0.085
+    )
+
+    assert [note.pitch for note in melody] == [72, 72, 74, 76]
+    assert [note.start for note in melody] == [0.0, 0.06, 0.12, 0.18]
+
+
+def test_melodic_line_still_groups_rolled_chord_tones_as_one_onset():
+    notes = [
+        NoteEvidence(72, 0.000, 0.420, confidence=0.95, salience=0.95),
+        NoteEvidence(67, 0.035, 0.390, confidence=0.99, salience=0.99),
+        NoteEvidence(64, 0.070, 0.400, confidence=0.99, salience=0.99),
+        NoteEvidence(74, 0.500, 0.850, confidence=0.93, salience=0.93),
+    ]
+
+    melody = select_melodic_line(notes, onset_tolerance=0.085)
+
+    assert [note.pitch for note in melody] == [72, 74]
