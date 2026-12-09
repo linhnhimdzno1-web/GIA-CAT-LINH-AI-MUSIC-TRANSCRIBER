@@ -7,7 +7,8 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Record that NARAKA MIDI MASTER is a separate project and must not be touched.
 - [x] Save architecture and handoff notes in GitHub.
 - [x] Establish this persistent project-control folder.
-- [ ] Keep this roadmap and status file synchronized with each meaningful development session.
+- [x] Keep persistent project-control files and development handoff notes.
+- [x] Record competitor product study and target UX architecture in `docs/PRODUCT_RESEARCH_AND_UX_ARCHITECTURE.md`.
 
 ## Phase 1 — Strict three-model inference
 - [x] Make the normal transcription default the collaborative ensemble.
@@ -51,7 +52,16 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Rebuild on current source after meaningful code changes and inspect the exact artifact.
 - [ ] Only then label the build ready for user testing.
 
-## Phase 5 — Real listening evaluation and release
+## Phase 5 — Professional desktop experience
+- [ ] Introduce PySide6/Qt shell behind a stable application-service boundary; preserve the current inference core.
+- [ ] Implement integrated source waveform/timeline, transport and section navigation.
+- [ ] Build a professional multi-lane Piano Roll with track/hand lanes, velocity/controller lanes, zoom, snap, multi-select and inspector.
+- [ ] Show model lifecycle/progress/errors and note provenance/confidence without exposing raw stack traces by default.
+- [ ] Add A/B playback of original audio vs current edited MIDI and guarantee preview/export use the same edit snapshot.
+- [ ] Refresh GCL logo/avatar/icon and establish consistent typography, spacing, colors and keyboard shortcuts.
+- [ ] Add UI automation/smoke tests for project open, audio import, editing, undo/redo, save and export.
+
+## Phase 6 — Real listening evaluation and release
 - [ ] Run the three-model ensemble on COME MY WAY and compare against the supplied reference MIDI after alignment.
 - [ ] Listen to aligned excerpts and identify false positives, omissions, timing drift and poor hand assignment.
 - [ ] Keep the Dữ thiên tề sample as a separate no-reference listening test.
