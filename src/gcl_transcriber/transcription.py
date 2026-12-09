@@ -12,6 +12,7 @@ import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+from collections.abc import Callable
 
 import librosa
 import numpy as np
@@ -458,6 +459,7 @@ def _release_ensemble_model_memory(name: str) -> None:
 
 def _ensemble_evidence(
     audio_path: Path,
+    progress_callback: Callable[[str, str], None] | None = None,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
     """Run all three specialist models sequentially and fuse their evidence."""
     outputs: list[tuple[str, list[NoteEvidence]]] = []
@@ -473,18 +475,24 @@ def _ensemble_evidence(
     # attempting the remaining models after a failure, but never return a
     # partial ensemble as if it were a complete three-model result.
     for name, runner in runners:
+        model_status = "failed"
+        if progress_callback is not None:
+            progress_callback(name, "running")
         try:
             notes, model_pedals, _backend = runner()
             if not notes:
                 failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
             else:
                 outputs.append((name, notes))
+                model_status = "succeeded"
                 if name == "transkun":
                     pedals.extend(model_pedals)
         except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
             failures.append(f"{name}: {type(exc).__name__}: {exc}")
         finally:
             _release_ensemble_model_memory(name)
+            if progress_callback is not None:
+                progress_callback(name, model_status)
 
     completed = {name for name, _ in outputs}
     required = {"yourmt3", "basic_pitch", "transkun"}
@@ -692,6 +700,7 @@ def transcribe_audio(
     level: str = "balanced",
     use_chords: bool = True,
     backend: str = "ensemble",
+    progress_callback: Callable[[str, str], None] | None = None,
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
     if backend not in ("auto", "basic_pitch", "spectral", "transkun", "yourmt3", "ensemble"):
@@ -726,7 +735,7 @@ def transcribe_audio(
         # "auto" remains a compatibility alias only; it no longer falls back
         # to a single model or the spectral baseline.
         raw_notes, pedal_events, selected_backend, ensemble_warnings = (
-            _ensemble_evidence(audio.source)
+            _ensemble_evidence(audio.source, progress_callback=progress_callback)
         )
         if ensemble_warnings:
             backend_warning = "Ensemble AI: " + " | ".join(ensemble_warnings)
