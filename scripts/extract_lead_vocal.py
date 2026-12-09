@@ -191,7 +191,7 @@ def main() -> None:
     model_dir = (
         args.model_dir.expanduser().resolve()
         if args.model_dir
-        else (args.output_dir / ".audio-separator-models")
+        else (Path.home() / ".cache" / "gia-cat-linh" / "audio-separator-models")
     )
     model_dir.mkdir(parents=True, exist_ok=True)
 
