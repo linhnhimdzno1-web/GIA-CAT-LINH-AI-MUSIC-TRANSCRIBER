@@ -36,6 +36,7 @@ class ArrangementReport:
     omitted_accompaniment_notes: int
     ignored_drum_tracks: int
     duplicate_notes_removed: int
+    overlap_notes_trimmed: int
     tempo_bpm: float
     tempo_source: str
     analyzed_chords: int
@@ -215,6 +216,35 @@ def _select_voice(
         in selected_keys
     ]
 
+def _resolve_monophonic_overlaps(
+    notes: Iterable[pretty_midi.Note],
+    *,
+    minimum_duration: float = 0.045,
+    minimum_overlap: float = 0.025,
+    release_gap: float = 0.008,
+) -> tuple[list[pretty_midi.Note], int]:
+    """Keep each hand as one clear line by trimming excessive note overlap.
+
+    Onsets and pitches remain untouched. Only a previous note that sustains
+    materially into the next attack is shortened; tiny legato overlaps remain.
+    """
+    ordered = sorted(
+        (_copy_note(note) for note in notes),
+        key=lambda note: (note.start, note.pitch),
+    )
+    trimmed = 0
+    for previous, current in zip(ordered, ordered[1:]):
+        overlap = previous.end - current.start
+        available = current.start - previous.start
+        if overlap <= minimum_overlap or available <= minimum_duration + release_gap:
+            continue
+        target_end = max(previous.start + minimum_duration, current.start - release_gap)
+        if target_end < previous.end:
+            previous.end = target_end
+            trimmed += 1
+    return ordered, trimmed
+
+
 def arrange_source_aware_midi(
     source: pretty_midi.PrettyMIDI,
     *,
@@ -296,6 +326,9 @@ def arrange_source_aware_midi(
         minimum_duration=0.080,
     )
 
+    melody, melody_trimmed = _resolve_monophonic_overlaps(melody)
+    bass, bass_trimmed = _resolve_monophonic_overlaps(bass)
+
     output = pretty_midi.PrettyMIDI(initial_tempo=float(tempo_bpm))
     for name, notes in (
         ("Piano - Right Hand / Vocal Melody", melody),
@@ -333,6 +366,7 @@ def arrange_source_aware_midi(
         omitted_accompaniment_notes=omitted_accompaniment,
         ignored_drum_tracks=ignored_drums,
         duplicate_notes_removed=melody_dupes + bass_dupes,
+        overlap_notes_trimmed=melody_trimmed + bass_trimmed,
         tempo_bpm=round(float(tempo_bpm), 3),
         tempo_source=tempo_source,
         analyzed_chords=valid_chords,
