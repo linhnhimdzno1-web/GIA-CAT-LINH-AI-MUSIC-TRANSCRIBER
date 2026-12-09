@@ -25,6 +25,13 @@ A local-first Windows desktop application for turning recorded audio into a pian
 
 The built-in preview uses the Windows Media Control Interface. Audio format support depends on the Windows codecs installed on the computer; MIDI playback depends on the Windows MIDI synthesizer.
 
+
+## Hardware baseline and automatic scaling
+
+The reference minimum target is based on the development PC: **Intel Xeon E3-1270 v3-class CPU (4 cores / 8 threads), 16 GB RAM, NVIDIA GTX 1660 Ti with 6 GB VRAM**, on 64-bit Windows 10/11, with sufficient free disk space for the portable AI package and model caches. This is an engineering baseline, not an installer gate. CPU-only systems may open the app, but the required three-model ensemble can be extremely slow and may exceed practical memory limits.
+
+The app detects CPU threads, system RAM and NVIDIA GPU/VRAM without importing PyTorch at startup. It reports capabilities without pretending a missing GPU can provide CUDA acceleration. Stronger hardware can scale up: more CPU threads, RAM and CUDA VRAM can improve throughput and allow larger working sets. Model inference stays sequential by default to protect 6 GB GPUs; parallel execution must be memory-budgeted and benchmarked before being enabled.
+
 ## Install and run
 
 Python 3.10–3.12 are supported.
