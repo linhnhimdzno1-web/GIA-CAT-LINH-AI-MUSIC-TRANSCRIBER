@@ -734,9 +734,13 @@ def transcribe_audio(
     elif backend in ("ensemble", "auto"):
         # "auto" remains a compatibility alias only; it no longer falls back
         # to a single model or the spectral baseline.
-        raw_notes, pedal_events, selected_backend, ensemble_warnings = (
-            _ensemble_evidence(audio.source, progress_callback=progress_callback)
-        )
+        if progress_callback is None:
+            ensemble_result = _ensemble_evidence(audio.source)
+        else:
+            ensemble_result = _ensemble_evidence(
+                audio.source, progress_callback=progress_callback
+            )
+        raw_notes, pedal_events, selected_backend, ensemble_warnings = ensemble_result
         if ensemble_warnings:
             backend_warning = "Ensemble AI: " + " | ".join(ensemble_warnings)
     elif backend == "basic_pitch":
