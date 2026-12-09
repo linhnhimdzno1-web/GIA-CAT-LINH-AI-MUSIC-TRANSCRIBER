@@ -401,6 +401,12 @@ def select_piano_voices(
         note for note in eligible
         if 52 <= note.pitch <= 84
         and (note.pitch, round(note.start * 1000)) not in claimed
+        # Preserve notes near a lead attack for the inner-voice selector.
+        # The accompaniment contour is for independent arpeggio movement.
+        and not any(
+            abs(note.start - lead.start) <= onset_tolerance
+            for lead in melody
+        )
         and supported_chord_tone(note)
     ]
     accompaniment_line = select_melodic_line(
