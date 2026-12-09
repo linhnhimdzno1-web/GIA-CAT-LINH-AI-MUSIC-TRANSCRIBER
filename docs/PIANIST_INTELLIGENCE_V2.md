@@ -108,12 +108,13 @@ The committed Dữ thiên tề experiment completed end-to-end on 2026-12-09:
 - The two drum tracks are not two independent performances. The new pianist reducer ignores drum tracks entirely instead of accidentally turning both drum predictions into piano notes.
 - The first combined source-aware MIDI contained 3,188 notes. User listening assessment: 6.5/10. This is a useful baseline, not a quality guarantee.
 
-The first **Pianist Arrangement Engine** is now implemented in `src/gcl_transcriber/pianist_arrangement.py`, with the CLI in `scripts/build_pianist_arrangement.py`. It creates three source-labelled piano parts:
-1. Vocal-stem voice track → right-hand melody.
-2. Instrumental-stem bass track → left-hand bass.
-3. Piano, electric piano, guitar and synth-lead tracks → piano accompaniment.
+The **Pianist Arrangement Engine** is implemented in `src/gcl_transcriber/pianist_arrangement.py`, with its CLI in `scripts/build_pianist_arrangement.py`. Following the user's listening feedback, the primary piano export is deliberately reduced to **two tracks only**:
+1. Vocal-stem lead contour → right-hand melody.
+2. Instrumental bass contour, optionally reinforced by low-register keyboard notes → left-hand bass.
 
-The reducer removes near-identical same-pitch detections, caps only dense near-simultaneous accompaniment bursts, preserves sequential/arpeggiated notes, source velocities and note timing, and ignores drum tracks. A separate chroma-based harmony pass analyzes the instrumental stem and adds a restrained piano arpeggio only for chord hypotheses that clear both a score and runner-up margin gate. These notes are explicitly marked as audio-inferred in the report; ambiguous chords are omitted. MIDI velocity is never presented as model confidence.
+Piano/electric-piano/guitar/synth accompaniment above the bass register is retained only as source-analysis evidence and omitted from the primary piano export. Chord hypotheses remain diagnostic only; no inferred arpeggio or backing-harmony track is exported. This avoids the former accompaniment and inferred-harmony tracks overwhelming the lead. Both parts are contour-selected independently, preserve source onset/offset timing, and keep genuine repeated attacks. Drum tracks remain excluded. MIDI velocity is never presented as model confidence.
+
+The latest source-aware refinement also uses bass-note evidence during chord analysis, but this is now for analysis/reporting only. Tempo is estimated from the source audio, not from Dettato's default MIDI tempo.
 
 **Tempo correction:** Dettato's combined MIDI container used a default 120 BPM. A full-mix beat-tracking pass on this sample found a stable pulse of approximately 123.05 BPM (median beat interval about 0.488 seconds). The new build writes this measured tempo into the pianist MIDI metadata while preserving note times in seconds. Tempo is estimated from the audio, not copied from the transcription MIDI.
 
@@ -123,3 +124,14 @@ The Unblend workflow now runs this arrangement stage after stem transcription an
 ## Pianist Expression v1
 
 The source-aware arrangement now has a separate, testable performance-dynamics pass. It uses the detected audio beat grid and phrase gaps to apply restrained velocity accents (strong beat, secondary beat, off-beat, phrase re-entry). It does not change pitch, onset or offset, and it is a no-op when the beat grid is too short or unstable. Source velocities remain the baseline; the report records how many events were adjusted. This is a first expressive layer, not a substitute for phrase-specific rubato, pedal, articulation or human performance review.
+
+
+## User listening feedback — focused two-track piano
+
+The user tested the four-track pianist preview and reported that only tracks 1 and 2 should be developed; tracks 3 and 4 were unnecessary and too dense, masking the melody. The primary export policy is therefore now:
+- Track 1: coherent right-hand vocal melody only.
+- Track 2: coherent left-hand bass only, with low-register keyboard support where it forms a bass contour.
+- Do not export the accompaniment or inferred-harmony tracks. Keep their detections only in analysis diagnostics if needed.
+- Preserve source timing; continue refining the phrasing/contour and bass movement rather than adding more notes.
+
+The updated engine has regression coverage for exactly two output tracks, omission of chord/accompaniment notes, low-key routing, bass contour selection, and vocal melody continuity. The new hosted CI result and full audio artifact must still pass before treating this as a release.
