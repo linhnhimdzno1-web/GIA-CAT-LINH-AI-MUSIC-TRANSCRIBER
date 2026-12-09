@@ -3,7 +3,7 @@ name: Windows Ensemble Desktop Build
 on:
   workflow_dispatch:
   push:
-    branches: [development]
+    branches: [development, 'feature/**']
     paths:
       - "src/**"
       - "pyproject.toml"
