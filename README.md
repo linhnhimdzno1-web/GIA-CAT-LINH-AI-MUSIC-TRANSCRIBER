@@ -2,7 +2,7 @@
 
 A local-first Windows desktop application for turning recorded audio into a pianist-minded, editable piano MIDI arrangement.
 
-**Status: engineering preview.** The project has an audio-analysis pipeline, a musical reduction/arrangement layer, an optional Basic Pitch adapter, a desktop GUI, and automated Windows packaging. It is not yet a studio-grade transcription product; real-world quality must still be evaluated against varied reference recordings.
+**Status: strict three-model ensemble under active development.** The project has an audio-analysis pipeline, a musical reduction/arrangement layer, an optional Basic Pitch adapter, a desktop GUI, and automated Windows packaging. It is not yet a studio-grade transcription product; real-world quality must still be evaluated against varied reference recordings.
 
 ## Current capabilities
 
@@ -58,7 +58,15 @@ pip install -e ".[multitrack]"
 
 YourMT3+ analyzes a complete mix and returns multiple instrument tracks. Its first run downloads a model checkpoint of roughly 536 MB; it uses CUDA when available. The standard portable Windows build does not bundle either specialist backend or their PyTorch runtimes, so the app disables those options when the dependencies are absent.
 
-Choose **Tự động (ưu tiên AI)** for full-mix audio: when all three specialist runtimes are installed it uses Ensemble AI (YourMT3+ + Basic Pitch + Transkun V2) and fuses their note evidence; if the full ensemble is unavailable, it falls back to the best available specialist backend, then to the built-in spectral analyzer. Choose **Ensemble AI (3 mô hình)** to explicitly request fusion, **Transkun V2** for piano-solo recordings, or **YourMT3+** to force the multitrack backend. The multitrack extra pins Transformers to a compatible 4.41.2 release because newer T5 cache APIs are not compatible with the current YourMT3 decoder implementation.
+## Agreed product workflow: one strict collaborative ensemble
+
+The normal application workflow always runs **YourMT3+ + Basic Pitch + TransKun V2** on the same input audio and fuses their evidence into **one final MIDI**. Models run sequentially where possible to reduce VRAM pressure on 6 GB GPUs. The GUI does not offer separate model-selection modes.
+
+All three models are required for a successful ensemble result. If any model is missing, errors, or returns no usable notes, the analysis reports the model-specific failure and does not silently fall back to a single model or the spectral baseline. The specialist adapters and spectral baseline remain internal development/test paths, not alternate user workflows.
+
+YourMT3+ contributes full-mix, instrument-aware evidence; Basic Pitch contributes polyphonic note/onset evidence; TransKun V2 contributes piano-oriented note and sustain-pedal evidence. The fusion layer matches pitch, onset and duration, weights corroboration, and retains carefully gated specialist-only events. This architecture is not a guarantee of transcription quality: the musical result still requires listening tests and, ideally, aligned reference MIDI.
+
+The multitrack extra pins Transformers to 4.45.2 for compatibility with the current YourMT3+ implementation.
 
 A lightweight Windows desktop build is produced by **Windows Desktop Build**. The separate **Windows Ensemble Desktop Build** workflow builds a larger portable package containing Basic Pitch, Transkun V2, YourMT3+, and CUDA 12.4-enabled PyTorch for compatible NVIDIA GPUs (including GTX 16-series). The Ensemble artifact is substantially larger and is a portable application folder, not an installer or a single-file EXE. The release workflow publishes a ZIP plus a SHA-256 manifest when a `v*` tag is pushed. In the app, use **KIỂM TRA CẬP NHẬT** to check the latest published release. Updates are applied to the portable app folder after the app exits; keep the app folder intact and back up any custom files stored inside it.
 
