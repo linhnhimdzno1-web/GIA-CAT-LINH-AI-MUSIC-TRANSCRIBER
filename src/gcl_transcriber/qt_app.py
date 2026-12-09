@@ -854,6 +854,12 @@ class StudioWindow(QMainWindow):
                 bpm_text + meter_text
                 + f"  •  Độ ổn định phách: {rhythm.beat_confidence:.0%}"
             )
+            if rhythm.tempo_hypotheses:
+                theory_lines.append(
+                    "Các cách cảm nhận tempo khả dĩ: "
+                    + " / ".join(f"{value:.1f}" for value in rhythm.tempo_hypotheses)
+                    + " BPM (cần nghe xác nhận)"
+                )
             if rhythm.meter_alternatives:
                 theory_lines.append(
                     "Nhịp thay thế: " + ", ".join(rhythm.meter_alternatives)
