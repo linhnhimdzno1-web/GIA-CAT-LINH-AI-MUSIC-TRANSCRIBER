@@ -7,7 +7,7 @@ musically prioritized piano sketch.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pretty_midi
 
@@ -20,6 +20,7 @@ class NoteEvidence:
     confidence: float = 1.0
     velocity: int = 80
     salience: float = 1.0
+    voice: str = "source"
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,8 @@ def _validate_note(note: NoteEvidence) -> None:
         raise ValueError("confidence must be between 0 and 1")
     if not 1 <= note.velocity <= 127:
         raise ValueError("velocity must be between 1 and 127")
+    if note.voice not in {"source", "melody", "bass", "accompaniment", "inner"}:
+        raise ValueError(f"Unsupported piano voice role: {note.voice}")
 
 
 def reduce_to_musical_essentials(
@@ -302,6 +305,8 @@ def select_piano_voices(
         onset_tolerance=onset_tolerance,
         register_center=46.0,
     )
+    melody = [replace(note, voice="melody") for note in melody]
+    bass = [replace(note, voice="bass") for note in bass]
 
     chord_intervals = {
         "major": (0, 4, 7), "minor": (0, 3, 7),
@@ -349,6 +354,9 @@ def select_piano_voices(
         / max(1, len(accompaniment_line)) < 0.55
     ):
         accompaniment_line = []
+    accompaniment_line = [
+        replace(note, voice="accompaniment") for note in accompaniment_line
+    ]
     claimed.update(
         (note.pitch, round(note.start * 1000)) for note in accompaniment_line
     )
@@ -386,7 +394,7 @@ def select_piano_voices(
             identity = (note.pitch, round(note.start * 1000))
             if identity in claimed:
                 continue
-            inner.append(note)
+            inner.append(replace(note, voice="inner"))
             claimed.add(identity)
             accepted += 1
             if accepted >= maximum_inner_voices:
@@ -467,6 +475,9 @@ def arrange_as_piano(
     left = pretty_midi.Instrument(
         program=settings.accompaniment_program, name="Piano - Left Hand / Source"
     )
+    source_accompaniment = pretty_midi.Instrument(
+        program=settings.accompaniment_program, name="Piano - Source Accompaniment"
+    )
     inferred = pretty_midi.Instrument(
         program=settings.accompaniment_program, name="Piano - Inferred Harmony"
     )
@@ -476,7 +487,12 @@ def arrange_as_piano(
     # Keep low-register source notes in the left hand; the right hand carries
     # the upper melodic line. This is a register-based first arrangement pass.
     for note in sorted(melody, key=lambda n: (n.start, n.pitch)):
-        target = left if note.pitch < 55 else right
+        if note.voice in {"inner", "accompaniment"}:
+            target = source_accompaniment
+        elif note.voice == "bass" or note.pitch < 55:
+            target = left
+        else:
+            target = right
         target.notes.append(
             pretty_midi.Note(
                 velocity=_expressive_velocity(
@@ -523,6 +539,9 @@ def arrange_as_piano(
     left.notes.sort(key=lambda n: (n.start, n.pitch))
     inferred.notes.sort(key=lambda n: (n.start, n.pitch))
     midi.instruments.extend([right, left])
+    if source_accompaniment.notes:
+        source_accompaniment.notes.sort(key=lambda n: (n.start, n.pitch))
+        midi.instruments.append(source_accompaniment)
     if inferred.notes:
         midi.instruments.append(inferred)
     return midi
