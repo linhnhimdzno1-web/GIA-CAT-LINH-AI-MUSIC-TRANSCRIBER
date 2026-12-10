@@ -1,4 +1,4 @@
-""""Musical quality gates for AI-generated remake candidates."""
+"""Musical quality gates for AI-generated remake candidates."""
 from __future__ import annotations
 
 from dataclasses import dataclass
