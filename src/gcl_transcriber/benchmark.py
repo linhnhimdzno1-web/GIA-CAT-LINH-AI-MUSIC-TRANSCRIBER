@@ -25,6 +25,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from .fusion_calibration import derive_fusion_weights
 from .reference_eval import estimate_audio_midi_alignment, evaluate_midi_notes
 from .transcription import transcribe_audio
 
@@ -144,6 +145,21 @@ def run_benchmark(
         except Exception as exc:
             failures.append({"case": name, "error": f"{type(exc).__name__}: {exc}"})
 
+    independent_f1 = {
+        backend: _macro_average([
+            row["metrics"] for row in reports[backend]
+        ])["f1"]
+        for backend in ("yourmt3", "basic_pitch", "transkun")
+        if backend in reports and reports[backend]
+        and _macro_average([row["metrics"] for row in reports[backend]])["f1"] is not None
+    }
+    calibration_recommendation = None
+    if len(independent_f1) == 3:
+        calibration_recommendation = {
+            "weights": derive_fusion_weights(independent_f1),
+            "isolated_model_macro_f1": independent_f1,
+        }
+
     summary = {
         "schema_version": 1,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -159,6 +175,7 @@ def run_benchmark(
             for backend, rows in reports.items()
         },
         "failures": failures,
+        "fusion_calibration_recommendation": calibration_recommendation,
         "notice": (
             "Scores are reference-dependent. Chroma alignment is a global estimate; "
             "inspect local timing and arrangement differences before drawing conclusions."
@@ -179,6 +196,10 @@ def main() -> int:
     parser.add_argument("--level", choices=("simple", "balanced", "performance"), default="balanced")
     parser.add_argument("--onset-tolerance", type=float, default=0.10)
     parser.add_argument("--report", help="Optional JSON report destination")
+    parser.add_argument(
+        "--calibration-output",
+        help="Optionally write bounded local fusion weights from isolated-model reference F1",
+    )
     args = parser.parse_args()
 
     supported = {"ensemble", "yourmt3", "basic_pitch", "transkun"}
@@ -201,8 +222,36 @@ def main() -> int:
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+
+    calibration_path = None
+    recommendation = report.get("fusion_calibration_recommendation")
+    if args.calibration_output:
+        if recommendation is None:
+            print(
+                "Không tạo calibration: cần kết quả reference F1 cho đủ YourMT3, "
+                "Basic Pitch và TransKun."
+            )
+        else:
+            calibration_path = Path(args.calibration_output).expanduser().resolve()
+            calibration_path.parent.mkdir(parents=True, exist_ok=True)
+            calibration_payload = {
+                "schema_version": 1,
+                "weights": recommendation["weights"],
+                "isolated_model_macro_f1": recommendation["isolated_model_macro_f1"],
+                "source_report": str(report_path),
+                "notice": (
+                    "Reference-derived starting weights only. Validate the fused ensemble "
+                    "on held-out songs before treating this calibration as better."
+                ),
+            }
+            calibration_path.write_text(
+                json.dumps(calibration_payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
     print(json.dumps({
         "report": str(report_path),
+        "calibration": str(calibration_path) if calibration_path else None,
         "completed": {
             backend: item["completed_cases"]
             for backend, item in report["backends"].items()
