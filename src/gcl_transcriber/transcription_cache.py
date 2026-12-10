@@ -116,10 +116,10 @@ def load_model_output(
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str] | None:
     """Load a complete model result; incomplete/corrupt cache entries are ignored."""
     source = Path(audio_path)
-    destination = cache_path(source, model)
-    if not destination.is_file():
-        return None
     try:
+        destination = cache_path(source, model)
+        if not destination.is_file():
+            return None
         payload = json.loads(destination.read_text(encoding="utf-8"))
         if payload.get("schema_version") != CACHE_SCHEMA:
             return None
