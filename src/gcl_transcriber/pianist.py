@@ -6,6 +6,7 @@ musically prioritized piano sketch.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
@@ -93,7 +94,12 @@ _INTERVALS = {
 def _validate_note(note: NoteEvidence) -> None:
     if not 0 <= note.pitch <= 127:
         raise ValueError(f"Invalid MIDI pitch: {note.pitch}")
-    if note.start < 0 or note.end <= note.start:
+    if (
+        not math.isfinite(note.start)
+        or not math.isfinite(note.end)
+        or note.start < 0
+        or note.end <= note.start
+    ):
         raise ValueError(f"Invalid note interval: {note.start}..{note.end}")
     if not 0.0 <= note.confidence <= 1.0:
         raise ValueError("confidence must be between 0 and 1")
