@@ -1,3 +1,17 @@
+# CURRENT HANDOFF UPDATE — 2026-12-10 (End-to-end pianist selection pass)
+
+- Project: GIA CAT LINH – AI MUSIC TRANSCRIBER only. NARAKA MIDI MASTER remains out of scope and untouched.
+- Branch: `feature/ai-remake-intelligence`; PR #8 remains Draft against `development`.
+- New implementation: strict-ensemble fused notes are first tagged as coherent melody, bass, harmony and inner-voice roles. The final pianist layer now protects the selected melody and bass paths, and admits at most one additional harmony/inner-voice note per onset only when at least two independent primary models corroborate it and both fusion confidence and salience clear explicit thresholds.
+- Weak or uncorroborated inner notes remain in the evidence/analysis path but are not automatically promoted into the playable piano arrangement. This is intended to reduce accompaniment crowding without discarding the underlying model evidence.
+- New regression test covers preservation of melody/bass, rejection of single-model inner-note evidence, and the per-onset support budget.
+- Implementation commits: `bb3804d` (pianist selector), `e9e87e0` (strict-ensemble pipeline integration), `672cc20` (regression test).
+- Validation at handoff time: Python CI run `48529712802` is still running on final code head `672cc203b50c3776f51998cd014dadebc227084f`. Windows Ensemble Build run `48529692115` is still running from `e9e87e08183b81703c6021e24bb33d015845ed1e`, which contains the application-code changes but predates only the final test-file commit. Do not claim either check passed until completed.
+- This is one bounded musical-design improvement, not a claim of professional transcription quality. The next required proof is reference-backed evaluation and listening against the user's local Dữ thiên tề MP3 plus a trustworthy aligned reference MIDI. The repository currently contains the MP3 but no reference MIDI asset; do not upload private/copyrighted reference material publicly.
+- Remaining system-level gates: validate the complete three-model inference and fusion on real audio; assess whether melody/bass paths preserve the actual song; benchmark note-level precision/recall/onset/offset/duration and density; test articulation on repeated notes and sustained passages; verify full Windows GUI import→analyze→edit→export→reopen on the Xeon E3-1270 v3 / GTX 1660 Ti 6GB / 16GB RAM baseline. CI and GUI startup alone are not musical-quality proof.
+
+---
+
 # CURRENT HANDOFF UPDATE — 2026-12-10 (Consolidated engine and Studio upgrade)
 
 - Project scope: GIA CAT LINH – AI MUSIC TRANSCRIBER only. Never modify NARAKA MIDI MASTER.
