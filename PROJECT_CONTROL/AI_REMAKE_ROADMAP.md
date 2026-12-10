@@ -45,7 +45,10 @@ The adaptive experiment runner generates a controlled cover-strength sweep with 
 - [ ] Benchmark the 1660 Ti CUDA path, CPU fallback, stem alignment and listening quality.
 - [ ] Connect the proven pipeline to the desktop Studio worker thread and progress/report UI.
 - [x] The existing core transcription path is designed around YourMT3 + TransKun + Basic Pitch contributing to one ensemble result.
-- [ ] Feed a verified Demucs vocal stem into that ensemble as additional lead-melody evidence, with confidence-aware fusion; do not replace the full-mix evidence.
+- [x] Feed an optional Demucs vocal stem into the ensemble as additional confidence-aware lead evidence; the three required models continue to analyze the untouched full mix.
+- [x] Add regression tests for strong/weak vocal-only notes and for preserving full-mix model inputs.
+- [ ] Confirm the vocal-ensemble integration tests and Ruff pass on Python 3.10 and 3.11.
+- [ ] Run the integrated pipeline on the real Dữ thiên tề MP3, inspect stems, and audition the exported MIDI.
 
 ### Run the new analysis pipeline
 
@@ -72,3 +75,8 @@ The command writes vocal/accompaniment stems and `analysis-report.json`. It is a
 - [ ] Produce and audition a real MIDI export before calling the end-to-end workflow complete.
 
 The CLI and unit tests are not a substitute for a real Windows audio run. The current GitHub CI validates mocked separator behavior and package/test integrity; it does not validate GPU inference quality, audio stem leakage, or the resulting MIDI's musicality.
+
+
+## Full-mix + vocal evidence integration — 2026-12-10
+
+The desktop transcription path now attempts optional Demucs separation before loading the three mandatory transcription models. YourMT3+, Basic Pitch, and TransKun still receive the original full-mix file. If Demucs is unavailable or separation fails, the three-model workflow continues and the result report includes a warning. When a vocal stem is available, Basic Pitch analyzes it as a fourth, auxiliary lead-evidence stream. The fusion gives this stream a lower weight and allows a solo vocal detection only when confidence/salience are strong and the pitch is within the configured lead register; weak events and low-register leakage are rejected. This implementation is committed on the experimental branch; CI and real-song listening validation remain pending. The desktop worker already forwards model-stage progress, so vocal separation and vocal-lead stages appear through the existing progress signal without changing the GUI layout.
