@@ -225,3 +225,16 @@ The first consolidated implementation pass has now landed on `feature/ai-remake-
 - [ ] Run the new Windows build on the user's machine and confirm first-run checkpoint download and full three-model transcription. Automated unit tests do not prove that the remote checkpoint is currently accessible from every network.
 
 **Root cause from the user's screenshot:** mt3-infer configures the YourMT3 checkpoint source as a Hugging Face Space repository with source_type git_lfs. The upstream download helper runs git clone and git lfs pull; the user's Windows environment does not have Git/Git LFS available. This caused the strict ensemble to abort when YourMT3 could not initialize. The new bootstrap removes that local executable dependency.
+
+
+## 10. Duplicate Studio window fix — 2026-12-10
+
+- [x] Root cause confirmed in `DemucsVocalSeparator._command()`: the frozen Windows build used `sys.executable -m demucs.separate`. Under PyInstaller, `sys.executable` is `GIA_CAT_LINH_AI_MUSIC_STUDIO.exe`, not `python.exe`, so analysis launched a second copy of the Studio.
+- [x] Frozen builds now call the upstream Demucs CLI function `demucs.separate.main(options)` in-process from the existing transcription worker. Source checkouts continue to use the regular Python subprocess path.
+- [x] Preserve CUDA OOM detection and CPU retry for both in-process exceptions and subprocess failures.
+- [x] Add regression tests proving frozen execution never calls the subprocess runner and proving the in-process CUDA-to-CPU retry.
+- [ ] Confirm Python CI on 3.10 and 3.11 after the new regression tests.
+- [ ] Confirm a portable Windows package built from this fix passes the packaged GUI smoke test.
+- [ ] User-side acceptance: clicking Analyze opens only the existing Studio window while Demucs runs; the three primary model steps and optional stem pass complete without a second GUI instance.
+
+**Observed failure mechanism:** this duplicate window is independent of the Git-LFS checkpoint failure. The checkpoint fix addresses YourMT3 initialization; the in-process Demucs fix addresses the extra Studio process.
