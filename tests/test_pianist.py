@@ -293,3 +293,14 @@ def test_audio_aware_articulation_handles_very_short_audio_without_stft_error():
     )
 
     assert result[0].end > result[0].start
+
+
+def test_crisp_articulation_never_extends_a_short_source_note():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    note = NoteEvidence(72, 0.1, 0.12)
+    refined = refine_note_articulation([note], mode="crisp")
+
+    assert refined[0].start == note.start
+    assert refined[0].end <= note.end
+    assert refined[0].end > refined[0].start
