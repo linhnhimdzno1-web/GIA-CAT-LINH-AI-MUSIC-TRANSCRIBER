@@ -7,8 +7,9 @@ musically prioritized piano sketch.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+import numpy as np
 import pretty_midi
 
 
@@ -34,6 +35,16 @@ class NoteEvidence:
     velocity: int = 80
     salience: float = 1.0
     provenance: tuple[EvidenceContribution, ...] = ()
+    role: str = "unknown"
+
+
+@dataclass(frozen=True)
+class PianoRoleReport:
+    melody_notes: int
+    bass_notes: int
+    harmony_notes: int
+    inner_voice_notes: int
+    ambiguous_notes: int
 
 
 @dataclass(frozen=True)
@@ -151,6 +162,9 @@ def reduce_to_musical_essentials(
                 velocity=stronger.velocity,
                 salience=max(old.salience, note.salience),
                 provenance=tuple(dict.fromkeys(old.provenance + note.provenance)),
+                role=(
+                    old.role if old.role != "unknown" else note.role
+                ),
             )
 
     kept.sort(key=lambda n: (n.start, n.pitch))
@@ -195,8 +209,15 @@ def _apply_onset_density_budget(
             result.extend(group)
             continue
         protected: list[NoteEvidence] = []
-        bass = [note for note in group if note.pitch < 55]
-        lead = [note for note in group if 55 <= note.pitch <= 88]
+        bass = [
+            note for note in group
+            if note.role == "bass" or (note.role == "unknown" and note.pitch < 55)
+        ]
+        lead = [
+            note for note in group
+            if note.role == "melody"
+            or (note.role == "unknown" and 55 <= note.pitch <= 88)
+        ]
         if bass:
             protected.append(min(bass, key=lambda item: item.pitch))
         if lead:
@@ -208,6 +229,8 @@ def _apply_onset_density_budget(
         ranked = sorted(
             (note for note in group if note not in protected),
             key=lambda item: (
+                item.role == "melody",
+                item.role == "bass",
                 item.confidence * item.salience,
                 item.end - item.start,
                 item.pitch,
@@ -327,6 +350,110 @@ def select_melodic_line(
         for group, selected_index in zip(groups, selected_indices, strict=True)
     ]
 
+def select_bass_line(
+    notes: Sequence[NoteEvidence],
+    *,
+    minimum_pitch: int = 28,
+    maximum_pitch: int = 55,
+    onset_tolerance: float = 0.11,
+) -> list[NoteEvidence]:
+    """Choose a coherent low-register bass path without deleting other notes."""
+    candidates = sorted(
+        (
+            note for note in notes
+            if minimum_pitch <= note.pitch <= maximum_pitch and note.end > note.start
+        ),
+        key=lambda note: (note.start, note.pitch),
+    )
+    if not candidates:
+        return []
+    groups: list[list[NoteEvidence]] = []
+    for note in candidates:
+        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+            groups.append([note])
+        else:
+            groups[-1].append(note)
+
+    def local_score(note: NoteEvidence) -> float:
+        low_register = max(0.0, 1.0 - abs(note.pitch - 43) / 28.0)
+        duration = min(1.0, (note.end - note.start) / 0.5)
+        return 0.52 * note.confidence + 0.28 * note.salience + 0.12 * low_register + 0.08 * duration
+
+    scores: list[list[float]] = [[local_score(note) for note in groups[0]]]
+    back: list[list[int]] = [[-1] * len(groups[0])]
+    for index in range(1, len(groups)):
+        previous, current = groups[index - 1], groups[index]
+        current_scores: list[float] = []
+        current_back: list[int] = []
+        for note in current:
+            choices = []
+            for previous_index, previous_note in enumerate(previous):
+                interval = abs(note.pitch - previous_note.pitch)
+                elapsed = max(0.08, note.start - previous_note.start)
+                expected_leap = min(19.0, 5.0 + 5.0 * elapsed)
+                leap_penalty = min(0.42, max(0.0, interval - expected_leap) * 0.025)
+                step_bonus = 0.08 if interval <= 7 else 0.0
+                choices.append((
+                    scores[-1][previous_index] + local_score(note) + step_bonus - leap_penalty,
+                    previous_index,
+                ))
+            best, previous_index = max(choices, key=lambda item: item[0])
+            current_scores.append(best)
+            current_back.append(previous_index)
+        scores.append(current_scores)
+        back.append(current_back)
+
+    selected = [0] * len(groups)
+    selected[-1] = max(range(len(scores[-1])), key=lambda i: scores[-1][i])
+    for index in range(len(groups) - 1, 0, -1):
+        selected[index - 1] = back[index][selected[index]]
+    return [
+        group[choice]
+        for group, choice in zip(groups, selected, strict=True)
+    ]
+
+
+def assign_piano_roles(
+    notes: Sequence[NoteEvidence],
+) -> tuple[list[NoteEvidence], PianoRoleReport]:
+    """Tag melody, bass, harmony and inner-voice roles without discarding notes.
+
+    The Viterbi-style melodic and bass paths are used as role hints only. All
+    source-supported notes remain available to the piano arrangement and audit.
+    """
+    melody = select_melodic_line(notes)
+    bass = select_bass_line(notes)
+    melody_ids = {(item.pitch, round(item.start, 4), round(item.end, 4)) for item in melody}
+    bass_ids = {(item.pitch, round(item.start, 4), round(item.end, 4)) for item in bass}
+    tagged: list[NoteEvidence] = []
+    counts = {"melody": 0, "bass": 0, "harmony": 0, "inner_voice": 0, "unknown": 0}
+    for note in notes:
+        key = (note.pitch, round(note.start, 4), round(note.end, 4))
+        if key in melody_ids:
+            role = "melody"
+        elif key in bass_ids:
+            role = "bass"
+        elif note.pitch < 48:
+            role = "bass"
+        elif 48 <= note.pitch < 60:
+            role = "inner_voice"
+        elif note.pitch <= 88:
+            role = "harmony"
+        else:
+            role = "inner_voice"
+        tagged_note = replace(note, role=role)
+        tagged.append(tagged_note)
+        counts[role] += 1
+    report = PianoRoleReport(
+        melody_notes=counts["melody"],
+        bass_notes=counts["bass"],
+        harmony_notes=counts["harmony"],
+        inner_voice_notes=counts["inner_voice"],
+        ambiguous_notes=counts["unknown"],
+    )
+    return sorted(tagged, key=lambda item: (item.start, item.pitch)), report
+
+
 def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
     if quality not in _INTERVALS:
         quality = "major"
@@ -343,6 +470,8 @@ def refine_note_articulation(
     *,
     mode: str = "crisp",
     beat_seconds: float = 0.5,
+    audio_samples: np.ndarray | None = None,
+    sample_rate: int = 22050,
 ) -> list[NoteEvidence]:
     """Estimate a cleaner MIDI gate without confusing reverb with note sustain.
 
@@ -354,6 +483,33 @@ def refine_note_articulation(
         raise ValueError("mode must be crisp, balanced, or legato")
     if beat_seconds <= 0:
         raise ValueError("beat_seconds must be positive")
+    if sample_rate <= 0:
+        raise ValueError("sample_rate must be positive")
+    samples = None
+    pitch_energy: dict[int, np.ndarray] = {}
+    hop_length = 512
+    if audio_samples is not None:
+        samples = np.asarray(audio_samples, dtype=np.float32).reshape(-1)
+        if samples.size:
+            n_fft = 2048
+            spectrum = np.abs(
+                np.fft.rfft(
+                    np.lib.stride_tricks.sliding_window_view(samples, n_fft)[::hop_length]
+                    * np.hanning(n_fft).astype(np.float32),
+                    axis=1,
+                )
+            ).T
+            frequencies = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate)
+            for pitch in {note.pitch for note in notes}:
+                fundamental = 440.0 * (2.0 ** ((pitch - 69) / 12.0))
+                band = np.zeros(spectrum.shape[0], dtype=bool)
+                for harmonic, weight in ((1, 1.0), (2, 0.55), (3, 0.30)):
+                    center = fundamental * harmonic
+                    band |= np.abs(frequencies - center) <= max(12.0, center * 0.025)
+                pitch_energy[pitch] = np.sqrt(
+                    np.sum(np.square(spectrum[band]), axis=0)
+                )
+            del spectrum
     by_pitch: dict[int, list[NoteEvidence]] = {}
     for note in notes:
         by_pitch.setdefault(note.pitch, []).append(note)
@@ -371,6 +527,31 @@ def refine_note_articulation(
                     if candidate_end >= note.start + 0.045:
                         end = min(end, candidate_end)
             duration = end - note.start
+            envelope = pitch_energy.get(note.pitch)
+            if envelope is not None and envelope.size:
+                start_frame = max(0, int(note.start * sample_rate / hop_length))
+                end_frame = min(
+                    envelope.size,
+                    int(note.end * sample_rate / hop_length) + 1,
+                )
+                local = envelope[start_frame:end_frame]
+                if local.size >= 8:
+                    peak_window = local[: min(local.size, max(3, int(0.16 * sample_rate / hop_length)))]
+                    peak = float(np.percentile(peak_window, 90))
+                    threshold = max(peak * 0.22, 1e-7)
+                    minimum_release = max(3, int(0.07 * sample_rate / hop_length))
+                    search_stop = max(minimum_release, local.size - 3)
+                    for frame in range(minimum_release, search_stop):
+                        before = float(np.mean(local[max(0, frame - 3):frame]))
+                        after = float(np.mean(local[frame:frame + 3]))
+                        if before >= peak * 0.48 and after <= threshold:
+                            release_time = (
+                                (start_frame + frame) * hop_length / sample_rate
+                            ) + 0.025
+                            if note.start + 0.055 <= release_time < end - 0.035:
+                                end = release_time
+                                duration = end - note.start
+                            break
             if mode == "crisp":
                 tail = min(0.045, beat_seconds * 0.08, duration * 0.12)
             elif mode == "balanced":
@@ -388,6 +569,7 @@ def refine_note_articulation(
                     velocity=note.velocity,
                     salience=note.salience,
                     provenance=note.provenance,
+                    role=note.role,
                 )
             )
     return sorted(refined, key=lambda item: (item.start, item.pitch))
@@ -415,6 +597,8 @@ def arrange_as_piano(
     chords: Sequence[ChordEvidence] = (),
     *,
     options: ArrangementOptions | None = None,
+    audio_samples: np.ndarray | None = None,
+    sample_rate: int = 22050,
 ) -> pretty_midi.PrettyMIDI:
     """Create a two-hand piano arrangement from selected melody and chord evidence.
 
@@ -456,7 +640,11 @@ def arrange_as_piano(
 
     beat = 60.0 / settings.tempo_bpm
     articulated_melody = refine_note_articulation(
-        melody, mode=settings.articulation, beat_seconds=beat
+        melody,
+        mode=settings.articulation,
+        beat_seconds=beat,
+        audio_samples=audio_samples,
+        sample_rate=sample_rate,
     )
     if settings.max_notes_per_onset is not None:
         articulated_melody = _apply_onset_density_budget(
@@ -466,7 +654,12 @@ def arrange_as_piano(
     # Keep low-register source notes in the left hand; the right hand carries
     # the upper melodic line. This is a register-based first arrangement pass.
     for note in sorted(articulated_melody, key=lambda n: (n.start, n.pitch)):
-        target = left if note.pitch < 55 else right
+        target = (
+            right if note.role == "melody"
+            else left if note.role == "bass"
+            else left if note.pitch < 60
+            else right
+        )
         target.notes.append(
             pretty_midi.Note(
                 velocity=_expressive_velocity(
