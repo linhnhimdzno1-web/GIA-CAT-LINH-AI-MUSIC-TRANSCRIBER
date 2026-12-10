@@ -17,7 +17,7 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Reduce detections by confidence and salience instead of blindly preserving every peak; overloaded onset clusters use a conservative density budget that reserves bass and a lead anchor.
 - Preserve detected polyphonic notes and route low-register notes to the left hand; inferred chord accompaniment is opt-in and disabled by default for a faithful, sparse source reduction.
 - Apply a crisp articulation pass that trims restrained acoustic tails and releases repeated same-pitch notes before their next attack without extending detected durations.
-- Run Demucs vocal separation adaptively only when the three full-mix models provide weak upper-voice evidence; full-mix transcription remains the required control path.
+- Run Demucs adaptively only when the three full-mix models provide weak upper-voice evidence; Basic Pitch then analyzes both the vocal stem (lead evidence) and the accompaniment stem (bass/harmony evidence), while full-mix transcription remains the required control path.
 - Export a local `.analysis.json` sidecar containing MIDI structure metrics, model-by-model note evidence, provenance, reduction counts and warnings.
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
@@ -58,7 +58,7 @@ The normal application workflow always runs **YourMT3+ + Basic Pitch + TransKun 
 
 All three models are required for a successful ensemble result. If any model is missing, errors, or returns no usable notes, the analysis reports the model-specific failure and does not silently fall back to a single model or the spectral baseline. The specialist adapters and spectral baseline remain internal development/test paths, not alternate user workflows.
 
-YourMT3+ contributes full-mix, instrument-aware evidence; Basic Pitch contributes polyphonic note/onset evidence; TransKun V2 contributes piano-oriented note and sustain-pedal evidence. The fusion layer matches pitch, onset and duration, weights corroboration, and retains carefully gated specialist-only events. This architecture is not a guarantee of transcription quality: the musical result still requires listening tests and, ideally, aligned reference MIDI.
+YourMT3+ contributes full-mix, instrument-aware evidence; Basic Pitch contributes polyphonic note/onset evidence; TransKun V2 contributes piano-oriented note and sustain-pedal evidence. When adaptive Demucs is triggered, Basic Pitch additionally evaluates the isolated vocal and accompaniment stems as distinct lead and bass/harmony evidence streams. The fusion layer matches pitch, onset and duration, weights corroboration, and retains carefully gated specialist-only events. This architecture is not a guarantee of transcription quality: the musical result still requires listening tests and, ideally, aligned reference MIDI.
 
 The multitrack extra pins Transformers to 4.45.2 for compatibility with the current YourMT3+ implementation.
 
