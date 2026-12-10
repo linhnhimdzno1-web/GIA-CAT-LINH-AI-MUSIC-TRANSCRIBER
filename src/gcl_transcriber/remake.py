@@ -171,8 +171,8 @@ def assess_remake(
         reasons.append("estimated musical key changed")
     if vocal_ratio < limits.vocal_ratio_minimum:
         reasons.append("lead-vocal activity is too weak")
-    if melody_available and not candidate_melody_available:
-        reasons.append("candidate lead-melody contour could not be verified")
+    if not melody_available or not candidate_melody_available:
+        reasons.append("source and candidate lead-melody contours are both required")
     elif melody_similarity is not None and melody_similarity < limits.melody_minimum:
         reasons.append("lead-melody interval contour changed")
 
