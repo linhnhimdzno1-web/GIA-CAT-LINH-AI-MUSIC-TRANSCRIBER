@@ -23,7 +23,6 @@ from .audio import load_audio
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
 from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
-from .quality_report import write_quality_sidecar
 from .pianist import (
     ArrangementOptions,
     ChordEvidence,
@@ -33,6 +32,7 @@ from .pianist import (
     arrange_as_piano,
     reduce_to_musical_essentials,
 )
+from .quality_report import write_quality_sidecar
 from .rhythm import RhythmReport, analyze_rhythm
 from .section_analysis import SectionAnalysisReport, analyze_sections
 from .vocal_guidance import VocalGuidanceReport, analyze_vocal_guidance
