@@ -104,6 +104,7 @@ def test_missing_checkpoint_downloads_over_hub_http_and_verifies_sha(
         "repo_type": "space",
         "filename": CHECKPOINT_RELATIVE,
         "revision": "main",
+        "cache_dir": str(cache / "yourmt3" / "model" / ".hf_download_cache"),
     }]
 
 
