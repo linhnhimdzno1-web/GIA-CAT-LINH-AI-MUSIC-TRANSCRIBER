@@ -10,11 +10,21 @@ import copy
 import ctypes
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
 import pretty_midi
-from PySide6.QtCore import QObject, QPointF, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import (
+    QLockFile,
+    QObject,
+    QPointF,
+    QStandardPaths,
+    Qt,
+    QThread,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
@@ -42,7 +52,7 @@ from .gui import _WindowsMciPlayer
 from .hardware import detect_hardware
 from .midi import save_midi_verified
 from .project import open_project, save_project
-from .transcription import TranscriptionResult, transcribe_audio
+from .transcription import TranscriptionCancelled, TranscriptionResult, transcribe_audio
 
 APP_BG = "#08111f"
 PANEL = "#101d2e"
@@ -62,12 +72,19 @@ ROW_HEIGHT = 13.0
 class _TranscriptionWorker(QObject):
     finished = Signal(object)
     failed = Signal(str)
+    cancelled = Signal()
     progress = Signal(str, str)
 
-    def __init__(self, audio_path: Path, output_path: Path) -> None:
+    def __init__(
+        self,
+        audio_path: Path,
+        output_path: Path,
+        cancel_event: threading.Event,
+    ) -> None:
         super().__init__()
         self.audio_path = audio_path
         self.output_path = output_path
+        self.cancel_event = cancel_event
 
     def run(self) -> None:
         try:
@@ -75,8 +92,11 @@ class _TranscriptionWorker(QObject):
                 self.audio_path, self.output_path,
                 level="balanced", use_chords=False, backend="ensemble",
                 progress_callback=self.progress.emit,
+                cancel_event=self.cancel_event,
             )
             self.finished.emit(result)
+        except TranscriptionCancelled:
+            self.cancelled.emit()
         except Exception as exc:  # noqa: BLE001 - surface worker/UI failures to the user
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
@@ -526,6 +546,8 @@ class StudioWindow(QMainWindow):
         self.result: TranscriptionResult | None = None
         self._thread: QThread | None = None
         self._worker: _TranscriptionWorker | None = None
+        self._cancel_event: threading.Event | None = None
+        self._close_after_cancel = False
         self._player: _StudioMciPlayer | None = None
         self._wave_threads: list[_WaveformWorker] = []
         self._transport_timer = QTimer(self)
@@ -565,8 +587,11 @@ class StudioWindow(QMainWindow):
         self.open_button = self._button("MỞ AUDIO", self.open_audio, primary=True)
         self.analyze_button = self._button("PHÂN TÍCH AI", self.start_analysis, primary=True)
         self.analyze_button.setEnabled(False)
+        self.cancel_button = self._button("HỦY", self.cancel_analysis)
+        self.cancel_button.setEnabled(False)
         header_layout.addWidget(self.open_button)
         header_layout.addWidget(self.analyze_button)
+        header_layout.addWidget(self.cancel_button)
         outer.addWidget(header)
 
         self.progress = QProgressBar()
@@ -805,15 +830,21 @@ class StudioWindow(QMainWindow):
         self.progress.setRange(0, 0)
         self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
         self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
+        self._cancel_event = threading.Event()
         self._thread = QThread(self)
-        self._worker = _TranscriptionWorker(self.audio_path, output)
+        self._worker = _TranscriptionWorker(
+            self.audio_path, output, self._cancel_event
+        )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(self._update_model_status)
         self._worker.finished.connect(self._analysis_finished)
         self._worker.failed.connect(self._analysis_failed)
+        self._worker.cancelled.connect(self._analysis_cancelled)
         self._worker.finished.connect(self._thread.quit)
         self._worker.failed.connect(self._thread.quit)
+        self._worker.cancelled.connect(self._thread.quit)
+        self.cancel_button.setEnabled(True)
         self._thread.finished.connect(self._thread.deleteLater)
         self._thread.finished.connect(self._clear_worker)
         self._thread.start()
@@ -822,6 +853,7 @@ class StudioWindow(QMainWindow):
         labels = {
             "running": ("Đang phân tích", TEAL),
             "succeeded": ("Hoàn tất ✓", "#74d69a"),
+            "cached": ("Khôi phục kết quả đã lưu ✓", "#74d69a"),
             "failed": ("Thất bại ✕", "#f07878"),
         }
         label = self.model_status_labels.get(model)
@@ -832,11 +864,34 @@ class StudioWindow(QMainWindow):
             label.setText(label.text().splitlines()[0] + "\n" + message)
             label.setStyleSheet(f"color:{color};")
 
+    def cancel_analysis(self) -> None:
+        if self._cancel_event is None or self._thread is None:
+            return
+        self._cancel_event.set()
+        self.cancel_button.setEnabled(False)
+        self.progress.setFormat("Đang dừng an toàn sau tác vụ mô hình hiện tại…")
+        self.statusBar().showMessage(
+            "Đã yêu cầu hủy. Kết quả các mô hình đã hoàn tất được giữ trong cache."
+        )
+
+    def _analysis_cancelled(self) -> None:
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setFormat("Đã hủy • Có thể tiếp tục mà không chạy lại mô hình đã hoàn tất")
+        self.statusBar().showMessage(
+            "Đã dừng an toàn. Các mô hình đã hoàn tất sẽ được khôi phục từ cache lần sau."
+        )
+
     def _clear_worker(self) -> None:
         self._thread = None
         self._worker = None
+        self._cancel_event = None
         self.open_button.setEnabled(True)
         self.analyze_button.setEnabled(self.audio_path is not None)
+        self.cancel_button.setEnabled(False)
+        if self._close_after_cancel:
+            self._close_after_cancel = False
+            QTimer.singleShot(0, self.close)
 
     def _analysis_finished(self, result: TranscriptionResult) -> None:
         self.result = result
@@ -921,6 +976,13 @@ class StudioWindow(QMainWindow):
                     f"[{issue.severity.upper()}] {issue.start:.1f}s: {issue.message}"
                 )
             theory_lines.extend(voice_report.warnings)
+        if result.piano_roles is not None:
+            roles = result.piano_roles
+            theory_lines.append(
+                f"Piano Role Intelligence: melody {roles.melody_notes} • "
+                f"bass {roles.bass_notes} • harmony {roles.harmony_notes} • "
+                f"inner voice {roles.inner_voice_notes}"
+            )
         if result.vocal_guidance is not None:
             vocal_report = result.vocal_guidance
             tessitura = (
@@ -1187,15 +1249,23 @@ class StudioWindow(QMainWindow):
             QMessageBox.critical(self, "Xuất MIDI thất bại", str(exc))
 
     def closeEvent(self, event) -> None:
+        if self._thread is not None and self._thread.isRunning():
+            self._close_after_cancel = True
+            self.cancel_analysis()
+            QMessageBox.information(
+                self,
+                "Đang dừng phân tích",
+                "Ứng dụng sẽ tự đóng sau khi dừng an toàn giữa các tác vụ mô hình. "
+                "Không cần tắt cưỡng bức.",
+            )
+            event.ignore()
+            return
         self._transport_timer.stop()
         if self._player is not None:
             self._player.stop()
         for worker in self._wave_threads:
             if worker.isRunning():
                 worker.wait(1000)
-        if self._thread is not None and self._thread.isRunning():
-            self._thread.quit()
-            self._thread.wait(3000)
         super().closeEvent(event)
 
 
@@ -1203,6 +1273,22 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("GIA CAT LINH AI Music Transcriber")
     app.setOrganizationName("Gia Cat Linh")
+    app_data = Path(
+        QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.AppLocalDataLocation
+        )
+    )
+    app_data.mkdir(parents=True, exist_ok=True)
+    instance_lock = QLockFile(str(app_data / "studio-instance.lock"))
+    instance_lock.setStaleLockTime(30_000)
+    if not instance_lock.tryLock(100):
+        QMessageBox.information(
+            None,
+            "GIA CAT LINH đang chạy",
+            "Một cửa sổ GIA CAT LINH đã mở. Hãy sử dụng cửa sổ hiện tại.",
+        )
+        return
+    app.aboutToQuit.connect(instance_lock.unlock)
     bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
     icon_path = bundle_root / "assets" / "gcl_icon.ico"
     if icon_path.is_file():
