@@ -265,6 +265,44 @@ def test_transkun_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatc
     assert pedal[1].time == pytest.approx(0.9, abs=0.002)
 
 
+def test_transkun_resampling_handles_stereo_without_axis_keyword():
+    from gcl_transcriber.transcription import _resample_audio_channels
+
+    audio = np.column_stack((
+        np.linspace(-1.0, 1.0, 8, dtype=np.float32),
+        np.linspace(1.0, -1.0, 8, dtype=np.float32),
+    ))
+    calls = []
+
+    def fake_resample(channel, input_rate, output_rate):
+        calls.append((channel.copy(), input_rate, output_rate))
+        return channel[::2]
+
+    result = _resample_audio_channels(audio, 22050, 16000, fake_resample)
+
+    assert result.shape == (4, 2)
+    assert len(calls) == 2
+    assert all(call[1:] == (22050, 16000) for call in calls)
+    np.testing.assert_array_equal(result[:, 0], audio[::2, 0])
+    np.testing.assert_array_equal(result[:, 1], audio[::2, 1])
+
+
+def test_transkun_resampling_handles_mono():
+    from gcl_transcriber.transcription import _resample_audio_channels
+
+    audio = np.arange(8, dtype=np.float32)
+    calls = []
+
+    def fake_resample(samples, input_rate, output_rate):
+        calls.append((input_rate, output_rate))
+        return samples[::2]
+
+    result = _resample_audio_channels(audio, 22050, 16000, fake_resample)
+
+    assert result.shape == (4,)
+    assert calls == [(22050, 16000)]
+
+
 def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, monkeypatch):
     import contextlib
     import sys

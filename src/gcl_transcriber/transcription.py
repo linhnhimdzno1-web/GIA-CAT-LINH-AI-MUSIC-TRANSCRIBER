@@ -298,6 +298,33 @@ def _get_transkun_model(device: str):
         return model
 
 
+def _resample_audio_channels(
+    samples: np.ndarray,
+    input_rate: int,
+    output_rate: int,
+    resample_channel: Callable[..., np.ndarray],
+) -> np.ndarray:
+    """Resample mono or channel-last audio without relying on a resampler axis kwarg."""
+    audio = np.asarray(samples)
+    if audio.ndim == 1:
+        return np.asarray(resample_channel(audio, input_rate, output_rate), dtype=np.float32)
+    if audio.ndim != 2:
+        raise ValueError(f"Expected mono or channel-last audio, got shape {audio.shape!r}.")
+    channels = [
+        np.asarray(
+            resample_channel(audio[:, channel], input_rate, output_rate),
+            dtype=np.float32,
+        )
+        for channel in range(audio.shape[1])
+    ]
+    if not channels:
+        return np.empty((0, 0), dtype=np.float32)
+    lengths = {channel.size for channel in channels}
+    if len(lengths) != 1:
+        raise RuntimeError("Audio resampler returned inconsistent channel lengths.")
+    return np.column_stack(channels)
+
+
 def _transkun_evidence(
     audio_path: Path,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str]:
@@ -328,8 +355,8 @@ def _transkun_evidence(
         target_model = _get_transkun_model(target_device)
         model_samples = samples
         if sample_rate != target_model.fs:
-            model_samples = soxr.resample(
-                model_samples, sample_rate, target_model.fs, axis=0
+            model_samples = _resample_audio_channels(
+                model_samples, sample_rate, target_model.fs, soxr.resample
             )
         tensor = torch.from_numpy(
             np.asarray(model_samples, dtype=np.float32)

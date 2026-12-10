@@ -301,3 +301,11 @@ Historical validation bug to keep in mind:
 - Backend failures now write full tracebacks to `%LOCALAPPDATA%\\GIA CAT LINH\\logs\\<backend>_latest.log` on Windows. This will expose the exact Transkun source line behind the `antialias` TypeError.
 - YourMT3 first-run checkpoint GUI stream mitigation is already in source. The Transkun compatibility issue remains open pending full traceback; do not silently skip that model or claim it fixed.
 - User should retain the existing ~3 GB portable folder. The intended update download is the small delta ZIP only.
+
+
+## TransKun resampling fix — 2026-12-10
+
+- User-provided packaged-runtime traceback pinpointed `soxr.resample(..., axis=0)` in `_transkun_evidence`: installed soxr API rejects the unsupported `axis` keyword.
+- Replaced the unsupported 2-D axis call with channel-wise `soxr.resample(channel, input_rate, output_rate)`, then reassembled channel-last audio. Mono and stereo are both supported; inconsistent channel output lengths raise an explicit error.
+- Added unit coverage for mono and stereo channel handling and verifies the resampler is called without an `axis` argument.
+- This is a targeted source-level correction. It is not yet claimed as Windows-runtime verified until CI, a new lightweight patch artifact, and a real packaged TransKun inference pass.

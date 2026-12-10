@@ -116,3 +116,11 @@ Target PC: Windows 11, GTX 1660 Ti 6 GB VRAM, Intel Xeon E3-1270 v3, 16 GB DDR3.
 - The current source now records full Python tracebacks for failed AI backends under `%LOCALAPPDATA%\\GIA CAT LINH\\logs` (Windows) instead of surfacing only one-line exception text. This is needed to identify the exact Transkun `antialias` call before making a safe compatibility change.
 - YourMT3 GUI download-stream mitigation is included from commit `d440f20`.
 - Do not claim Transkun fixed until the new packaged runtime is tested and the precise failing call is identified. Do not ask the user to download the full multi-gigabyte artifact again.
+
+
+## TransKun resampling fix — 2026-12-10
+
+- User-provided packaged-runtime traceback pinpointed `soxr.resample(..., axis=0)` in `_transkun_evidence`: installed soxr API rejects the unsupported `axis` keyword.
+- Replaced the unsupported 2-D axis call with channel-wise `soxr.resample(channel, input_rate, output_rate)`, then reassembled channel-last audio. Mono and stereo are both supported; inconsistent channel output lengths raise an explicit error.
+- Added unit coverage for mono and stereo channel handling and verifies the resampler is called without an `axis` argument.
+- This is a targeted source-level correction. It is not yet claimed as Windows-runtime verified until CI, a new lightweight patch artifact, and a real packaged TransKun inference pass.
