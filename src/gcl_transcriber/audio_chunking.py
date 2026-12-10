@@ -4,6 +4,7 @@ from __future__ import annotations
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+
 import numpy as np
 import soundfile as sf
 
@@ -14,7 +15,7 @@ def _offset_note(note: NoteEvidence, offset: float) -> NoteEvidence:
     return NoteEvidence(
         pitch=note.pitch,
         start=max(0.0, note.start + offset),
-        end=max(note.start + offset + 0.04, note.end + offset),
+        end=max(note.start + offset + 0.001, note.end + offset),
         confidence=note.confidence,
         velocity=note.velocity,
         salience=note.salience,
