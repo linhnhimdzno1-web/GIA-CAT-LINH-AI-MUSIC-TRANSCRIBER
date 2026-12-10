@@ -526,7 +526,7 @@ def test_ensemble_runner_requires_all_three_models_and_reports_failures(tmp_path
         transcription._ensemble_evidence(source)
 
     assert [name for name, _ in calls] == ["yourmt3", "basic_pitch", "transkun"]
-    assert all(path == source for _, path in calls)
+    assert all(path != source and path.suffix == ".wav" for _, path in calls)
     assert released == ["yourmt3", "basic_pitch", "transkun"]
 
 
@@ -567,7 +567,7 @@ def test_ensemble_runner_fuses_all_three_models_into_one_result(tmp_path, monkey
     notes, pedals, backend, diagnostics = transcription._ensemble_evidence(source)
 
     assert [name for name, _ in calls] == ["yourmt3", "basic_pitch", "transkun"]
-    assert all(path == source for _, path in calls)
+    assert all(path != source and path.suffix == ".wav" for _, path in calls)
     assert len(notes) == 2
     assert pedals == []
     assert backend == "ensemble_yourmt3_basic_pitch_transkun"
@@ -828,10 +828,11 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
     fused, _pedals, backend, warnings = transcription._ensemble_evidence(source)
 
     separated_paths = {vocal, accompaniment}
-    assert all(
-        path == source for _name, path in full_mix_calls
-        if path not in separated_paths
-    )
+    primary_paths = [
+        path for _name, path in full_mix_calls if path not in separated_paths
+    ]
+    assert len(primary_paths) == 3
+    assert all(path != source and path.suffix == ".wav" for path in primary_paths)
     assert ("basic_pitch", vocal) in full_mix_calls
     assert ("basic_pitch", accompaniment) in full_mix_calls
     assert {note.pitch for note in fused} >= {48, 74}
