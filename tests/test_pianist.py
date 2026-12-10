@@ -353,3 +353,18 @@ def test_sparse_pianist_selection_keeps_core_voices_and_only_corroborated_suppor
     assert [note.pitch for note in selected] == [43, 72, 67]
     assert 64 not in {note.pitch for note in selected}
     assert 69 not in {note.pitch for note in selected}
+
+
+def test_crisp_articulation_releases_same_pitch_before_very_fast_retrigger():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    notes = [
+        NoteEvidence(72, 0.0, 0.5, confidence=0.9, salience=0.9),
+        NoteEvidence(72, 0.03, 0.2, confidence=0.9, salience=0.9),
+    ]
+
+    refined = refine_note_articulation(notes, mode="crisp", beat_seconds=0.5)
+
+    assert len(refined) == 2
+    assert refined[0].end <= refined[1].start
+    assert refined[0].end > refined[0].start
