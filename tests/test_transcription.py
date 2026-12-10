@@ -944,3 +944,37 @@ def test_ensemble_retry_reuses_successful_models_and_only_reruns_failed_backend(
     assert ("basic_pitch", "succeeded") in states
     assert backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert len(fused) == 1
+
+
+def test_fusion_confidence_increases_with_independent_model_agreement():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    note = NoteEvidence(72, 1.0, 1.4, confidence=0.68, salience=0.96)
+    single = _ensemble_consensus([("yourmt3", [note])])[0].confidence
+    double = _ensemble_consensus([
+        ("yourmt3", [note]),
+        ("basic_pitch", [note]),
+    ])[0].confidence
+    triple = _ensemble_consensus([
+        ("yourmt3", [note]),
+        ("basic_pitch", [note]),
+        ("transkun", [note]),
+    ])[0].confidence
+
+    assert 0.0 < single < double < triple <= 1.0
+
+
+def test_transcription_cancellation_is_honored_before_audio_processing():
+    import threading
+
+    from gcl_transcriber.transcription import TranscriptionCancelled, transcribe_audio
+
+    cancel_event = threading.Event()
+    cancel_event.set()
+    with pytest.raises(TranscriptionCancelled):
+        transcribe_audio(
+            "this-file-does-not-need-to-exist.wav",
+            "never-export.mid",
+            cancel_event=cancel_event,
+        )
