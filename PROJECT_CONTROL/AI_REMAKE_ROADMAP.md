@@ -5,8 +5,9 @@
 - [x] Add deterministic musical-fingerprint quality gates with unit tests.
 - [x] Research ACE-Step 1.5 capabilities, API contract, model tiers and VRAM limits.
 - [x] Add a provider adapter for the local ACE-Step cover API, with fixed-seed requests, task polling, output hashing and provenance sidecar.
-- [x] Add mocked provider tests; verify source files are never overwritten.
-- [ ] Complete CI for the provider adapter on Python 3.10 and 3.11.
+- [x] Add an opt-in CLI entry point for creating a separate remake candidate.
+- [x] Add mocked provider and CLI tests; verify source files are never overwritten.
+- [ ] Complete CI for the provider adapter and CLI on Python 3.10 and 3.11.
 - [ ] Add section-aware melody-contour comparison before accepting any generated candidate.
 - [ ] Run ACE-Step on the Dữ thiên tề sample and compare original vs De-Echo vs AI cover.
 - [ ] Integrate into the desktop Studio only after real-audio evidence demonstrates a measurable improvement.
