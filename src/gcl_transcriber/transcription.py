@@ -38,6 +38,7 @@ from .rhythm import RhythmReport, analyze_rhythm
 from .section_analysis import SectionAnalysisReport, analyze_sections
 from .vocal_guidance import VocalGuidanceReport, analyze_vocal_guidance
 from .voice_leading import VoiceLeadingReport, analyze_voice_leading
+from .yourmt3_checkpoint import ensure_yourmt3_checkpoint
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,6 @@ def _get_yourmt3_model(device: str):
             # The upstream YourMT3 checkpoint is stored as a Git-LFS object.
             # Prepare it through Hugging Face's HTTPS API before calling
             # mt3-infer so portable Windows users do not need Git/Git LFS.
-            from .yourmt3_checkpoint import ensure_yourmt3_checkpoint
             ensure_yourmt3_checkpoint()
 
             from mt3_infer import load_model
