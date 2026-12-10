@@ -13,6 +13,19 @@ import pretty_midi
 
 
 @dataclass(frozen=True)
+class EvidenceContribution:
+    """One model/stem's traceable observation supporting a fused note."""
+
+    source: str
+    pitch: int
+    start: float
+    end: float
+    confidence: float
+    salience: float
+    velocity: int
+
+
+@dataclass(frozen=True)
 class NoteEvidence:
     pitch: int
     start: float
@@ -20,6 +33,7 @@ class NoteEvidence:
     confidence: float = 1.0
     velocity: int = 80
     salience: float = 1.0
+    provenance: tuple[EvidenceContribution, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -39,6 +53,8 @@ class ArrangementOptions:
     accompaniment: str = "broken"
     melody_program: int = 0
     accompaniment_program: int = 0
+    articulation: str = "crisp"
+    max_notes_per_onset: int | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +63,7 @@ class ReductionReport:
     kept_notes: int
     removed_low_value: int
     removed_duplicates: int
+    removed_density: int = 0
 
 
 _INTERVALS = {
@@ -133,15 +150,72 @@ def reduce_to_musical_essentials(
                 confidence=max(old.confidence, note.confidence),
                 velocity=stronger.velocity,
                 salience=max(old.salience, note.salience),
+                provenance=tuple(dict.fromkeys(old.provenance + note.provenance)),
             )
 
     kept.sort(key=lambda n: (n.start, n.pitch))
+    density_limits = {"simple": 5, "balanced": 7, "performance": 10}
+    max_per_onset = density_limits[level]
+    before_density = len(kept)
+    kept = _apply_onset_density_budget(kept, max_per_onset)
     return kept, ReductionReport(
         input_notes=len(source),
         kept_notes=len(kept),
         removed_low_value=len(source) - len(candidates),
         removed_duplicates=duplicates,
+        removed_density=before_density - len(kept),
     )
+
+
+def _apply_onset_density_budget(
+    notes: Sequence[NoteEvidence],
+    maximum: int,
+    *,
+    onset_tolerance: float = 0.055,
+) -> list[NoteEvidence]:
+    """Trim only overloaded onset clusters, protecting one bass and lead anchor.
+
+    Notes at different onsets are never collapsed into a single density bucket.
+    Within an overloaded chord cluster, the strongest evidence survives after
+    reserving the lowest bass and the strongest plausible upper-voice anchor.
+    """
+    if maximum < 2:
+        raise ValueError("maximum must be at least 2")
+    ordered = sorted(notes, key=lambda item: (item.start, item.pitch))
+    groups: list[list[NoteEvidence]] = []
+    for note in ordered:
+        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+            groups.append([note])
+        else:
+            groups[-1].append(note)
+
+    result: list[NoteEvidence] = []
+    for group in groups:
+        if len(group) <= maximum:
+            result.extend(group)
+            continue
+        protected: list[NoteEvidence] = []
+        bass = [note for note in group if note.pitch < 55]
+        lead = [note for note in group if 55 <= note.pitch <= 88]
+        if bass:
+            protected.append(min(bass, key=lambda item: item.pitch))
+        if lead:
+            strongest_lead = max(
+                lead, key=lambda item: item.confidence * item.salience
+            )
+            if strongest_lead not in protected:
+                protected.append(strongest_lead)
+        ranked = sorted(
+            (note for note in group if note not in protected),
+            key=lambda item: (
+                item.confidence * item.salience,
+                item.end - item.start,
+                item.pitch,
+            ),
+            reverse=True,
+        )
+        result.extend(protected + ranked[: max(0, maximum - len(protected))])
+    return sorted(result, key=lambda item: (item.start, item.pitch))
 
 
 
@@ -264,6 +338,60 @@ def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
 
 
 
+def refine_note_articulation(
+    notes: Sequence[NoteEvidence],
+    *,
+    mode: str = "crisp",
+    beat_seconds: float = 0.5,
+) -> list[NoteEvidence]:
+    """Estimate a cleaner MIDI gate without confusing reverb with note sustain.
+
+    The pass never extends a detected note. Repeated pitches are released just
+    before their next attack; the selected profile then removes a restrained
+    acoustic tail. Pedal events remain separate MIDI controls.
+    """
+    if mode not in {"crisp", "balanced", "legato"}:
+        raise ValueError("mode must be crisp, balanced, or legato")
+    if beat_seconds <= 0:
+        raise ValueError("beat_seconds must be positive")
+    ordered = sorted(notes, key=lambda item: (item.pitch, item.start, item.end))
+    refined: list[NoteEvidence] = []
+    for index, note in enumerate(ordered):
+        end = note.end
+        for following in ordered[index + 1:]:
+            if following.pitch != note.pitch:
+                continue
+            if following.start >= end:
+                break
+            if following.start > note.start:
+                release_gap = max(0.012, min(0.025, beat_seconds * 0.04))
+                candidate_end = following.start - release_gap
+                if candidate_end >= note.start + 0.045:
+                    end = min(end, candidate_end)
+            break
+        duration = end - note.start
+        if mode == "crisp":
+            tail = min(0.045, beat_seconds * 0.08, duration * 0.12)
+        elif mode == "balanced":
+            tail = min(0.022, beat_seconds * 0.04, duration * 0.06)
+        else:
+            tail = 0.0
+        if duration - tail >= 0.045:
+            end -= tail
+        refined.append(
+            NoteEvidence(
+                pitch=note.pitch,
+                start=note.start,
+                end=max(note.start + 0.045, end),
+                confidence=note.confidence,
+                velocity=note.velocity,
+                salience=note.salience,
+                provenance=note.provenance,
+            )
+        )
+    return sorted(refined, key=lambda item: (item.start, item.pitch))
+
+
 def _expressive_velocity(
     velocity: int, start: float, beat_seconds: float, beats_per_bar: int
 ) -> int:
@@ -301,6 +429,10 @@ def arrange_as_piano(
         raise ValueError("level must be simple, balanced, or performance")
     if settings.accompaniment not in ("block", "broken"):
         raise ValueError("accompaniment must be block or broken")
+    if settings.articulation not in {"crisp", "balanced", "legato"}:
+        raise ValueError("articulation must be crisp, balanced, or legato")
+    if settings.max_notes_per_onset is not None and settings.max_notes_per_onset < 2:
+        raise ValueError("max_notes_per_onset must be at least 2")
 
     for note in melody:
         _validate_note(note)
@@ -322,10 +454,17 @@ def arrange_as_piano(
     )
 
     beat = 60.0 / settings.tempo_bpm
+    articulated_melody = refine_note_articulation(
+        melody, mode=settings.articulation, beat_seconds=beat
+    )
+    if settings.max_notes_per_onset is not None:
+        articulated_melody = _apply_onset_density_budget(
+            articulated_melody, settings.max_notes_per_onset
+        )
 
     # Keep low-register source notes in the left hand; the right hand carries
     # the upper melodic line. This is a register-based first arrangement pass.
-    for note in sorted(melody, key=lambda n: (n.start, n.pitch)):
+    for note in sorted(articulated_melody, key=lambda n: (n.start, n.pitch)):
         target = left if note.pitch < 55 else right
         target.notes.append(
             pretty_midi.Note(
