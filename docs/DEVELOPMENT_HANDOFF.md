@@ -273,3 +273,14 @@ Historical validation bug to keep in mind:
 - Keep changes within this repository and branch unless explicitly asked otherwise.
 - Clearly report: what changed, commit SHA, tests that actually passed, what remains unverified, and whether a Windows package is truly ready.
 - The user has repeatedly received incomplete or wrong builds; trust must be earned through verification, not optimistic claims.
+
+
+# LATEST HANDOFF — 2026-12-10 20:11 +07
+
+- Verified branch head: `4caea49885cce7e3cbbaec5d3519fcb2218a2eaa`.
+- Python CI passed on Python 3.10 and 3.11, with Ruff: runs [48548920099](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920099) and [48548931454](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548931454).
+- Windows Ensemble Desktop Build [48548920412](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920412) succeeded. All three backend packages/resources were verified, the desktop executable was built, startup and second-instance smoke-test step passed, and artifact `16408602886` was uploaded (SHA-256 `acbbe44979702598744e61e6d1b7568f2fdc81d6671475da0535793a6da85491`; expires 2027-03-10).
+- The Zither Articulation Intelligence helper is still experimental/diagnostic only. It requires a harmonic rebound plus broadband transient evidence; it does not edit notes or run automatically.
+- Do not confuse packaging proof with musical proof. No new full-song, three-model reference-backed listening benchmark has been completed in this checkpoint.
+- Next: user-side extract/startup and first-run checkpoint/cache verification; then full conversion on the user's Xeon E3-1270 v3 / GTX 1660 Ti 6 GB / 16 GB RAM baseline, save MIDI + diagnostics, listen and revise the melody/bass reduction. Preserve natural sustain; make notes crisp only where the audio supports a release; do not convert reverb/echo into repeated attacks without fresh transient evidence.
+- PR #8 remains Draft and unmerged. NARAKA MIDI MASTER remains untouched.

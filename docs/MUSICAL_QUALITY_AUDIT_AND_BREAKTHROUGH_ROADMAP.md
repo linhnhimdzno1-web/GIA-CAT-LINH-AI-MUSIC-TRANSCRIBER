@@ -295,3 +295,18 @@ Create paired renders (baseline vs. experimental) on exposed plucked-string pass
 - It returns timestamped candidates with heuristic confidence only. It does **not** split notes, alter the default MIDI, or run automatically in the Studio.
 - Regression fixtures cover a strong same-pitch re-attack, smooth sustain and a weak reflection. CI must pass before treating the prototype as validated; real recordings and strong-echo false-positive evaluation remain open.
 
+
+
+## 13. Latest verification checkpoint — 2026-12-10 (20:11 +07)
+
+- [x] Current source head `4caea49885cce7e3cbbaec5d3519fcb2218a2eaa` passed Python CI on both Python 3.10 and 3.11, including Ruff: runs [48548920099](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920099) and [48548931454](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548931454).
+- [x] Windows Ensemble Desktop Build [48548920412](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920412) passed on the same head. The workflow installed the three backends, verified specialist resources, packaged the Studio, completed startup/second-instance smoke checks, and uploaded the portable folder.
+- [x] New artifact ID `16408602886`, SHA-256 `acbbe44979702598744e61e6d1b7568f2fdc81d6671475da0535793a6da85491`, expires 2027-03-10. This supersedes older Windows artifacts for this source head.
+- [x] The experimental Zither detector was optimized to crop note-local audio before FFT rather than convert/scan the full recording for every note. It remains diagnostic-only.
+- [ ] Extract and launch the artifact on the user's Windows PC; verify first-run YourMT3 HTTPS checkpoint download and second-run cache reuse.
+- [ ] Complete one full-song three-model conversion on the minimum target PC and retain its MIDI plus `.analysis.json` report.
+- [ ] Perform listening review and, where a trustworthy reference exists, section-aware reference evaluation. Check whether the two main piano voices preserve melody and bass without accompaniment crowding; check crisp but natural note releases and reject echo-only false re-attacks.
+- [ ] Run paired listening tests before enabling Zither Articulation Intelligence in the default path.
+- [ ] Keep PR #8 Draft and unmerged until the real-PC conversion and musical acceptance gates pass.
+
+**Interpretation:** CI and packaging are green; musical quality and real-hardware end-to-end behavior remain open. Do not describe this build as release-ready solely because the workflow passed.

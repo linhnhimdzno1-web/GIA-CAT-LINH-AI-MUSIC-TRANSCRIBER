@@ -1,13 +1,17 @@
-# CURRENT VERIFIED STATUS — 2026-12-10
+# CURRENT VERIFIED STATUS — 2026-12-10 (20:11 +07)
 
-- Active branch: `feature/ai-remake-intelligence`; head before this optimization: `c9aaf3b1a9b817421627e2c60e4a342dec185942`. PR #8 remains open, Draft, unmerged. NARAKA MIDI MASTER is untouched.
-- Python CI on commit `c9aaf3b`: runs [48542527681](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542527681) and [48542519419](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542519419) both succeeded; Python 3.10, Python 3.11 and Ruff passed.
-- Windows Ensemble Desktop Build [48542504832](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542504832) succeeded on application source commit `7319c08`. All three backend packages and Transkun resources verified; packaged GUI startup and second-instance smoke test passed; portable artifact uploaded.
-- Artifact: [GIA-CAT-LINH-AI-Music-Studio-Windows](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542504832). Artifact ID `16404219381`, about 3.09 GB, expires 2027-03-10. It contains source commit `7319c08`; test/docs-only commits `0795ad0` and `c9aaf3b` follow it. A new package is required after application-code changes.
-- Zither detector remains diagnostic-only; it is not wired into automatic MIDI splitting. Performance review found it previously computed a full-song STFT once per note. The current commit optimizes analysis to the note-local window and adds a 30-second-audio regression test; validation is pending.
-- The package smoke test proves startup/single-instance behavior, not a complete real-audio three-model conversion on the user's PC. No new listening/reference benchmark has been completed.
-- Next gates: re-run Python CI and Windows packaging after the note-local FFT optimization; then run the complete MP3-to-MIDI workflow and reference/listening review on the Xeon E3-1270 v3 / GTX 1660 Ti 6 GB / 16 GB RAM baseline.
-- Keep PR #8 Draft and do not merge/release before the real-audio acceptance gates pass.
+- Active branch: `feature/ai-remake-intelligence`; verified application/source head: `4caea49885cce7e3cbbaec5d3519fcb2218a2eaa`.
+- PR [#8](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/pull/8) remains open, Draft, and unmerged against `development`. NARAKA MIDI MASTER remains untouched.
+- Python CI on the exact head passed: [push run 48548920099](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920099) and [pull-request run 48548931454](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548931454). Python 3.10, Python 3.11 and Ruff jobs all succeeded.
+- Windows Ensemble Desktop Build [48548920412](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920412) passed on the exact head. The log confirms all three model backends were installed, specialist packages/resources were verified, the PyInstaller build completed, the packaged GUI remained alive during startup smoke testing, and the second-instance guard smoke-test step completed successfully.
+- Current portable artifact: [GIA-CAT-LINH-AI-Music-Studio-Windows](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920412/artifacts/16408602886), artifact ID `16408602886`, 3,087,863,288 bytes (~2.88 GiB / 3.09 GB decimal), expires 2027-03-10. SHA-256: `acbbe44979702598744e61e6d1b7568f2fdc81d6671475da0535793a6da85491`.
+- Zither Articulation Intelligence remains an isolated diagnostic candidate only. The latest optimization analyzes a note-local audio crop instead of repeatedly scanning/converting the full recording. It does not split notes or run in the default Studio pipeline.
+- **What is verified:** Python unit/lint CI and Windows packaging/startup/single-instance smoke tests. **What is not verified:** portable extraction on the user's PC, first-run YourMT3 checkpoint download/cache reuse on that PC, complete three-model inference on the user's minimum hardware, or musical quality against a trusted reference/listening review.
+- Immediate next gates: user-side extract/launch check; first-run YourMT3 checkpoint and cache test; full-song ensemble conversion on the Xeon E3-1270 v3 / GTX 1660 Ti 6 GB / 16 GB RAM baseline; listen to the resulting MIDI and inspect note density, timing, crisp-but-natural gates, melody/bass balance, and false retriggers. Keep PR #8 Draft until these gates pass.
+- No claim of release readiness or professional musical accuracy is made from CI alone.
+
+Historical status snapshots are retained below for traceability; the block above is the current source of truth.
+
 ---
 
 # Current Project Status
