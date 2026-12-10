@@ -36,7 +36,7 @@ The output is a candidate, not ground truth. A generator can hallucinate or alte
 - Local ACE-Step cover API adapter with fixed seed, task polling, WAV download and SHA-256 provenance manifest.
 - Opt-in CLI and mocked tests. The original audio is never overwritten.
 
-The melody/section gate is implemented, but automatic feature extraction and wiring it into both audio-analysis passes are not yet complete. This is an explicit remaining milestone, not a claimed capability.
+The shared audio-to-fingerprint extractor is now implemented for both source and candidate: it derives chroma/key, tempo, section boundaries, lead-note activity and phrase interval contour using the same function and analysis settings. Its stability and thresholds still need validation on real source/remake audio. A passing gate remains necessary but not sufficient.
 
 ## Non-negotiable safeguards
 
