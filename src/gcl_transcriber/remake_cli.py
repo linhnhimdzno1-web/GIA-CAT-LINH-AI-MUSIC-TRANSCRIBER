@@ -1,4 +1,5 @@
 """Command-line entry point for the experimental ACE-Step remake route."""
+# ruff: noqa: I001
 import argparse
 import os
 from pathlib import Path
