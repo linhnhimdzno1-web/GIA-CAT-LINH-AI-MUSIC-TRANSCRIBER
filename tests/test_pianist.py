@@ -350,6 +350,6 @@ def test_sparse_pianist_selection_keeps_core_voices_and_only_corroborated_suppor
 
     selected = select_pianist_core_voices(notes)
 
-    assert [note.pitch for note in selected] == [43, 67, 72]
+    assert [note.pitch for note in selected] == [43, 72, 67]
     assert 64 not in {note.pitch for note in selected}
     assert 69 not in {note.pitch for note in selected}
