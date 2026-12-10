@@ -21,6 +21,8 @@ class HardwareProfile:
     def baseline_summary(self) -> str:
         memory = f"{self.memory_gb:.0f} GB RAM" if self.memory_gb is not None else "RAM chưa đọc được"
         gpu = self.gpu_name or "GPU NVIDIA chưa xác định"
+        if self.vram_gb is not None:
+            gpu += f" • {self.vram_gb:.1f} GB VRAM"
         return f"{self.cpu_threads} luồng CPU • {memory} • {gpu}"
 
 def _memory_gb() -> float | None:
