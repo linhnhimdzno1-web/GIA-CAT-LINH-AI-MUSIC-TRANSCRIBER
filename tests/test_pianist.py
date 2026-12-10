@@ -201,3 +201,12 @@ def test_duplicate_reduction_preserves_all_model_provenance():
     assert len(reduced) == 1
     assert {event.source for event in reduced[0].provenance} == {"yourmt3", "transkun"}
     assert report.removed_duplicates == 1
+
+
+
+def test_default_piano_reduction_is_two_hand_and_crisp():
+    midi = arrange_as_piano([NoteEvidence(72, 0.0, 1.0)])
+
+    assert len(midi.instruments) == 2
+    assert midi.instruments[0].notes[0].end < 1.0
+    assert midi.instruments[1].notes == []
