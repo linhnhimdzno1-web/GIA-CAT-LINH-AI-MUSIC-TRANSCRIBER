@@ -73,3 +73,71 @@ def test_build_fingerprint_requires_positive_sample_rate():
             0,
             [],
         )
+
+
+def test_build_fingerprint_from_vocal_stem_runs_note_transcription(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from gcl_transcriber.audio import AudioBuffer
+
+    mix_path = tmp_path / "mix.wav"
+    vocal_path = tmp_path / "vocals_dry.wav"
+    mix_path.touch()
+    vocal_path.touch()
+    buffers = {
+        mix_path: AudioBuffer(np.ones(16000 * 8, dtype=np.float32), 16000, mix_path),
+        vocal_path: AudioBuffer(np.ones(16000 * 8, dtype=np.float32), 16000, vocal_path),
+    }
+    monkeypatch.setattr(
+        "gcl_transcriber.audio.load_audio",
+        lambda path: buffers[Path(path)],
+    )
+    evidence = [Note(0.0, 0.3, 67), Note(0.5, 0.8, 69)]
+    monkeypatch.setattr(
+        "gcl_transcriber.transcription._basic_pitch_evidence",
+        lambda path: evidence if Path(path) == vocal_path else [],
+    )
+    expected = object()
+    monkeypatch.setattr(
+        remake_analysis,
+        "build_music_fingerprint",
+        lambda samples, sample_rate, notes: (
+            expected
+            if samples is buffers[mix_path].samples
+            and sample_rate == 16000
+            and notes is evidence
+            else None
+        ),
+    )
+
+    assert remake_analysis.build_music_fingerprint_from_vocal_stem(
+        mix_path, vocal_path
+    ) is expected
+
+
+def test_build_fingerprint_from_vocal_stem_fails_closed_without_notes(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from gcl_transcriber.audio import AudioBuffer
+
+    mix_path = tmp_path / "mix.wav"
+    vocal_path = tmp_path / "vocals_dry.wav"
+    mix_path.touch()
+    vocal_path.touch()
+    buffers = {
+        mix_path: AudioBuffer(np.ones(16000 * 8, dtype=np.float32), 16000, mix_path),
+        vocal_path: AudioBuffer(np.ones(16000 * 8, dtype=np.float32), 16000, vocal_path),
+    }
+    monkeypatch.setattr(
+        "gcl_transcriber.audio.load_audio",
+        lambda path: buffers[Path(path)],
+    )
+    monkeypatch.setattr(
+        "gcl_transcriber.transcription._basic_pitch_evidence",
+        lambda _path: [],
+    )
+
+    with pytest.raises(ValueError, match="No lead-vocal notes"):
+        remake_analysis.build_music_fingerprint_from_vocal_stem(
+            mix_path, vocal_path
+        )
