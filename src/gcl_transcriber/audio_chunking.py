@@ -4,16 +4,11 @@ from __future__ import annotations
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import TypeVar
-
 import numpy as np
 import soundfile as sf
 
 from .audio import load_audio
 from .pianist import EvidenceContribution, NoteEvidence
-
-Result = TypeVar("Result")
-
 
 def _offset_note(note: NoteEvidence, offset: float) -> NoteEvidence:
     return NoteEvidence(
