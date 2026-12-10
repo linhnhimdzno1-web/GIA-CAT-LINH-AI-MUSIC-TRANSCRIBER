@@ -99,3 +99,11 @@ The separate Dữ thiên tề sample (137.555 seconds) previously ran all three 
 ## Hardware and packaging constraints
 
 Target PC: Windows 11, GTX 1660 Ti 6 GB VRAM, Intel Xeon E3-1270 v3, 16 GB DDR3. Run models sequentially and release model memory where possible. Do not share a Basic Pitch-only build as the requested application.
+
+
+## First-run Windows checkpoint fix — 2026-12-10
+
+- The reported YourMT3 `NoneType.write` failure matches the documented PyInstaller `--windowed` behavior: standard streams are `None`, while progress-bar code may still write to stderr. The desktop entry point now supplies safe null stdout/stderr before importing the ML stack, and the Hugging Face downloader explicitly disables Hub progress bars.
+- This directly addresses the identified GUI-stream failure mode; the fix still requires a fresh portable build and a real first-run download test on Windows.
+- The Transkun `resample(..., antialias=...)` TypeError is a separate unresolved runtime compatibility failure. The current UI only displays the exception summary, not its traceback, so no safe code-level correction is claimed yet. Next engineering gate is to capture the complete traceback from the packaged runtime and patch the exact incompatible call rather than guessing or silently skipping Transkun.
+- Do not treat the previous artifact as repaired. Build a new artifact from the updated source and verify YourMT3 checkpoint download + Transkun inference before asking the user to retest.

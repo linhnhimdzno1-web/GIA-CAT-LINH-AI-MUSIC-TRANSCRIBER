@@ -138,6 +138,16 @@ def ensure_yourmt3_checkpoint() -> Path:
         )
 
     try:
+        # The portable Studio is built with PyInstaller --windowed, where
+        # stderr is unavailable. Disable Hub's tqdm output explicitly so
+        # first-run downloads do not fail while writing a progress bar.
+        try:
+            from huggingface_hub.utils import disable_progress_bars
+            disable_progress_bars()
+        except (ImportError, AttributeError):
+            # Older Hub releases may not expose this helper; run_studio.py
+            # still supplies a null stderr stream for the frozen GUI.
+            pass
         downloaded = Path(
             hf_hub_download(
                 repo_id=repo_id,
