@@ -530,7 +530,7 @@ def _ensemble_evidence(
             if importlib.util.find_spec("demucs") is None:
                 warnings.append(
                     "Chưa cài Demucs: bộ ba mô hình vẫn phân tích audio gốc; "
-                    "bằng chứng vocal bổ trợ chưa được bật. Cài pip install -e ".[separation]"."
+                    "bằng chứng vocal bổ trợ chưa được bật. Cài thêm extra separation của dự án."
                 )
             else:
                 from .vocal_separation import DemucsVocalSeparator
