@@ -1,5 +1,3 @@
-import json
-
 from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
 from gcl_transcriber.transcription_cache import (
     load_model_output,
