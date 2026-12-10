@@ -138,18 +138,30 @@ class DemucsVocalSeparator:
         """
         command = self._command(source, output_dir, device)
         if getattr(sys, "frozen", False):
+            output = StringIO()
             try:
                 from demucs.separate import main as demucs_main
 
-                # command[0:3] is: frozen-exe, -m, demucs.separate
+                # command[0:3] is: frozen-exe, -m, demucs.separate.
                 # The upstream main(opts) accepts the remaining CLI arguments.
-                demucs_main(command[3:])
+                # A --windowed PyInstaller app has no console streams, so capture
+                # Demucs/tqdm output instead of allowing writes to None stdout/stderr.
+                with redirect_stdout(output), redirect_stderr(output):
+                    demucs_main(command[3:])
             except SystemExit as error:
                 code = error.code if isinstance(error.code, int) else 1
                 if code:
+                    details = output.getvalue().strip()
                     raise VocalSeparationError(
-                        f"Demucs exited with status {code} inside the Studio process."
+                        f"Demucs exited with status {code} inside the Studio process. "
+                        f"{details[-2000:]}"
                     ) from error
+            except Exception as error:  # noqa: BLE001 - wrap in-process CLI failures
+                details = output.getvalue().strip()
+                raise VocalSeparationError(
+                    f"Demucs failed inside the frozen Studio process: {error}. "
+                    f"{details[-2000:]}"
+                ) from error
         else:
             self.runner(
                 command,
