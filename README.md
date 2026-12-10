@@ -27,6 +27,12 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Portable `.gclproj` sessions: package the original audio, current MIDI (if available), and analysis settings into one project file; reopen the bundle without relying on original absolute paths.
 - Manual update check for published GitHub Releases; downloaded packages are SHA-256 checked before installation, with a backup/rollback helper.
 
+
+
+### Frozen Windows process isolation
+
+The packaged Studio must never use `sys.executable -m demucs.separate` to launch Demucs: in a PyInstaller build, `sys.executable` is the Studio executable itself, so the analysis worker can open a second GIA CAT LINH window. The frozen build now calls Demucs' upstream `demucs.separate.main(options)` in-process on the existing transcription worker. Source checkouts retain the ordinary Python subprocess path. Regression tests cover the frozen in-process path and CUDA-OOM-to-CPU retry.
+
 The built-in preview uses the Windows Media Control Interface. Audio format support depends on the Windows codecs installed on the computer; MIDI playback depends on the Windows MIDI synthesizer.
 
 
