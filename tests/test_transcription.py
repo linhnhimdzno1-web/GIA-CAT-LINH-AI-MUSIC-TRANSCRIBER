@@ -984,9 +984,10 @@ def test_transcription_cancellation_is_honored_before_audio_processing():
 def test_yourmt3_retries_cpu_when_cuda_model_loading_or_inference_ooms(
     tmp_path, monkeypatch
 ):
-    import pretty_midi
     import sys
     from types import ModuleType, SimpleNamespace
+
+    import pretty_midi
 
     from gcl_transcriber import transcription
 
@@ -1043,9 +1044,10 @@ def test_yourmt3_retries_cpu_when_cuda_model_loading_or_inference_ooms(
 
 def test_transkun_retries_cpu_when_cuda_inference_ooms(tmp_path, monkeypatch):
     import contextlib
-    import pretty_midi
     import sys
     from types import ModuleType, SimpleNamespace
+
+    import pretty_midi
 
     from gcl_transcriber import transcription
 
