@@ -11,6 +11,7 @@ def fingerprint(**overrides):
         "chroma_profile": (1.0, 0.1, 0.8, 0.1, 0.2, 0.7, 0.1, 0.5, 0.1, 0.3, 0.1, 0.4),
         "section_boundaries": (25.0, 60.0, 92.0),
         "lead_vocal_activity": 0.8,
+        "lead_melody_intervals": (2, -1, 3, -2, 1, 4),
     }
     values.update(overrides)
     return MusicFingerprint(**values)
@@ -61,7 +62,7 @@ def test_missing_candidate_melody_evidence_is_not_silently_accepted():
     source = fingerprint(lead_melody_intervals=(2, 2, -1, 3))
     result = assess_remake(source, fingerprint())
     assert not result.accepted
-    assert "candidate lead-melody contour could not be verified" in result.reasons
+    assert "source and candidate lead-melody contours are both required" in result.reasons
 
 
 def test_matching_melody_contour_is_accepted():
@@ -88,3 +89,11 @@ def test_zero_source_vocal_activity_is_safe():
     source = fingerprint(lead_vocal_activity=0.0)
     candidate = fingerprint(lead_vocal_activity=0.0)
     assert assess_remake(source, candidate).accepted
+
+
+def test_missing_source_and_candidate_contours_fail_closed():
+    source = fingerprint(lead_melody_intervals=None)
+    candidate = fingerprint(lead_melody_intervals=None)
+    result = assess_remake(source, candidate)
+    assert not result.accepted
+    assert "source and candidate lead-melody contours are both required" in result.reasons
