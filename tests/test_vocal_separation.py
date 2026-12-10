@@ -97,3 +97,83 @@ def test_separator_validates_configuration():
         DemucsVocalSeparator(segment_seconds=8)
     with pytest.raises(ValueError, match="device"):
         DemucsVocalSeparator(device="tpu")
+
+
+def test_frozen_studio_runs_demucs_in_process_without_spawning_gui(
+    monkeypatch, tmp_path
+):
+    import sys
+    from types import ModuleType
+
+    source = tmp_path / "song.wav"
+    source.write_bytes(b"source audio")
+    calls = []
+
+    def demucs_main(options):
+        calls.append(list(options))
+        output = Path(options[options.index("--out") + 1])
+        model = options[options.index("--name") + 1]
+        track = output / model / source.stem
+        track.mkdir(parents=True, exist_ok=True)
+        (track / "vocals.wav").write_bytes(b"v" * 2048)
+        (track / "no_vocals.wav").write_bytes(b"a" * 2048)
+
+    package = ModuleType("demucs")
+    package.__path__ = []
+    separate_module = ModuleType("demucs.separate")
+    separate_module.main = demucs_main
+    monkeypatch.setitem(sys.modules, "demucs", package)
+    monkeypatch.setitem(sys.modules, "demucs.separate", separate_module)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr("librosa.get_duration", lambda path: 30.0)
+
+    def forbidden_runner(*args, **kwargs):
+        raise AssertionError("Frozen Studio must not spawn sys.executable.")
+
+    result = DemucsVocalSeparator(
+        device="cpu", runner=forbidden_runner
+    ).separate(source, tmp_path / "separated")
+
+    assert len(calls) == 1
+    assert calls[0][calls[0].index("--device") + 1] == "cpu"
+    assert result.vocals_path.is_file()
+    assert result.accompaniment_path.is_file()
+
+
+def test_frozen_studio_retries_in_process_cuda_oom_on_cpu(monkeypatch, tmp_path):
+    import sys
+    from types import ModuleType
+
+    source = tmp_path / "song.wav"
+    source.write_bytes(b"source audio")
+    calls = []
+
+    def demucs_main(options):
+        calls.append(list(options))
+        device = options[options.index("--device") + 1]
+        if device == "cuda":
+            raise RuntimeError("CUDA out of memory")
+        output = Path(options[options.index("--out") + 1])
+        model = options[options.index("--name") + 1]
+        track = output / model / source.stem
+        track.mkdir(parents=True, exist_ok=True)
+        (track / "vocals.wav").write_bytes(b"v" * 2048)
+        (track / "no_vocals.wav").write_bytes(b"a" * 2048)
+
+    package = ModuleType("demucs")
+    package.__path__ = []
+    separate_module = ModuleType("demucs.separate")
+    separate_module.main = demucs_main
+    monkeypatch.setitem(sys.modules, "demucs", package)
+    monkeypatch.setitem(sys.modules, "demucs.separate", separate_module)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr("librosa.get_duration", lambda path: 30.0)
+
+    result = DemucsVocalSeparator(device="cuda").separate(
+        source, tmp_path / "separated"
+    )
+
+    assert [args[args.index("--device") + 1] for args in calls] == ["cuda", "cpu"]
+    assert result.retried_on_cpu is True
+    assert result.device_used == "cpu"
+    assert result.vocals_path.is_file()
