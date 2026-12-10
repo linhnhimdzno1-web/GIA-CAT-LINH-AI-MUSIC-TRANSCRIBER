@@ -7,6 +7,7 @@ import librosa
 import numpy as np
 
 from .phrase_analysis import analyze_phrases
+from .pianist import NoteEvidence, select_melodic_line
 from .remake import MusicFingerprint
 from .section_analysis import analyze_sections
 
@@ -88,12 +89,26 @@ def build_music_fingerprint(
     if duration <= 0:
         raise ValueError("audio duration must be positive")
 
-    notes = [
-        note for note in lead_note_evidence
+    raw_notes = [
+        NoteEvidence(
+            pitch=int(note.pitch),
+            start=float(note.start),
+            end=float(note.end),
+            confidence=float(getattr(note, "confidence", 1.0)),
+            velocity=int(getattr(note, "velocity", 80)),
+            salience=float(getattr(note, "salience", 1.0)),
+        )
+        for note in lead_note_evidence
         if float(note.end) > float(note.start)
         and float(note.start) < duration
         and float(note.end) > 0
     ]
+    # Convert polyphonic note evidence into one coherent melodic path. This
+    # suppresses simultaneous chord tones and octave/overtonic jumps before
+    # phrase-contour comparison; it does not invent missing notes.
+    notes = select_melodic_line(
+        raw_notes, minimum_pitch=48, maximum_pitch=90, onset_tolerance=0.085
+    )
     chroma_frames = librosa.feature.chroma_stft(y=audio, sr=sample_rate)
     chroma_profile = np.mean(chroma_frames, axis=1).astype(np.float64)
     chroma_tuple = tuple(float(value) for value in chroma_profile)
