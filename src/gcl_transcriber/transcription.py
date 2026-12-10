@@ -20,6 +20,7 @@ import numpy as np
 import pretty_midi
 
 from .audio import load_audio
+from .fusion_calibration import VOCAL_LEAD_WEIGHT, load_fusion_weights
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
 from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
@@ -379,7 +380,7 @@ def _ensemble_consensus(
     contribute isolated events only when their own confidence is strong.
     Matching is pitch- and onset-aware; one event per source can join a cluster.
     """
-    weights = {"yourmt3": 1.0, "basic_pitch": 0.90, "transkun": 0.85, "vocal_lead": 0.72}
+    weights = {**load_fusion_weights(), "vocal_lead": VOCAL_LEAD_WEIGHT}
     ordered = sorted(
         ((name, note) for name, notes in sources for note in notes),
         key=lambda item: (item[1].start, item[1].pitch),
