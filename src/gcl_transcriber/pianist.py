@@ -538,20 +538,21 @@ def refine_note_articulation(
                 if local.size >= 8:
                     peak_window = local[: min(local.size, max(3, int(0.16 * sample_rate / hop_length)))]
                     peak = float(np.percentile(peak_window, 90))
-                    threshold = max(peak * 0.22, 1e-7)
-                    minimum_release = max(3, int(0.07 * sample_rate / hop_length))
-                    search_stop = max(minimum_release, local.size - 3)
-                    for frame in range(minimum_release, search_stop):
-                        before = float(np.mean(local[max(0, frame - 3):frame]))
-                        after = float(np.mean(local[frame:frame + 3]))
-                        if before >= peak * 0.48 and after <= threshold:
-                            release_time = (
-                                (start_frame + frame) * hop_length / sample_rate
-                            ) + 0.025
-                            if note.start + 0.055 <= release_time < end - 0.035:
-                                end = release_time
-                                duration = end - note.start
-                            break
+                    if peak > 1e-6:
+                        threshold = peak * 0.22
+                        minimum_release = max(3, int(0.07 * sample_rate / hop_length))
+                        search_stop = max(minimum_release, local.size - 3)
+                        for frame in range(minimum_release, search_stop):
+                            before = float(np.mean(local[max(0, frame - 3):frame]))
+                            after = float(np.mean(local[frame:frame + 3]))
+                            if before >= peak * 0.48 and after <= threshold:
+                                release_time = (
+                                    (start_frame + frame) * hop_length / sample_rate
+                                ) + 0.025
+                                if note.start + 0.055 <= release_time < end - 0.035:
+                                    end = release_time
+                                    duration = end - note.start
+                                break
             if mode == "crisp":
                 tail = min(0.045, beat_seconds * 0.08, duration * 0.12)
             elif mode == "balanced":
@@ -564,7 +565,7 @@ def refine_note_articulation(
                 NoteEvidence(
                     pitch=note.pitch,
                     start=note.start,
-                    end=max(note.start + 0.045, end),
+                    end=max(note.start + 0.001, min(note.end, end)),
                     confidence=note.confidence,
                     velocity=note.velocity,
                     salience=note.salience,
