@@ -136,3 +136,33 @@ def build_music_fingerprint(
         lead_vocal_activity=_lead_activity(notes, duration),
         lead_melody_intervals=contour if contour else None,
     )
+
+
+def build_music_fingerprint_from_vocal_stem(
+    mix_audio_path,
+    dry_vocal_stem_path,
+) -> MusicFingerprint:
+    """Transcribe an already-separated dry vocal stem and fingerprint its source mix.
+
+    Callers must provide a real dry vocal stem, not pass the full mix and label
+    it as vocals. Basic Pitch is an optional dependency in the ai extra.
+    """
+    from .audio import load_audio
+    from .transcription import _basic_pitch_evidence
+
+    mix = load_audio(mix_audio_path)
+    vocal = load_audio(dry_vocal_stem_path)
+    if abs(mix.duration_seconds - vocal.duration_seconds) > max(
+        2.0, mix.duration_seconds * 0.10
+    ):
+        raise ValueError(
+            "Dry vocal stem duration does not align with the source mix; "
+            "check stem alignment before comparing melodies."
+        )
+    notes = _basic_pitch_evidence(vocal.source)
+    if not notes:
+        raise ValueError(
+            "No lead-vocal notes were detected in the dry stem; "
+            "the remake identity gate must fail closed."
+        )
+    return build_music_fingerprint(mix.samples, mix.sample_rate, notes)
