@@ -103,6 +103,8 @@ def _validate_note(note: NoteEvidence) -> None:
         raise ValueError(f"Invalid note interval: {note.start}..{note.end}")
     if not 0.0 <= note.confidence <= 1.0:
         raise ValueError("confidence must be between 0 and 1")
+    if not 0.0 <= note.salience <= 1.0:
+        raise ValueError("salience must be between 0 and 1")
     if not 1 <= note.velocity <= 127:
         raise ValueError("velocity must be between 1 and 127")
 
