@@ -1269,6 +1269,14 @@ class StudioWindow(QMainWindow):
         super().closeEvent(event)
 
 
+def _acquire_instance_lock(app_data: Path) -> QLockFile | None:
+    """Acquire an OS-visible lock so only one Studio GUI instance can open."""
+    app_data.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(app_data / "studio-instance.lock"))
+    lock.setStaleLockTime(30_000)
+    return lock if lock.tryLock(100) else None
+
+
 def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("GIA CAT LINH AI Music Transcriber")
@@ -1278,10 +1286,8 @@ def main() -> None:
             QStandardPaths.StandardLocation.AppLocalDataLocation
         )
     )
-    app_data.mkdir(parents=True, exist_ok=True)
-    instance_lock = QLockFile(str(app_data / "studio-instance.lock"))
-    instance_lock.setStaleLockTime(30_000)
-    if not instance_lock.tryLock(100):
+    instance_lock = _acquire_instance_lock(app_data)
+    if instance_lock is None:
         QMessageBox.information(
             None,
             "GIA CAT LINH đang chạy",
