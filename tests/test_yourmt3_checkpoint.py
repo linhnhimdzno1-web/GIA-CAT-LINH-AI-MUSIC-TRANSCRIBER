@@ -10,7 +10,6 @@ from gcl_transcriber.yourmt3_checkpoint import (
     ensure_yourmt3_checkpoint,
 )
 
-
 CHECKPOINT_RELATIVE = (
     "amt/logs/2024/mc13_256_g4_all_v7_mt3f_sqr_rms_moe_wf4_n8k2_silu_rope_rp_b36_nops/"
     "checkpoints/last.ckpt"
