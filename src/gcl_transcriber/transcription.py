@@ -316,24 +316,22 @@ def _transkun_evidence(
             np.asarray(model_samples, dtype=np.float32)
         ).to(target_device)
         with torch.no_grad():
-            return target_model, target_model.transcribe(
+            return target_model.transcribe(
                 tensor,
                 stepInSecond=None,
                 segmentSizeInSecond=None,
                 discardSecondHalf=False,
             )
 
-    model = None
     try:
-        model, estimated = infer_on(device)
-    except Exception as exc:  # noqa: BLE001 - retry only verified CUDA OOM on CPU
+        estimated = infer_on(device)
+    except Exception as exc:
         if device != "cuda" or not _is_cuda_oom(exc):
             raise
         exc.__traceback__ = None
-        model = None
         _release_ensemble_model_memory("transkun")
         device = "cpu"
-        model, estimated = infer_on(device)
+        estimated = infer_on(device)
     predicted = writeMidi(estimated)
 
     notes: list[NoteEvidence] = []
@@ -387,7 +385,7 @@ def _yourmt3_evidence(
     try:
         model = _get_yourmt3_model(device)
         prediction = model.transcribe(audio, sr=16000)
-    except Exception as exc:  # noqa: BLE001 - retry only verified CUDA OOM on CPU
+    except Exception as exc:
         if device != "cuda" or not _is_cuda_oom(exc):
             raise
         exc.__traceback__ = None
