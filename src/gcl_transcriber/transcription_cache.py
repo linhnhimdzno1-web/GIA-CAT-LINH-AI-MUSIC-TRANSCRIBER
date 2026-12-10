@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import tempfile
 from importlib.metadata import PackageNotFoundError, version
@@ -129,7 +130,13 @@ def _note_from_dict(payload: dict[str, Any]) -> NoteEvidence:
         provenance=provenance,
         role=str(payload.get("role", "unknown")),
     )
-    if not 0 <= note.pitch <= 127 or note.start < 0 or note.end <= note.start:
+    if (
+        not 0 <= note.pitch <= 127
+        or not math.isfinite(note.start)
+        or not math.isfinite(note.end)
+        or note.start < 0
+        or note.end <= note.start
+    ):
         raise ValueError("Cached note has an invalid pitch or interval.")
     if not 0 <= note.confidence <= 1 or not 1 <= note.velocity <= 127:
         raise ValueError("Cached note has invalid confidence or velocity.")
@@ -182,10 +189,20 @@ def save_model_output(
     if not notes or not backend:
         raise ValueError("Only a complete non-empty model result can be cached.")
     for note in notes:
-        if not 0 <= note.pitch <= 127 or note.start < 0 or note.end <= note.start:
+        if (
+            not 0 <= note.pitch <= 127
+            or not math.isfinite(note.start)
+            or not math.isfinite(note.end)
+            or not 0.0 <= note.confidence <= 1.0
+            or not 0.0 <= note.salience <= 1.0
+            or not 1 <= note.velocity <= 127
+            or note.start < 0
+            or note.end <= note.start
+        ):
             raise ValueError("Cannot cache invalid model note evidence.")
     for pedal in pedals:
-        if float(pedal["start"]) < 0 or float(pedal["end"]) <= float(pedal["start"]):
+        start, end = float(pedal["start"]), float(pedal["end"])
+        if not math.isfinite(start) or not math.isfinite(end) or start < 0 or end <= start:
             raise ValueError("Cannot cache invalid sustain-pedal interval.")
 
     destination = cache_path(source, model)
