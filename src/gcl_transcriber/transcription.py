@@ -1071,6 +1071,7 @@ def transcribe_audio(
     # Rhythm Intelligence provides the shared beat grid used by both the
     # analysis report and conservative onset stabilization.
     rhythm_report = analyze_rhythm(samples, audio.sample_rate)
+    _check_cancelled(cancel_event)
     tempo = rhythm_report.tempo_bpm or 100.0
     beat_times = np.asarray(rhythm_report.beat_times, dtype=np.float64)
     selected_backend = backend
@@ -1131,6 +1132,7 @@ def transcribe_audio(
             for note in raw_notes
         ]
 
+    _check_cancelled(cancel_event)
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
     # Correct only small onset deviations close to a stable sixteenth-note grid.
     # This reduces model timing jitter without quantizing expressive passages.
@@ -1141,12 +1143,14 @@ def transcribe_audio(
     # repeated chord tones and simultaneous notes. Register-based hand assignment
     # happens in arrange_as_piano without deleting source evidence.
     arrangement_notes = list(selected)
+    _check_cancelled(cancel_event)
     theory_report = analyze_music_theory(
         samples,
         audio.sample_rate,
         note_evidence=arrangement_notes,
         window_seconds=max(0.75, 120.0 / max(tempo, 40.0)),
     )
+    _check_cancelled(cancel_event)
     vocal_report = analyze_vocal_guidance(
         raw_notes,
         key=theory_report.key,
@@ -1160,8 +1164,11 @@ def transcribe_audio(
         arrangement_notes, vocal_report
     )
     arrangement_notes, piano_role_report = assign_piano_roles(arrangement_notes)
+    _check_cancelled(cancel_event)
     phrase_report = analyze_phrases(arrangement_notes)
+    _check_cancelled(cancel_event)
     section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
+    _check_cancelled(cancel_event)
     voice_report = analyze_voice_leading(arrangement_notes)
     chords = [
         ChordEvidence(
