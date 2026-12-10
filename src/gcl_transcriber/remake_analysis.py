@@ -29,12 +29,16 @@ def _key_pitch_class(chroma: np.ndarray) -> int | None:
     centered = values - np.mean(values)
     scores: list[tuple[float, int]] = []
     for tonic in range(12):
+        tonic_scores = []
         for template in (_MAJOR_PROFILE, _MINOR_PROFILE):
             rotated = np.roll(template, tonic)
             rotated = rotated - np.mean(rotated)
             denominator = float(np.linalg.norm(centered) * np.linalg.norm(rotated))
             score = float(np.dot(centered, rotated) / denominator) if denominator else 0.0
-            scores.append((score, tonic))
+            tonic_scores.append(score)
+        # Major/minor mode ambiguity at the same tonic is not key ambiguity
+        # for this pitch-class gate. Compare only distinct tonic candidates.
+        scores.append((max(tonic_scores), tonic))
     scores.sort(reverse=True)
     # Ambiguous tonal centers are deliberately left unknown rather than guessed.
     if len(scores) > 1 and scores[0][0] - scores[1][0] < 0.025:
