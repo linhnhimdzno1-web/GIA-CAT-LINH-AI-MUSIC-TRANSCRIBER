@@ -460,6 +460,91 @@ def assign_piano_roles(
     return sorted(tagged, key=lambda item: (item.start, item.pitch)), report
 
 
+
+def select_pianist_core_voices(
+    notes: Sequence[NoteEvidence],
+    *,
+    max_support_notes_per_onset: int = 1,
+    onset_tolerance: float = 0.09,
+    min_support_models: int = 2,
+    min_confidence: float = 0.70,
+    min_salience: float = 0.45,
+) -> list[NoteEvidence]:
+    """Build a sparse, source-faithful pianist layer from tagged note evidence.
+
+    The coherent melody and bass paths are protected. Other inner/harmony notes
+    are not automatically promoted merely because they were detected: they must
+    be corroborated by independent primary models and compete for a small
+    per-onset support budget. The full evidence ledger remains untouched.
+    """
+    if max_support_notes_per_onset < 0:
+        raise ValueError("max_support_notes_per_onset must not be negative")
+    if onset_tolerance < 0:
+        raise ValueError("onset_tolerance must not be negative")
+    if min_support_models < 1:
+        raise ValueError("min_support_models must be positive")
+    if not 0.0 <= min_confidence <= 1.0 or not 0.0 <= min_salience <= 1.0:
+        raise ValueError("confidence and salience thresholds must be between 0 and 1")
+
+    melody = [note for note in notes if note.role == "melody"]
+    bass = [note for note in notes if note.role == "bass"]
+    selected = list({(note.pitch, round(note.start, 4), round(note.end, 4)): note
+                     for note in (*melody, *bass)}.values())
+    protected_keys = {
+        (note.pitch, round(note.start, 4), round(note.end, 4))
+        for note in selected
+    }
+
+    candidates: list[NoteEvidence] = []
+    primary_sources = {"yourmt3", "basic_pitch", "transkun"}
+    for note in notes:
+        if note.role not in {"harmony", "inner_voice"}:
+            continue
+        key = (note.pitch, round(note.start, 4), round(note.end, 4))
+        if key in protected_keys:
+            continue
+        agreeing_models = {
+            contribution.source
+            for contribution in note.provenance
+            if contribution.source in primary_sources
+        }
+        if (
+            len(agreeing_models) >= min_support_models
+            and note.confidence >= min_confidence
+            and note.salience >= min_salience
+        ):
+            candidates.append(note)
+
+    # Group by onset, then retain only the strongest corroborated support
+    # tones. This is intentionally a sparse default, not a chord generator.
+    candidates.sort(
+        key=lambda note: (
+            note.start,
+            -(note.confidence * note.salience),
+            note.pitch,
+        )
+    )
+    groups: list[list[NoteEvidence]] = []
+    for note in candidates:
+        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+            groups.append([note])
+        else:
+            groups[-1].append(note)
+
+    for group in groups:
+        already_present = [
+            note for note in selected
+            if abs(note.start - group[0].start) <= onset_tolerance
+        ]
+        present_pitches = {note.pitch for note in already_present}
+        ranked = [
+            note for note in group
+            if note.pitch not in present_pitches
+        ]
+        selected.extend(ranked[:max_support_notes_per_onset])
+
+    return sorted(selected, key=lambda note: (note.start, note.pitch))
+
 def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
     if quality not in _INTERVALS:
         quality = "major"
