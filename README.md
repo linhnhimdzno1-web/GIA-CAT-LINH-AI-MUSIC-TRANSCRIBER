@@ -14,8 +14,11 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Run YourMT3+, Basic Pitch and TransKun V2 as one strict collaborative ensemble on the same audio.
 - Fuse all three model outputs into one piano-minded MIDI; no silent single-model or spectral fallback is allowed.
 - Keep the multi-peak spectral analyzer and individual model adapters as internal development/test tools, not normal user workflows.
-- Reduce detections by confidence and salience instead of blindly preserving every peak.
-- Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
+- Reduce detections by confidence and salience instead of blindly preserving every peak; overloaded onset clusters use a conservative density budget that reserves bass and a lead anchor.
+- Preserve detected polyphonic notes and route low-register notes to the left hand; inferred chord accompaniment is opt-in and disabled by default for a faithful, sparse source reduction.
+- Apply a crisp articulation pass that trims restrained acoustic tails and releases repeated same-pitch notes before their next attack without extending detected durations.
+- Run Demucs vocal separation adaptively only when the three full-mix models provide weak upper-voice evidence; full-mix transcription remains the required control path.
+- Export a local `.analysis.json` sidecar containing MIDI structure metrics, model-by-model note evidence, provenance, reduction counts and warnings.
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
@@ -72,6 +75,42 @@ The arrangement layer is separate from the audio model. It receives note and cho
 - Avoids pretending uncertain notes or harmony are known facts.
 
 The default product target is a **faithful-to-source piano reduction**, not a creative performance arrangement. Preserve the complete song structure from intro to ending; do not trim sections or invent showy fills, climaxes or extra outro notes. Translate the salient melody, bass and harmony into playable piano writing. Do not turn every drum, vocal or transient into piano notes. Keep any inferred supporting accompaniment conservative and distinguishable from source-derived notes.
+
+
+
+## Musical quality audit and reference benchmark
+
+Every new transcription writes a sibling `.analysis.json` file beside the MIDI. It records source-file hash, objective MIDI structure measurements, note-by-note model evidence and why each fused event was retained. These measurements help debug the conversion; they are not a calibrated musical-quality score.
+
+For a reproducible multi-model comparison, create a private JSON manifest (keep copyrighted audio/MIDI outside the public repository):
+
+```json
+{
+  "cases": [
+    {
+      "name": "song-a",
+      "audio": "audio/song-a.wav",
+      "reference": "midi/song-a.mid",
+      "offset_seconds": 12.0,
+      "time_scale": 1.0
+    }
+  ]
+}
+```
+
+Run the same reference set through the three individual diagnostic backends and the strict ensemble:
+
+```powershell
+python scripts/run_musical_benchmark.py --manifest benchmark-manifest.json --output-dir benchmark-output
+```
+
+The benchmark reports note precision/recall/F1, onset/offset/duration/velocity errors, notes per second, long-note ratio, peak polyphony and a heuristic upper-voice contour similarity. It records a backend failure without hiding results from the other backends. The contour metric is deliberately labeled heuristic; all outputs still require listening review and local-section inspection. The single-model diagnostic paths are for evaluation only; the Studio's normal workflow remains the strict three-model ensemble.
+
+Recommended benchmark policy:
+- Keep a fixed baseline and compare every fusion/articulation change against the same aligned reference set.
+- Measure individual models and the ensemble separately; do not tune on only one song.
+- Compare source-faithful sections only. If a reference arrangement cuts the intro or adds fills, document those differences instead of counting them as transcription errors.
+- Keep user audio and reference MIDI in local/private storage unless explicit permission is given to publish them.
 
 ## Reference MIDI evaluation
 
