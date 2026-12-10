@@ -18,7 +18,11 @@ CHECKPOINT_RELATIVE = (
 )
 
 
-def _install_fake_mt3(monkeypatch, registry_path=".mt3_checkpoints/yourmt3/model/last.ckpt", sha=None):
+def _install_fake_mt3(
+    monkeypatch,
+    registry_path=".mt3_checkpoints/yourmt3/model/last.ckpt",
+    sha=None,
+):
     info = {
         "checkpoint": {
             "path": registry_path,
