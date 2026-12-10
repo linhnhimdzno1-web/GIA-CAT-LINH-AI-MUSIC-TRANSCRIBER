@@ -1,3 +1,19 @@
+# CURRENT HANDOFF UPDATE — 2026-12-10
+
+This is the newest handoff section and supersedes older branch/status notes below.
+
+- Project: **GIA CAT LINH – AI MUSIC TRANSCRIBER** only. Never modify NARAKA MIDI MASTER.
+- Active implementation branch: `feature/ai-remake-intelligence`; PR #8 remains Draft against `development`. The default `development` branch has not been merged or replaced.
+- A consolidated implementation pass added: reference MIDI benchmark CLI, extended note/density/articulation metrics, bounded reference-derived fusion calibration, per-note model provenance and `.analysis.json` output, adaptive Demucs gating, crisp articulation and conservative onset density control. Inferred chord accompaniment is now opt-in by default.
+- Latest code verification must be checked after this batch. The previously recorded 163 passing tests predate these edits and do not validate them.
+- Windows packaging must be checked for an artifact from a commit containing this batch. Do not send an older build as the current application.
+- No real-audio three-model listening/benchmark on the user's current test song has been performed in this batch. CI, mocked tests and startup smoke tests do not establish musical output quality.
+- The reference benchmark can run independent model diagnostics and the strict ensemble against a local JSON manifest. Keep copyrighted/user audio and reference MIDI local/private unless explicitly authorized.
+- Fusion calibration is bounded and opt-in. Review diverse songs and held-out material before installing `%USERPROFILE%\\.gcl\\fusion_weights.json`; otherwise defaults stay in effect.
+- See `docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md` for the complete implementation and remaining acceptance gates.
+
+---
+
 # CURRENT HANDOFF UPDATE — 2026-12-09
 
 This update supersedes any conflicting older status below.
