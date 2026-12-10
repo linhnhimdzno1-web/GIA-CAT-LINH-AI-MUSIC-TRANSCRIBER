@@ -1225,6 +1225,16 @@ def transcribe_audio(
             f"Có {pending_vocal} gợi ý thanh nhạc chưa được áp dụng vì không khớp nốt đầu ra; "
             "hãy kiểm tra thủ công."
         )
+    if selected_backend.startswith("transkun"):
+        warnings.append("Transkun V2 được tối ưu cho piano solo, không phải bản phối nhiều nhạc cụ.")
+    elif selected_backend.startswith("yourmt3"):
+        warnings.append("YourMT3 nhận diện nhiều nhạc cụ; khi gom về piano, một số bè có thể cần biên tập lại.")
+    elif selected_backend == "spectral_fallback":
+        warnings.append("Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.")
+    elif selected_backend == "basic_pitch":
+        warnings.append("Basic Pitch hoạt động tốt nhất với một nguồn nhạc cụ riêng lẻ.")
+    if backend_warning:
+        warnings.append(backend_warning)
     sidecar_path: Path | None = None
     try:
         sidecar_path = write_quality_sidecar(
@@ -1240,16 +1250,6 @@ def transcribe_audio(
         )
     except (OSError, TypeError, ValueError) as exc:
         warnings.append(f"Không ghi được báo cáo bằng chứng MIDI: {type(exc).__name__}: {exc}")
-    if selected_backend.startswith("transkun"):
-        warnings.append("Transkun V2 được tối ưu cho piano solo, không phải bản phối nhiều nhạc cụ.")
-    elif selected_backend.startswith("yourmt3"):
-        warnings.append("YourMT3 nhận diện nhiều nhạc cụ; khi gom về piano, một số bè có thể cần biên tập lại.")
-    elif selected_backend == "spectral_fallback":
-        warnings.append("Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.")
-    elif selected_backend == "basic_pitch":
-        warnings.append("Basic Pitch hoạt động tốt nhất với một nguồn nhạc cụ riêng lẻ.")
-    if backend_warning:
-        warnings.append(backend_warning)
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
