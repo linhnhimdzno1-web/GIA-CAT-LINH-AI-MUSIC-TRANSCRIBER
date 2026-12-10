@@ -1,13 +1,13 @@
 # CURRENT VERIFIED STATUS — 2026-12-10
 
-- Active branch: `feature/ai-remake-intelligence`; PR #8 is open, Draft, and unmerged. NARAKA MIDI MASTER remains untouched.
-- Latest verified Python CI on commit `f60e02b`: runs [48532804905](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532804905) and [48532794137](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532794137) both passed Python 3.10/3.11 tests and Ruff.
-- Windows Ensemble Desktop Build [48532745645](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532745645) completed successfully on older commit `c80262e`: all three AI backends/resources verified, PyInstaller package built, packaged GUI startup and second-instance guard smoke tests passed, and portable artifact uploaded.
-- Artifact: `GIA-CAT-LINH-AI-Music-Studio-Windows`, 3.09 GB, artifact ID `16402350065`, expires 2027-03-10. It is **not built from the latest source head** and must not be presented as the final latest build.
-- Latest code commits after that Windows build: `759c031` adds a regression test for simultaneous sustain-pedal events; `0d1719b` fixes stable same-timestamp event ordering in pedal diagnostics. New Python CI and Windows build are expected from these source/test changes; verify their final-head results before sharing a new artifact.
-- Quality report includes note density/duration, peak and time-weighted polyphony, velocity distribution, per-track register/velocity/polyphony, and sustain-pedal diagnostics. These are structural measurements, not a subjective music-quality score.
-- Known limitations: no live full-song three-model listening/reference benchmark has been completed on the latest candidate; report does not yet score chromatic clashes, rhythmic-grid adherence, or note-level musicality.
-- Do not merge/release or claim the app complete until latest-head Python CI, latest-head Windows package + smoke test, real three-model inference, and musical listening/reference evaluation are verified.
+- Active branch: `feature/ai-remake-intelligence`; PR #8 remains open, Draft, unmerged. NARAKA MIDI MASTER is untouched.
+- Latest verified baseline Python CI on commit `00cdf75`: runs [48539248106](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48539248106) and [48539239221](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48539239221) succeeded.
+- New articulation change: rapid same-pitch retriggers now force the previous note-off before the next note-on, even when the old note cannot retain the preferred 45 ms minimum gate. Regression test added. Source commit `3204264`; test commit `ffb982e`.
+- Current validation for the latest source head: Python CI [48540208903](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48540208903) and Windows Ensemble Desktop Build [48540209031](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48540209031) are pending/queued. An earlier Windows run [48539216276](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48539216276) is still installing dependencies on commit `0d1719b`; do not treat it as latest-head validation.
+- Previous Windows build [48532745645](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532745645) succeeded on older commit `c80262e`, with all three model backends, packaged GUI startup/single-instance smoke test, and uploaded 3.09 GB portable artifact. It is not the latest build.
+- Quality report provides structural measurements only. No claim of professional musical quality until real three-model inference and listening/reference evaluation are completed.
+- Next gates: latest-head Python CI + Ruff, latest-head Windows package/smoke/artifact, then full real-audio conversion and musical review on the Xeon E3-1270 v3 / GTX 1660 Ti / 16 GB RAM baseline.
+- Keep PR #8 Draft and do not merge/release before these gates pass.
 
 ---
 
