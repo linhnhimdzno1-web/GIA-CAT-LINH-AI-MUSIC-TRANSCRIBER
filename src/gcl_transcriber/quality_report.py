@@ -43,13 +43,8 @@ def summarize_midi_quality(midi: pretty_midi.PrettyMIDI) -> dict[str, Any]:
     lengths = [max(0.0, note.end - note.start) for note in notes]
     long_notes = sum(length > 2.0 for length in lengths)
     pitch_values = [note.pitch for note in notes]
-    role_counts: dict[str, int] = {}
-    for note in notes:
-        role = str(getattr(note, "role", "unknown"))
-        role_counts[role] = role_counts.get(role, 0) + 1
     return {
         "note_count": len(notes),
-        "role_counts": role_counts,
         "duration_seconds": round(duration, 4),
         "notes_per_second": round(len(notes) / duration, 4) if duration else 0.0,
         "median_note_duration_seconds": round(median(lengths), 4) if lengths else None,
@@ -147,6 +142,10 @@ def write_quality_sidecar(
             "reduction": asdict(reduction),
         },
         "midi_quality": summarize_midi_quality(midi),
+        "piano_role_counts": {
+            role: sum(1 for note in selected_evidence if note.role == role)
+            for role in ("melody", "bass", "harmony", "inner_voice", "unknown")
+        },
         "note_evidence_ledger": {
             "fused_model_events": _serialize_evidence(raw_evidence),
             "selected_arrangement_events": _serialize_evidence(selected_evidence),
