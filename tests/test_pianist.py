@@ -317,3 +317,39 @@ def test_note_validation_rejects_non_finite_timing_and_invalid_salience():
         _validate_note(NoteEvidence(60, 0.0, float("inf")))
     with pytest.raises(ValueError, match="salience"):
         _validate_note(NoteEvidence(60, 0.0, 0.5, salience=1.5))
+
+
+
+def test_sparse_pianist_selection_keeps_core_voices_and_only_corroborated_support():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        select_pianist_core_voices,
+    )
+
+    def contribution(source):
+        return EvidenceContribution(
+            source, 67, 0.0, 0.35, 0.8, 0.8, 70
+        )
+
+    notes = [
+        NoteEvidence(72, 0.0, 0.35, confidence=0.9, salience=0.9, role="melody"),
+        NoteEvidence(43, 0.0, 0.4, confidence=0.9, salience=0.9, role="bass"),
+        NoteEvidence(
+            67, 0.01, 0.3, confidence=0.82, salience=0.8, role="harmony",
+            provenance=(contribution("yourmt3"), contribution("transkun")),
+        ),
+        NoteEvidence(
+            64, 0.02, 0.31, confidence=0.99, salience=0.99, role="inner_voice",
+            provenance=(contribution("basic_pitch"),),
+        ),
+        NoteEvidence(
+            69, 0.03, 0.32, confidence=0.75, salience=0.7, role="harmony",
+            provenance=(contribution("yourmt3"), contribution("basic_pitch")),
+        ),
+    ]
+
+    selected = select_pianist_core_voices(notes)
+
+    assert [note.pitch for note in selected] == [43, 67, 72]
+    assert 64 not in {note.pitch for note in selected}
+    assert 69 not in {note.pitch for note in selected}
