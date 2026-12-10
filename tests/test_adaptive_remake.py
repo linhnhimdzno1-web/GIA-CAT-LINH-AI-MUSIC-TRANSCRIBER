@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 from gcl_transcriber.remake import MusicFingerprint
 from gcl_transcriber.remake_provider import ACECoverRequest
 from gcl_transcriber.adaptive_remake import generate_ranked_remakes
@@ -38,7 +36,7 @@ def test_adaptive_sweep_uses_same_seed_and_selects_best_accepted(tmp_path):
             return fingerprint(lead_melody_intervals=(2, -1, 3, -2, 1, 4))
         if ".s0_80." in path.name:
             return fingerprint(lead_melody_intervals=(2, 2, 2, 2, 2, 2))
-        return fingerprint()
+        return fingerprint(lead_melody_intervals=(2, -1, 3, -2, 2, 4))
 
     result = generate_ranked_remakes(
         source,
