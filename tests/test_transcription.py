@@ -978,3 +978,140 @@ def test_transcription_cancellation_is_honored_before_audio_processing():
             "never-export.mid",
             cancel_event=cancel_event,
         )
+
+
+
+def test_yourmt3_retries_cpu_when_cuda_model_loading_or_inference_ooms(
+    tmp_path, monkeypatch
+):
+    import pretty_midi
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    from gcl_transcriber import transcription
+
+    source = tmp_path / "yourmt3_oom.wav"
+    sf.write(source, np.zeros(16000, dtype=np.float32), 16000)
+    torch_stub = ModuleType("torch")
+    torch_stub.cuda = SimpleNamespace(is_available=lambda: True)
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setattr(
+        transcription.librosa,
+        "load",
+        lambda *_args, **_kwargs: (np.ones(16000, dtype=np.float32), 16000),
+    )
+    calls = []
+    released = []
+
+    class FakePrediction:
+        def save(self, path):
+            midi = pretty_midi.PrettyMIDI()
+            instrument = pretty_midi.Instrument(program=0)
+            instrument.notes.append(pretty_midi.Note(85, 72, 0.1, 0.5))
+            midi.instruments.append(instrument)
+            midi.write(path)
+
+    class FakeModel:
+        def __init__(self, device):
+            self.device = device
+
+        def transcribe(self, _audio, sr):
+            assert sr == 16000
+            calls.append(self.device)
+            if self.device == "cuda":
+                raise RuntimeError("CUDA out of memory")
+            return FakePrediction()
+
+    monkeypatch.setattr(
+        transcription,
+        "_get_yourmt3_model",
+        lambda device: FakeModel(device),
+    )
+    monkeypatch.setattr(
+        transcription,
+        "_release_ensemble_model_memory",
+        lambda name: released.append(name),
+    )
+
+    notes, _pedals, backend = transcription._yourmt3_evidence(source)
+
+    assert calls == ["cuda", "cpu"]
+    assert released == ["yourmt3"]
+    assert [note.pitch for note in notes] == [72]
+    assert backend == "yourmt3_cpu"
+
+
+def test_transkun_retries_cpu_when_cuda_inference_ooms(tmp_path, monkeypatch):
+    import contextlib
+    import pretty_midi
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    from gcl_transcriber import transcription
+
+    source = tmp_path / "transkun_oom.wav"
+    sf.write(source, np.zeros(16000, dtype=np.float32), 16000)
+    torch_stub = ModuleType("torch")
+    torch_stub.cuda = SimpleNamespace(is_available=lambda: True)
+    torch_stub.from_numpy = lambda samples: SimpleNamespace(to=lambda _device: samples)
+    torch_stub.no_grad = contextlib.nullcontext
+    soxr_stub = ModuleType("soxr")
+    soxr_stub.resample = lambda samples, *_args, **_kwargs: samples
+    transkun_stub = ModuleType("transkun")
+    transkun_stub.__path__ = []
+    data_stub = ModuleType("transkun.Data")
+    predicted = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(program=0)
+    piano.notes.append(pretty_midi.Note(82, 60, 0.2, 0.6))
+    predicted.instruments.append(piano)
+    data_stub.writeMidi = lambda _events: predicted
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setitem(sys.modules, "soxr", soxr_stub)
+    monkeypatch.setitem(sys.modules, "transkun", transkun_stub)
+    monkeypatch.setitem(sys.modules, "transkun.Data", data_stub)
+    monkeypatch.setattr(
+        transcription.librosa,
+        "load",
+        lambda *_args, **_kwargs: (
+            np.ones(16000, dtype=np.float32),
+            16000,
+        ),
+    )
+    calls = []
+    released = []
+
+    class FakeModel:
+        fs = 16000
+
+        def __init__(self, device):
+            self.device = device
+
+        def transcribe(self, _tensor, **_kwargs):
+            calls.append(self.device)
+            if self.device == "cuda":
+                raise RuntimeError("CUDA out of memory")
+            return object()
+
+    monkeypatch.setattr(
+        transcription, "_get_transkun_model", lambda device: FakeModel(device)
+    )
+    monkeypatch.setattr(
+        transcription,
+        "_release_ensemble_model_memory",
+        lambda name: released.append(name),
+    )
+
+    notes, _pedals, backend = transcription._transkun_evidence(source)
+
+    assert calls == ["cuda", "cpu"]
+    assert released == ["transkun"]
+    assert [note.pitch for note in notes] == [60]
+    assert backend == "transkun_v2_cpu"
+
+
+def test_cuda_oom_detector_does_not_classify_unrelated_errors():
+    from gcl_transcriber.transcription import _is_cuda_oom
+
+    assert _is_cuda_oom(RuntimeError("CUDA out of memory"))
+    assert _is_cuda_oom(RuntimeError("CUDNN_STATUS_ALLOC_FAILED"))
+    assert not _is_cuda_oom(RuntimeError("corrupt MIDI output"))
