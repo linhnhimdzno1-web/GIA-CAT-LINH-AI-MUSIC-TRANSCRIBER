@@ -439,9 +439,7 @@ def assign_piano_roles(
         key = (note.pitch, round(note.start, 4), round(note.end, 4))
         if key in melody_ids:
             role = "melody"
-        elif key in bass_ids:
-            role = "bass"
-        elif note.pitch < 48:
+        elif key in bass_ids or note.pitch < 48:
             role = "bass"
         elif 48 <= note.pitch < 60:
             role = "inner_voice"
