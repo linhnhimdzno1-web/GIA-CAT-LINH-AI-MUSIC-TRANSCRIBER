@@ -59,7 +59,9 @@ def test_short_audio_keeps_one_full_mix_call(tmp_path):
         source, runner, chunk_threshold_seconds=60
     )
 
-    assert calls == [source]
+    assert len(calls) == 1
+    assert calls[0] != source
+    assert calls[0].suffix == ".wav"
     assert chunks == 1
     assert notes[0].pitch == 60
     assert pedals == []
