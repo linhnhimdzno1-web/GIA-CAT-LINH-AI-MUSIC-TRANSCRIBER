@@ -1,10 +1,9 @@
 import sys
-from pathlib import Path
 from types import ModuleType
 
 
 def test_yourmt3_model_bootstraps_https_checkpoint_before_upstream_loader(monkeypatch):
-    from gcl_transcriber import transcription, yourmt3_checkpoint
+    from gcl_transcriber import transcription
 
     events = []
     model = object()
@@ -14,9 +13,9 @@ def test_yourmt3_model_bootstraps_https_checkpoint_before_upstream_loader(monkey
     )
     monkeypatch.setitem(sys.modules, "mt3_infer", fake_mt3)
     monkeypatch.setattr(
-        yourmt3_checkpoint,
+        transcription,
         "ensure_yourmt3_checkpoint",
-        lambda: events.append(("ensure_checkpoint",)) or Path("verified.ckpt"),
+        lambda: events.append(("ensure_checkpoint",)),
     )
     monkeypatch.setattr(transcription, "_YOURMT3_MODELS", {})
 
