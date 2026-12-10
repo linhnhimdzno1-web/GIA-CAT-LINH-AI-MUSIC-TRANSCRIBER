@@ -1,3 +1,13 @@
+# HANDOFF ADDENDUM — 2026-12-10 ARCHITECTURE CLEANUP
+
+The duplicate Tkinter workbench has been removed. PySide6 is the only supported desktop UI. The Windows MCI preview transport now lives in `src/gcl_transcriber/playback.py`; the Qt Studio imports it directly and no longer depends on the legacy UI module.
+
+The tagged release workflow was inconsistent with the current product: it installed only Basic Pitch although the Studio requires YourMT3+, Basic Pitch and TransKun. It now installs the full three-model set, verifies the specialist packages/resources, packages the Qt Studio, and checks startup plus the single-instance guard.
+
+A previous Python 3.11 run reported 210 passing tests and one failure in the newly added pianist-selector test. The failure was an incorrect expected ordering in the test: the implementation sorts by onset then pitch. The assertion was corrected; do not claim the rerun passed until a completed green run is visible.
+
+See `docs/ARCHITECTURE_RESET.md` for the current product boundary, audit findings, quarantine policy, target architecture and acceptance gates. Experimental ACE-Step remake and standalone vocal-analysis routes are not part of the default audio-to-MIDI Studio; keep them isolated and do not add their dependencies to the core build.
+
 # CURRENT HANDOFF UPDATE — 2026-12-10 (End-to-end pianist selection pass)
 
 - Project: GIA CAT LINH – AI MUSIC TRANSCRIBER only. NARAKA MIDI MASTER remains out of scope and untouched.
