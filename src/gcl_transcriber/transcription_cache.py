@@ -53,7 +53,7 @@ def _model_fingerprint(model: str) -> str:
             checkpoint_sha256 = str(
                 get_model_info("yourmt3")["checkpoint"]["download"].get("sha256") or ""
             ) or None
-        except (ImportError, KeyError, TypeError, ValueError):
+        except Exception:  # noqa: BLE001 - cache identity must never block transcription
             checkpoint_sha256 = None
     elif model == "transkun":
         try:
@@ -62,7 +62,7 @@ def _model_fingerprint(model: str) -> str:
             checkpoint = Path(transkun.__file__).parent / "pretrained" / "2.0.pt"
             if checkpoint.is_file():
                 checkpoint_sha256 = _sha256(checkpoint)
-        except (ImportError, OSError):
+        except Exception:  # noqa: BLE001 - cache identity must never block transcription
             checkpoint_sha256 = None
 
     fingerprint = {
