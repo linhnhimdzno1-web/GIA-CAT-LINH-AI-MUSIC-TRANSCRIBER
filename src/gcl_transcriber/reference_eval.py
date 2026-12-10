@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
+from itertools import pairwise
 from pathlib import Path
 from statistics import median
 
@@ -177,7 +178,7 @@ def _melody_contour(notes: list[pretty_midi.Note]) -> list[int]:
     melody = [max(group, key=lambda item: item.pitch).pitch for group in groups]
     return [
         1 if following > current else -1 if following < current else 0
-        for current, following in zip(melody, melody[1:])
+        for current, following in pairwise(melody)
     ]
 
 
