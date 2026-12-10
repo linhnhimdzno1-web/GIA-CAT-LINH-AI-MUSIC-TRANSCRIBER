@@ -142,7 +142,7 @@ def run_chunked_audio_model(
             if cancel_check is not None:
                 cancel_check()
             end_sample = min(total_samples, start_sample + segment_samples)
-            if end_sample - start_sample < round(2.0 * sample_rate) and chunk_index > 0:
+            if end_sample - start_sample <= round(2.0 * sample_rate) and chunk_index > 0:
                 # A tiny trailing fragment is better covered by the previous
                 # overlapping chunk than by a fresh model warm-up.
                 break
