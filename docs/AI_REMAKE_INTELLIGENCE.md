@@ -1,12 +1,12 @@
 # GCL AI Remake Intelligence — Experimental Architecture
 
-Status: experimental design plus first quality-gate implementation. This is not yet an audio-generation model or an end-to-end remake pipeline.
+Status: experimental design plus a deterministic candidate gate and local ACE-Step adapter. This is not yet an end-to-end audio remake pipeline.
 
 ## Goal
 
 Create a second, optional route for difficult recordings:
 
-Original MP3/WAV → source analysis → constrained AI remake candidate → musical identity gate → vocal isolation / de-echo → vocal lead extraction → Pianist Intelligence Engine.
+Original MP3/WAV → source analysis → constrained AI remake candidate → musical identity gate → vocal isolation / de-echo → lead vocal extraction → Pianist Intelligence Engine.
 
 The existing original-audio and De-Echo workflows remain intact as control paths. The remake branch must never silently replace them.
 
@@ -19,17 +19,24 @@ The output is a candidate, not ground truth. A generator can hallucinate or alte
 
 ## Stages and contracts
 
-1. **Source fingerprint:** derive duration, tempo hypotheses, key/chroma profile, section boundaries, vocal activity and (later) melody contour from the original.
-2. **Remake provider adapter:** a replaceable interface for a local or remote audio-generation model. Provider-specific model weights, credentials and licensing stay outside the core package.
+1. **Source fingerprint:** derive duration, tempo hypotheses, key/chroma profile, normalized section boundaries, vocal activity and lead-melody interval contour from the original.
+2. **Remake provider adapter:** a replaceable interface for a local audio-generation model. Provider-specific model weights, credentials and licensing stay outside the core package.
 3. **Candidate analysis:** compute the same fingerprint using the same analysis configuration.
-4. **Musical identity gate:** reject candidates with excessive duration/tempo drift, harmonic identity mismatch, section-count change, key change, or insufficient lead-vocal activity.
+4. **Musical identity gate:** reject excessive duration/tempo drift, harmonic identity mismatch, section-count changes, section-position drift, key changes, weak lead-vocal activity, and changed lead-melody contours.
 5. **Vocal isolation:** run the existing source-separation and De-Echo path on accepted candidates. Keep original stems as a control.
 6. **Lead-vocal validation:** compare candidate lead contour against source-derived melody evidence; flag uncertain or invented notes rather than treating the remake as truth.
 7. **Pianist conversion:** pass accepted lead evidence and independently preserved bass/harmony evidence to the existing Pianist Intelligence Engine.
 
-## First implementation
+## Implemented in this experimental branch
 
-The new remake module introduces model-agnostic MusicFingerprint, assess_remake, and RemakeAssessment. It is a deterministic gate over analysis features; it does not synthesize or modify audio. Unit tests cover faithful acceptance, tempo/key drift, section changes, clean-vocal tolerance and edge cases.
+- Model-agnostic `MusicFingerprint`, `assess_remake` and `RemakeAssessment`.
+- Normalized section-boundary alignment, so matching section counts alone no longer passes.
+- Lead-melody interval contour comparison using normalized edit similarity; changed intervals and inserted/deleted notes reduce similarity.
+- A missing candidate contour is a hard failure when the source contour is available.
+- Local ACE-Step cover API adapter with fixed seed, task polling, WAV download and SHA-256 provenance manifest.
+- Opt-in CLI and mocked tests. The original audio is never overwritten.
+
+The melody/section gate is implemented, but automatic feature extraction and wiring it into both audio-analysis passes are not yet complete. This is an explicit remaining milestone, not a claimed capability.
 
 ## Non-negotiable safeguards
 
@@ -43,12 +50,11 @@ The new remake module introduces model-agnostic MusicFingerprint, assess_remake,
 
 ## Acceptance metrics
 
-Track melody pitch-class/contour agreement, onset/tempo drift, section coverage, harmonic similarity, vocal activity, vocal isolation leakage and downstream MIDI note precision/recall where a reference exists. Listening review remains mandatory; a passing fingerprint gate is necessary but not sufficient.
+Track lead-melody interval contour agreement, onset/tempo drift, section coverage and alignment, harmonic similarity, vocal activity, vocal isolation leakage and downstream MIDI note precision/recall where a reference exists. Listening review remains mandatory; a passing fingerprint gate is necessary but not sufficient.
 
 ## Next engineering steps
 
-- Implement provider-neutral generation interface and provenance manifest.
-- Select a legally usable, locally runnable model/provider after benchmarking melody/structure preservation, licensing, VRAM and Windows packaging.
-- Add source-vs-remake contour comparison and section-aware alignment.
+- Implement a robust lead-melody/section feature extractor and connect it to source and candidate analysis.
 - Run a three-way A/B/C experiment on the Dữ thiên tề sample: original, current dry vocal, and accepted remake vocal.
+- Benchmark melody/structure preservation, Windows packaging, VRAM use and licensing.
 - Only integrate into the Studio after the experimental path can produce a reproducible report and artifact bundle.
