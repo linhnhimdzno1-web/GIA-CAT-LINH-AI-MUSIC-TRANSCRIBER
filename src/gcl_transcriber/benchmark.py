@@ -25,9 +25,9 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from .fusion_calibration import derive_fusion_weights
-from .reference_eval import estimate_audio_midi_alignment, evaluate_midi_notes
-from .transcription import transcribe_audio
+from gcl_transcriber.fusion_calibration import derive_fusion_weights
+from gcl_transcriber.reference_eval import estimate_audio_midi_alignment, evaluate_midi_notes
+from gcl_transcriber.transcription import transcribe_audio
 
 
 METRIC_KEYS = (
@@ -136,13 +136,13 @@ def run_benchmark(
                         },
                         "metrics": evaluation.to_dict(),
                     })
-                except Exception as exc:  # one backend failure must not hide others
+                except Exception as exc:  # noqa: BLE001 - isolate failures by backend
                     failures.append({
                         "case": name,
                         "backend": backend,
                         "error": f"{type(exc).__name__}: {exc}",
                     })
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - isolate malformed/missing benchmark cases
             failures.append({"case": name, "error": f"{type(exc).__name__}: {exc}"})
 
     independent_f1 = {
