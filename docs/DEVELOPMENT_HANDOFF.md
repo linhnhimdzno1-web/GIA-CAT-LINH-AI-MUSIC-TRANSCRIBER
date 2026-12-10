@@ -1,3 +1,15 @@
+# CURRENT HANDOFF UPDATE — 2026-12-10 (YourMT3 Windows checkpoint error)
+
+- User provided screenshot from Windows Studio showing CheckpointDownloadError: Git or Git LFS not found while loading YourMT3. This originates in upstream mt3-infer: its YourMT3 registry entry uses source_type git_lfs for https://huggingface.co/spaces/mimbres/YourMT3; upstream downloader clones the Space and runs git lfs pull.
+- Fix committed on feature/ai-remake-intelligence: new src/gcl_transcriber/yourmt3_checkpoint.py downloads the exact checkpoint file via huggingface_hub.hf_hub_download(repo_type=space), checks recorded SHA-256, writes atomically, and keeps the checkpoint in a writable per-user cache. The upstream model loader is then called normally; because its expected checkpoint file exists, it skips the Git-LFS clone.
+- Windows cache default: %LOCALAPPDATA%\\GIA CAT LINH\\mt3_checkpoints; explicit MT3_CHECKPOINT_DIR is respected. Git and Git LFS are no longer required for this YourMT3 checkpoint path.
+- huggingface-hub>=0.26,<1.0 added to the multitrack extra; Windows PyInstaller command now explicitly collects huggingface_hub.
+- New tests cover Hub Space URL parsing, cache hit, HTTPS download arguments, SHA mismatch rejection and missing Hub dependency.
+- The user's screenshot also mentions an extra browser tab/window on analysis. Source inspection of qt_app.py shows analysis creates a single background QThread; it imports no webbrowser, QDesktopServices, QProcess, subprocess, or QTabWidget and contains no deliberate browser-tab launch. The screenshot itself shows the existing Cốc Cốc browser behind the separate Qt Studio window. Do not claim the browser behavior is fixed; ask for the new tab's title/URL or a screenshot if it still occurs after the checkpoint patch, while confirming the app code contains no explicit browser launch path.
+- Next: pass CI, ensure PyInstaller includes huggingface_hub, build the portable Windows package, then validate a first-run 536 MB checkpoint download, cached second run, and full three-model audio-to-MIDI inference on the user's PC. No real-audio quality claim until that succeeds.
+
+---
+
 # CURRENT HANDOFF UPDATE — 2026-12-10
 
 This is the newest handoff section and supersedes older branch/status notes below.
