@@ -66,3 +66,38 @@ def test_quality_summary_handles_empty_midi():
     midi = pretty_midi.PrettyMIDI()
     assert summarize_midi_quality(midi)["note_count"] == 0
     assert summarize_midi_quality(midi)["peak_polyphony"] == 0
+
+
+def test_quality_summary_measures_polyphony_velocity_and_pedal():
+    track = pretty_midi.Instrument(program=0, name="Piano")
+    track.notes.extend([
+        pretty_midi.Note(80, 60, 0.0, 3.0),
+        pretty_midi.Note(60, 64, 0.5, 2.0),
+    ])
+    track.control_changes.extend([
+        pretty_midi.ControlChange(number=64, value=100, time=0.1),
+        pretty_midi.ControlChange(number=64, value=0, time=1.1),
+    ])
+    midi = pretty_midi.PrettyMIDI()
+    midi.instruments.append(track)
+
+    summary = summarize_midi_quality(midi)
+
+    assert summary["time_weighted_average_polyphony"] == 1.5
+    assert summary["velocity_min"] == 60
+    assert summary["velocity_max"] == 80
+    assert summary["pedal"]["pedal_down_events"] == 1
+    assert summary["pedal"]["median_pedal_duration_seconds"] == 1.0
+    assert summary["pedal"]["ends_released"] is True
+    assert summary["track_metrics"][0]["peak_polyphony"] == 2
+
+
+def test_quality_summary_flags_unreleased_pedal():
+    track = pretty_midi.Instrument(program=0, name="Piano")
+    track.control_changes.append(
+        pretty_midi.ControlChange(number=64, value=100, time=0.0)
+    )
+    midi = pretty_midi.PrettyMIDI()
+    midi.instruments.append(track)
+
+    assert summarize_midi_quality(midi)["pedal"]["ends_released"] is False
