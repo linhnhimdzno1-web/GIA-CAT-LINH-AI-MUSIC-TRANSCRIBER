@@ -48,7 +48,7 @@ pip install -e ".[dev,ai,piano,multitrack]"
 gcl-transcriber-gui
 ```
 
-The full development install includes all three required model backends. The desktop release package is built with the **Windows Ensemble Desktop Build** workflow and bundles the required runtimes/checkpoints where licensing permits; users should not need to install Python packages manually.
+The full development install includes all three required model backends. The first time YourMT3 is used, its approximately 536 MB checkpoint is downloaded from the Hugging Face Space over HTTPS using huggingface_hub; Git and Git LFS are not required. The checkpoint is SHA-256 verified and stored in the per-user cache (%LOCALAPPDATA%\\GIA CAT LINH\\mt3_checkpoints on Windows). The first analysis therefore needs an internet connection and enough free disk space; later runs reuse the verified local file. The desktop release package is built with the **Windows Ensemble Desktop Build** workflow and bundles the required runtimes/checkpoints where licensing permits; users should not need to install Python packages manually.
 
 YourMT3+ handles full-mix multitrack evidence, Basic Pitch contributes polyphonic pitch/onset evidence, and TransKun V2 contributes piano-oriented note and sustain-pedal evidence. The ensemble runs sequentially where possible to reduce VRAM pressure.
 
