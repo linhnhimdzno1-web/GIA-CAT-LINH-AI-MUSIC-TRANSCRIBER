@@ -490,8 +490,8 @@ def refine_note_articulation(
     hop_length = 512
     if audio_samples is not None:
         samples = np.asarray(audio_samples, dtype=np.float32).reshape(-1)
-        if samples.size:
-            n_fft = 2048
+        n_fft = 2048
+        if samples.size >= n_fft:
             spectrum = np.abs(
                 np.fft.rfft(
                     np.lib.stride_tricks.sliding_window_view(samples, n_fft)[::hop_length]
@@ -503,7 +503,7 @@ def refine_note_articulation(
             for pitch in {note.pitch for note in notes}:
                 fundamental = 440.0 * (2.0 ** ((pitch - 69) / 12.0))
                 band = np.zeros(spectrum.shape[0], dtype=bool)
-                for harmonic, weight in ((1, 1.0), (2, 0.55), (3, 0.30)):
+                for harmonic in (1, 2, 3):
                     center = fundamental * harmonic
                     band |= np.abs(frequencies - center) <= max(12.0, center * 0.025)
                 pitch_energy[pitch] = np.sqrt(
