@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 import threading
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -239,6 +240,23 @@ def _basic_pitch_evidence(audio_path: Path) -> list[NoteEvidence]:
             ))
     return notes
 
+
+
+def _write_backend_traceback(backend: str, details: str) -> Path | None:
+    """Persist full backend tracebacks for packaged Windows support diagnostics."""
+    try:
+        if os.name == "nt":
+            base = Path(os.getenv("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        else:
+            base = Path.home() / ".local" / "share"
+        log_dir = base / "GIA CAT LINH" / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        safe_name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in backend)
+        log_path = log_dir / f"{safe_name}_latest.log"
+        log_path.write_text(details, encoding="utf-8")
+        return log_path
+    except OSError:
+        return None
 
 
 _TRANSKUN_MODELS: dict[str, object] = {}
@@ -732,7 +750,16 @@ def _ensemble_evidence(
         except TranscriptionCancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
-            failures.append(f"{name}: {type(exc).__name__}: {exc}")
+            # The packaged GUI previously showed only the exception summary,
+            # hiding the exact third-party call that failed. Keep a full trace
+            # beside the user's local app data so compatibility bugs can be
+            # fixed precisely without asking for a multi-gigabyte reinstall.
+            trace_text = traceback.format_exc()
+            log_path = _write_backend_traceback(name, trace_text)
+            detail = f"{name}: {type(exc).__name__}: {exc}"
+            if log_path is not None:
+                detail += f" (log: {log_path})"
+            failures.append(detail)
         finally:
             _release_ensemble_model_memory(name)
             if progress_callback is not None:

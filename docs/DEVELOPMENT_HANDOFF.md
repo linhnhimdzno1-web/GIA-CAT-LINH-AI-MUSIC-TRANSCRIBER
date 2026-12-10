@@ -292,3 +292,12 @@ Historical validation bug to keep in mind:
 - This directly addresses the identified GUI-stream failure mode; the fix still requires a fresh portable build and a real first-run download test on Windows.
 - The Transkun `resample(..., antialias=...)` TypeError is a separate unresolved runtime compatibility failure. The current UI only displays the exception summary, not its traceback, so no safe code-level correction is claimed yet. Next engineering gate is to capture the complete traceback from the packaged runtime and patch the exact incompatible call rather than guessing or silently skipping Transkun.
 - Do not treat the previous artifact as repaired. Build a new artifact from the updated source and verify YourMT3 checkpoint download + Transkun inference before asking the user to retest.
+
+
+# Lightweight patch implementation — 2026-12-10
+
+- Windows workflow now packages a delta ZIP containing only the rebuilt main executable, a guarded `APPLY_UPDATE.bat`, and instructions. It does not include or overwrite the large `_internal` AI dependency folder.
+- Applying the patch keeps the previous executable as `.bak`; on a failed replacement it attempts rollback.
+- Backend failures now write full tracebacks to `%LOCALAPPDATA%\\GIA CAT LINH\\logs\\<backend>_latest.log` on Windows. This will expose the exact Transkun source line behind the `antialias` TypeError.
+- YourMT3 first-run checkpoint GUI stream mitigation is already in source. The Transkun compatibility issue remains open pending full traceback; do not silently skip that model or claim it fixed.
+- User should retain the existing ~3 GB portable folder. The intended update download is the small delta ZIP only.

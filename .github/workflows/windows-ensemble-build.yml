@@ -63,6 +63,61 @@ jobs:
           }
 
           Stop-Process -Id $app.Id -Force
+      - name: Package lightweight in-place update
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/GIA_CAT_LINH_AI_MUSIC_STUDIO/GIA_CAT_LINH_AI_MUSIC_STUDIO.exe").Path
+          $patch = Join-Path $env:RUNNER_TEMP "gcl-delta-patch"
+          New-Item -ItemType Directory -Force -Path $patch | Out-Null
+          Copy-Item $exe (Join-Path $patch "GIA_CAT_LINH_AI_MUSIC_STUDIO.exe.new")
+          @'
+          @echo off
+          setlocal
+          set "APP=GIA_CAT_LINH_AI_MUSIC_STUDIO.exe"
+          if not exist "_internal" (
+            echo Khong tim thay thu muc _internal. Hay giai nen patch vao thu muc goc cua ung dung.
+            pause
+            exit /b 2
+          )
+          if not exist "%APP%.new" (
+            echo Khong tim thay file cap nhat %APP%.new.
+            pause
+            exit /b 3
+          )
+          taskkill /IM "%APP%" /T /F >nul 2>nul
+          if exist "%APP%.bak" del /f /q "%APP%.bak"
+          move "%APP%" "%APP%.bak" >nul
+          if errorlevel 1 (
+            echo Khong the sao luu EXE cu. Khong co thay doi nao duoc ap dung.
+            pause
+            exit /b 4
+          )
+          move "%APP%.new" "%APP%" >nul
+          if errorlevel 1 (
+            move "%APP%.bak" "%APP%" >nul
+            echo Cap nhat that bai; da khoi phuc EXE cu.
+            pause
+            exit /b 5
+          )
+          echo Cap nhat thanh cong. Ban cu duoc giu tai %APP%.bak
+          pause
+          '@ | Set-Content -Encoding ASCII (Join-Path $patch "APPLY_UPDATE.bat")
+          @'
+          GIA CAT LINH - LIGHTWEIGHT UPDATE
+          1. Close the Studio.
+          2. Extract these two files into the EXISTING application root, beside the _internal folder.
+          3. Run APPLY_UPDATE.bat.
+          4. The old executable is retained as .bak for rollback.
+          Do not delete or replace _internal; it contains the large AI runtimes and model resources.
+          '@ | Set-Content -Encoding UTF8 (Join-Path $patch "README_UPDATE.txt")
+          Compress-Archive -Path (Join-Path $patch "*") -DestinationPath "GIA-CAT-LINH-LIGHTWEIGHT-UPDATE.zip" -Force
+      - name: Upload lightweight update package
+        uses: actions/upload-artifact@v4
+        with:
+          name: GIA-CAT-LINH-LIGHTWEIGHT-UPDATE
+          path: GIA-CAT-LINH-LIGHTWEIGHT-UPDATE.zip
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload Ensemble AI portable application folder
         uses: actions/upload-artifact@v4
         with:

@@ -107,3 +107,12 @@ Target PC: Windows 11, GTX 1660 Ti 6 GB VRAM, Intel Xeon E3-1270 v3, 16 GB DDR3.
 - This directly addresses the identified GUI-stream failure mode; the fix still requires a fresh portable build and a real first-run download test on Windows.
 - The Transkun `resample(..., antialias=...)` TypeError is a separate unresolved runtime compatibility failure. The current UI only displays the exception summary, not its traceback, so no safe code-level correction is claimed yet. Next engineering gate is to capture the complete traceback from the packaged runtime and patch the exact incompatible call rather than guessing or silently skipping Transkun.
 - Do not treat the previous artifact as repaired. Build a new artifact from the updated source and verify YourMT3 checkpoint download + Transkun inference before asking the user to retest.
+
+
+## Lightweight patch delivery — 2026-12-10
+
+- The existing Windows build is PyInstaller one-folder. A delta package is being added that replaces only the main Studio executable and preserves the existing `_internal` folder, including the large AI runtimes and bundled model resources.
+- The patcher checks for the expected app folder, closes the Studio, backs up the old executable, installs the new executable, and rolls back if replacement fails.
+- The current source now records full Python tracebacks for failed AI backends under `%LOCALAPPDATA%\\GIA CAT LINH\\logs` (Windows) instead of surfacing only one-line exception text. This is needed to identify the exact Transkun `antialias` call before making a safe compatibility change.
+- YourMT3 GUI download-stream mitigation is included from commit `d440f20`.
+- Do not claim Transkun fixed until the new packaged runtime is tested and the precise failing call is identified. Do not ask the user to download the full multi-gigabyte artifact again.
