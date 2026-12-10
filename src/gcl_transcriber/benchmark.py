@@ -26,7 +26,10 @@ from statistics import mean
 from typing import Any
 
 from gcl_transcriber.fusion_calibration import derive_fusion_weights
-from gcl_transcriber.reference_eval import estimate_audio_midi_alignment, evaluate_midi_notes
+from gcl_transcriber.reference_eval import (
+    estimate_audio_midi_alignment,
+    evaluate_midi_notes,
+)
 from gcl_transcriber.transcription import transcribe_audio
 
 
