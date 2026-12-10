@@ -50,6 +50,9 @@ def test_quality_report_writes_note_level_provenance(tmp_path):
 
     payload = json.loads(sidecar.read_text(encoding="utf-8"))
     assert sidecar.name == "song.analysis.json"
+    assert payload["output_midi"]["sha256"]
+    assert "basic-pitch" in payload["transcription"]["package_versions"]
+    assert len(payload["note_evidence_ledger"]["exported_midi_events"]) == 2
     assert payload["midi_quality"]["peak_polyphony"] == 2
     assert payload["midi_quality"]["long_note_count_over_2_seconds"] == 1
     ledger = payload["note_evidence_ledger"]["fused_model_events"][0]
