@@ -16,6 +16,8 @@ Manifest format:
 Audio and reference paths are resolved relative to the manifest file. If either
 alignment field is missing, the script estimates it from audio/reference chroma.
 """
+
+# ruff: noqa: I001
 from __future__ import annotations
 
 import argparse
