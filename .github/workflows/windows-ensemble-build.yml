@@ -3,7 +3,7 @@ name: Windows Ensemble Desktop Build
 on:
   workflow_dispatch:
   push:
-    branches: [development]
+    branches: [development, "feature/**"]
     paths:
       - "src/**"
       - "pyproject.toml"
@@ -25,17 +25,17 @@ jobs:
       - name: Install all three AI backends
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[ai,piano,multitrack,desktop]"
+          python -m pip install -e ".[ai,piano,multitrack,desktop,separation]"
           python -m pip install torch==2.5.1+cu124 torchaudio==2.5.1+cu124 torchvision==0.20.1+cu124 --index-url https://download.pytorch.org/whl/cu124
           python -m pip check
           python -m pip install pyinstaller pillow
           python scripts/build_icon.py
       - name: Verify specialist model packages and Transkun resources
         run: |
-          python -c "import importlib.util, pathlib, torch; assert importlib.util.find_spec('basic_pitch'); assert importlib.util.find_spec('transkun'); assert importlib.util.find_spec('mt3_infer'); import transkun; p=pathlib.Path(transkun.__file__).parent/'pretrained'; assert (p/'2.0.pt').is_file() and (p/'2.0.conf').is_file(); print('All three model packages present; torch', torch.__version__)"
+          python -c "import importlib.util, pathlib, torch; assert importlib.util.find_spec('basic_pitch'); assert importlib.util.find_spec('transkun'); assert importlib.util.find_spec('mt3_infer'); assert importlib.util.find_spec('demucs'); import transkun; p=pathlib.Path(transkun.__file__).parent/'pretrained'; assert (p/'2.0.pt').is_file() and (p/'2.0.conf').is_file(); print('All three model packages present; torch', torch.__version__)"
       - name: Build full Ensemble Windows application
         run: |
-          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_STUDIO --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg --collect-all torch --collect-all torchaudio --collect-all transkun --collect-all mt3_infer --collect-all transformers --collect-all moduleconf --collect-all pydub --collect-all soxr --collect-all PySide6 --collect-all shiboken6 --copy-metadata transkun --copy-metadata transformers run_studio.py
+          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_STUDIO --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg --collect-all torch --collect-all torchaudio --collect-all transkun --collect-all mt3_infer --collect-all transformers --collect-all demucs --collect-all moduleconf --collect-all pydub --collect-all soxr --collect-all PySide6 --collect-all shiboken6 --copy-metadata transkun --copy-metadata transformers run_studio.py
       - name: Smoke test packaged GUI startup and model-enabled build
         shell: pwsh
         run: |
