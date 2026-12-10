@@ -812,4 +812,4 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
     assert {note.pitch for note in fused} >= {60, 74}
     assert backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert any("Vocal stem đóng góp" in warning for warning in warnings)
-    assert "vocal_lead" in released
+    assert released.count("basic_pitch") == 2
