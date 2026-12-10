@@ -1,3 +1,15 @@
+# CURRENT VERIFIED STATUS — 2026-12-10
+
+- Active working branch: `feature/ai-remake-intelligence`; PR #8 remains Draft and unmerged.
+- Product boundary: standalone MP3/WAV-to-piano-MIDI Studio; do not modify NARAKA MIDI MASTER.
+- Architecture cleanup applied: duplicate Tkinter workbench removed; Qt Studio now imports Windows playback from `playback.py`; tagged release workflow now installs and packages the same three-model backend set as the Ensemble Studio workflow.
+- A regression test had an incorrect expected sort order. The selector sorts by onset then pitch; the assertion has been corrected. Previous CI run failed only this test (210 passed, 1 failed); fresh CI for the corrected cleanup commit is not yet confirmed green.
+- Latest full Windows build is still installing the three AI backends. No new portable artifact has been verified.
+- Added `docs/ARCHITECTURE_RESET.md` with keep/rewrite/quarantine decisions and acceptance gates.
+- Do not call the app complete. Next: get clean CI on one final head, finish Windows package/smoke tests, then run the full three-model pipeline against the committed Dữ thiên tề MP3 and review musical quality. A reference-backed score requires a trustworthy aligned reference MIDI.
+
+---
+
 # Current Project Status
 
 Last checked: 2026-12-09  
