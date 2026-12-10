@@ -189,7 +189,7 @@ Project license selection is pending. Basic Pitch and any future models/datasets
 
 ## Qt AI Music Studio (new desktop workspace)
 
-The current desktop product direction is the PySide6 Studio workspace, while the previous Tkinter interface remains available as a legacy fallback.
+The PySide6 Studio is the single supported desktop interface. The duplicate Tkinter workbench has been removed; audio/MIDI preview transport lives in a UI-independent Windows playback module.
 
 Install the desktop dependencies and launch from a source checkout:
 
