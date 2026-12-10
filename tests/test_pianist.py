@@ -304,3 +304,16 @@ def test_crisp_articulation_never_extends_a_short_source_note():
     assert refined[0].start == note.start
     assert refined[0].end <= note.end
     assert refined[0].end > refined[0].start
+
+
+def test_note_validation_rejects_non_finite_timing_and_invalid_salience():
+    import pytest
+
+    from gcl_transcriber.pianist import _validate_note
+
+    with pytest.raises(ValueError, match="interval"):
+        _validate_note(NoteEvidence(60, float("nan"), 1.0))
+    with pytest.raises(ValueError, match="interval"):
+        _validate_note(NoteEvidence(60, 0.0, float("inf")))
+    with pytest.raises(ValueError, match="salience"):
+        _validate_note(NoteEvidence(60, 0.0, 0.5, salience=1.5))
