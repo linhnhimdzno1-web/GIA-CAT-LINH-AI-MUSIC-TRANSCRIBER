@@ -267,3 +267,25 @@ The first consolidated implementation pass has now landed on `feature/ai-remake-
 - [ ] Compare at least one aligned reference MIDI and listen to the result. Unit tests do not demonstrate musical quality.
 
 **No release-quality claim is made until the final current-head CI and Windows artifact are verified.** Do not send an older Windows build as a replacement.
+
+## 12. Experimental idea — Zither-style repeated-note articulation (2026-12-10)
+
+**Status: research / gated experiment only. Not enabled in the default arrangement.**
+
+The user suggested that passages with audible echo or a lingering, plucked-string-like decay might sometimes be better represented by several re-articulations of the same pitch, similar to repeated đàn tranh plucks. This is musically plausible in selected passages, but echo/reverb alone is not evidence of repeated physical attacks.
+
+### Proposed decision logic
+
+- Separate the concepts of a new attack, a sustained source tone, acoustic decay/reverb and a true echo repeat. Do not convert every echo reflection into a MIDI note-on.
+- Require attack evidence (for example, a fresh broadband/transient rise or renewed pitch-specific energy) before generating a repeated note.
+- Check consistency with the beat/phrase and nearby notes; avoid a fixed-rate tremolo pattern unless the source actually supports it.
+- Preserve the original note as a sustain when the signal decays smoothly without a fresh attack.
+- Keep the feature opt-in/experimental until listening and reference-backed tests demonstrate improvement. When confidence is low, retain the existing articulation unchanged.
+- Repeated notes must have non-overlapping same-pitch MIDI gates, sensible velocity variation, and no artificial density increase that masks the melody.
+
+### Evaluation before adoption
+
+Create paired renders (baseline vs. experimental) on exposed plucked-string passages, reverberant piano, vocal echo and sustained legato examples. Compare onset precision, false repeated-note rate, note density, phrase readability and blind listening preference. A change is accepted only if it improves the intended plucked-string impression without damaging sustained notes or creating machine-gun repetition.
+
+**Decision:** keep as a candidate articulation module named *Zither Articulation Intelligence*; do not activate it by default and do not treat echo as a trigger by itself.
+
