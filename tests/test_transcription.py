@@ -785,8 +785,8 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
 
     full_mix_calls = []
     released = []
-    primary = [NoteEvidence(60, 0.2, 0.6, confidence=0.95, salience=0.95)]
-    support = [NoteEvidence(60, 0.21, 0.59, confidence=0.9, salience=0.9)]
+    primary = [NoteEvidence(48, 0.2, 0.6, confidence=0.95, salience=0.95)]
+    support = [NoteEvidence(48, 0.21, 0.59, confidence=0.9, salience=0.9)]
     lead = [NoteEvidence(74, 0.8, 1.0, confidence=0.96, salience=0.95)]
 
     def yourmt3(path):
@@ -813,7 +813,7 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
 
     assert all(path == source for name, path in full_mix_calls if name != "basic_pitch" or path != vocal)
     assert ("basic_pitch", vocal) in full_mix_calls
-    assert {note.pitch for note in fused} >= {60, 74}
+    assert {note.pitch for note in fused} >= {48, 74}
     assert backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert any("Vocal stem đóng góp" in warning for warning in warnings)
     assert released.count("basic_pitch") == 2
