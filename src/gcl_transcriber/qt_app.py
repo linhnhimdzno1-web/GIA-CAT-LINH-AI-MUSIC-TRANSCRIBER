@@ -827,6 +827,8 @@ class StudioWindow(QMainWindow):
         label = self.model_status_labels.get(model)
         if label is not None and state in labels:
             message, color = labels[state]
+            if model == "yourmt3" and state == "running":
+                message = "Đang tải / nạp checkpoint (lần đầu có thể lâu)"
             label.setText(label.text().splitlines()[0] + "\n" + message)
             label.setStyleSheet(f"color:{color};")
 
