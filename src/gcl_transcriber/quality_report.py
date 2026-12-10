@@ -36,24 +36,94 @@ def _polyphony_peak(notes: list[pretty_midi.Note]) -> int:
     return peak
 
 
+def _polyphony_area(notes: list[pretty_midi.Note]) -> float:
+    """Integrate active-note count over time (note-seconds)."""
+    events = []
+    for note in notes:
+        events.extend(((note.start, 1), (note.end, -1)))
+    events.sort(key=lambda item: (item[0], item[1]))
+    active = 0
+    previous = 0.0
+    area = 0.0
+    for timestamp, delta in events:
+        area += active * max(0.0, timestamp - previous)
+        active += delta
+        previous = timestamp
+    return area
+
+
+def _pedal_metrics(midi: pretty_midi.PrettyMIDI) -> dict[str, Any]:
+    events = sorted(
+        (event.time, event.value >= 64)
+        for track in midi.instruments
+        for event in track.control_changes
+        if event.number == 64
+    )
+    down_times: list[float] = []
+    durations: list[float] = []
+    down = False
+    start = 0.0
+    for timestamp, is_down in events:
+        if is_down and not down:
+            down, start = True, timestamp
+            down_times.append(timestamp)
+        elif not is_down and down:
+            durations.append(max(0.0, timestamp - start))
+            down = False
+    return {
+        "pedal_down_events": len(down_times),
+        "completed_pedal_durations_seconds": len(durations),
+        "median_pedal_duration_seconds": round(median(durations), 4) if durations else None,
+        "longest_pedal_duration_seconds": round(max(durations), 4) if durations else None,
+        "ends_released": not down,
+    }
+
+
 def summarize_midi_quality(midi: pretty_midi.PrettyMIDI) -> dict[str, Any]:
-    """Return objective structural/articulation measurements, not a beauty score."""
+    """Return reproducible structural measurements, never a subjective beauty score."""
     notes = [note for track in midi.instruments for note in track.notes]
     duration = max((note.end for note in notes), default=0.0)
     lengths = [max(0.0, note.end - note.start) for note in notes]
-    long_notes = sum(length > 2.0 for length in lengths)
+    velocities = [note.velocity for note in notes]
     pitch_values = [note.pitch for note in notes]
+    short_notes = sum(length <= 0.045 for length in lengths)
+    long_notes = sum(length > 2.0 for length in lengths)
+    velocity_mean = sum(velocities) / len(velocities) if velocities else None
+    velocity_std = (
+        (sum((value - velocity_mean) ** 2 for value in velocities) / len(velocities)) ** 0.5
+        if velocities else None
+    )
     return {
         "note_count": len(notes),
         "duration_seconds": round(duration, 4),
         "notes_per_second": round(len(notes) / duration, 4) if duration else 0.0,
         "median_note_duration_seconds": round(median(lengths), 4) if lengths else None,
+        "short_note_count_at_or_below_45ms": short_notes,
         "long_note_count_over_2_seconds": long_notes,
         "long_note_ratio": round(long_notes / len(notes), 4) if notes else 0.0,
         "peak_polyphony": _polyphony_peak(notes),
+        "time_weighted_average_polyphony": round(_polyphony_area(notes) / duration, 4) if duration else 0.0,
+        "velocity_min": min(velocities) if velocities else None,
+        "velocity_max": max(velocities) if velocities else None,
+        "velocity_mean": round(velocity_mean, 3) if velocity_mean is not None else None,
+        "velocity_population_std": round(velocity_std, 3) if velocity_std is not None else None,
         "pitch_min": min(pitch_values) if pitch_values else None,
         "pitch_max": max(pitch_values) if pitch_values else None,
         "track_count": len(midi.instruments),
+        "pedal": _pedal_metrics(midi),
+        "track_metrics": [
+            {
+                "track_name": track.name,
+                "note_count": len(track.notes),
+                "pitch_min": min((note.pitch for note in track.notes), default=None),
+                "pitch_max": max((note.pitch for note in track.notes), default=None),
+                "velocity_mean": round(
+                    sum(note.velocity for note in track.notes) / len(track.notes), 3
+                ) if track.notes else None,
+                "peak_polyphony": _polyphony_peak(track.notes),
+            }
+            for track in midi.instruments
+        ],
     }
 
 
