@@ -862,3 +862,12 @@ def test_vocal_separation_gate_skips_if_primary_model_is_missing():
     assert _should_run_vocal_separation([
         ("basic_pitch", evidence), ("transkun", evidence)
     ]) is False
+
+
+
+def test_transcription_does_not_infer_chords_by_default():
+    import inspect
+
+    from gcl_transcriber.transcription import transcribe_audio
+
+    assert inspect.signature(transcribe_audio).parameters["use_chords"].default is False
