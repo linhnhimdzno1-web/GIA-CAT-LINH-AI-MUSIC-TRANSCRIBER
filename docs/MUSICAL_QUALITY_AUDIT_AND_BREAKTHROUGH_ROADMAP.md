@@ -1,0 +1,189 @@
+# Musical Quality Audit & Breakthrough Roadmap
+
+**Audit date:** 2026-12-10  
+**Branch reviewed:** `feature/ai-remake-intelligence`  
+**Reviewed head:** `053881944e9700ca2562c13289dd38dc40bca894`  
+**Pull request:** #8 (Draft; base `development`)  
+**Scope:** AI Music Transcriber only. This document does not apply to NARAKA MIDI MASTER.
+
+## 1. Executive assessment
+
+The project has moved beyond a minimal MP3-to-MIDI prototype. It now has a meaningful system architecture: three-model transcription evidence, a pianist-oriented reduction layer, explainable music-analysis modules, an editable desktop studio, MIDI round-trip validation, and experimental source/AI-remake analysis.
+
+The biggest remaining risk is no longer the lack of another model. It is the lack of a repeatable, reference-backed evaluation loop that proves each engineering change improves the musical result.
+
+**Current product claim:** an actively developed local-first pianist-minded transcription workbench.  
+**Not yet a valid claim:** studio-grade transcription, production-ready Windows release, or consistently professional piano arrangement.
+
+## 2. What has been built
+
+### Audio and transcription
+- Local audio import and normalization for common audio formats.
+- A strict collaborative ensemble: YourMT3+, Basic Pitch and TransKun V2 analyze the same full mix; their note evidence is fused into one result.
+- Conservative evidence reduction rather than blindly unioning every model event.
+- Optional Demucs vocal/accompaniment separation. The full-mix models remain the primary path; Basic Pitch evidence from the separated vocal stem is supplemental and conservatively gated.
+- Sequential model execution and memory-management measures intended to reduce pressure on the 6 GB VRAM reference GPU.
+- MIDI save/reopen validation for event-bearing tracks and note pitch, velocity and timing.
+
+### Music intelligence and arrangement
+- Shared beat-grid, tempo and meter hypotheses, with conservative onset stabilization.
+- Key/chord hypotheses, bass-supported inversion hints and confidence alternatives.
+- Phrase and repeated-motif analysis.
+- Candidate section-boundary and section-similarity analysis.
+- Voice-leading diagnostics for crowded voicings, large leaps and parallel intervals.
+- A Pianist Intelligence reduction layer that prioritizes salient events, supports density profiles, routes lower notes toward the left hand and keeps inferred accompaniment separate from source-derived evidence.
+- An explicitly source-faithful arrangement target: preserve the song from intro to ending; do not invent fills, extra climax notes or an artificial outro.
+
+### Desktop product
+- Branded Windows desktop GUI, source audio and MIDI preview, analysis report and Piano Roll.
+- Piano Roll editing: create, move, transpose and delete notes, adjust duration/velocity, undo/redo and verified save.
+- Waveform timeline with seek/playhead synchronization.
+- Portable `.gclproj` sessions.
+- Release update checker, SHA-256 verification and staged update/rollback support.
+
+### Experimental AI remake branch
+- Shared audio fingerprinting for tempo, chroma/key, sections and lead-melody contour.
+- Candidate identity gate that compares source and remake and rejects melody/structure drift.
+- Local ACE-Step provider adapter and adaptive cover-strength sweep.
+- This remains experimental and separate from the default transcription path. No live ACE-Step generation or real-song A/B/C evaluation is claimed by this audit.
+
+## 3. Verification snapshot and limits
+
+- Latest Python CI for reviewed head: run `48492292232`, completed successfully.
+- The latest recorded test result is 163 passing tests on Python 3.10 and 3.11; Ruff passed.
+- Windows Ensemble Desktop Build run `48491969291` was still in progress at audit time, at the PyInstaller packaging step. No artifact was present in that run at the time of inspection.
+- The Windows build was started from parent commit `1a2dae7`; reviewed head `0538819` only changes import ordering in a test file, not application code.
+- Unit tests and GUI startup smoke tests do not establish transcription quality on real music.
+- No controlled listening test or note-level evaluation of the current three-model output against aligned reference MIDI has been completed as part of this audit.
+- Demucs adapter tests are mocked; they do not prove real Demucs inference, separation quality or VRAM behavior on the reference PC.
+- A passing remake fingerprint gate is necessary but not sufficient evidence that a generated candidate preserves the song.
+
+## 4. Main technical risks
+
+1. **No reliable quality feedback loop.** Without a stable benchmark corpus and metrics, model weights, thresholds and arrangement changes cannot be judged objectively.
+2. **Fixed ensemble weighting may be miscalibrated.** YourMT3 is currently treated as the full-mix anchor, with fixed source weights. This is a useful starting point, not proof that the anchor or weights are best across genres.
+3. **Source separation is only auxiliary.** The vocal stem currently adds conservative lead evidence; the complete ensemble is not yet independently comparing a vocal-focused pass and an accompaniment-focused pass.
+4. **Strict ensemble failure behavior is safe but brittle.** Requiring all three models avoids silently pretending a partial result is the full ensemble, but the application must clearly identify which model failed and preserve diagnostics.
+5. **Articulation needs explicit quality control.** A technically correct pitch sequence can still sound poor when note tails are too long, repeated notes overlap, attacks are late, or sustain-pedal behavior is confused with MIDI note duration.
+6. **Musical analysis is mostly diagnostic.** Key, chord, phrase, section and voice-leading reports must be evaluated against real examples before they are allowed to rewrite detected notes automatically.
+7. **Windows packaging and real-device inference remain release gates.** A successful Python CI run is not the same as a successful packaged end-to-end conversion on the minimum hardware.
+
+## 5. New initiatives, in priority order
+
+### P0 — Build a Musical Benchmark Harness (highest priority)
+
+Create a small, versioned private/local benchmark set with diverse material:
+- exposed piano or keyboard;
+- vocal-led music with reverb/echo;
+- dense accompaniment;
+- fast rhythmic passages and repeated notes;
+- at least one song with a trustworthy aligned reference MIDI per evaluation batch.
+
+For each song, store audio hash, reference MIDI hash, alignment offset/scale, evaluated sections, model versions and analysis settings. Keep copyrighted/user audio out of the public repository unless explicitly authorized.
+
+Evaluate each model independently and the fused result using:
+- note precision, recall and F1 with pitch-aware onset matching;
+- onset and offset error, note-duration error and velocity error;
+- melody contour agreement and phrase coverage;
+- beat/onset drift and section coverage;
+- false-note density, duplicated notes and excessive polyphony;
+- playable piano range and hand/voice-crossing diagnostics.
+
+Add a regression report comparing the current baseline with every candidate change. Do not accept an algorithm change merely because its unit tests pass.
+
+### P1 — Add a Note Evidence Ledger
+
+Give every proposed MIDI note traceable evidence:
+- originating model(s) and source stem;
+- onset/duration/pitch estimates from each source;
+- confidence and salience values;
+- which evidence corroborated or disagreed;
+- why the event was retained, merged, shortened or rejected.
+
+Calibrate source reliability from the benchmark results rather than assuming fixed weights are universally correct. Keep model disagreement visible in the report/Piano Roll. Do not allow any one model to become unquestioned ground truth without benchmark evidence.
+
+### P2 — Make separation adaptive and role-aware
+
+Keep the full-mix ensemble as the control path. Detect when vocal dominance, echo, masking or low lead confidence justifies extra analysis. Only then run the more expensive separated-stem pass.
+
+Use:
+- vocal stem primarily for lead-melody evidence;
+- accompaniment stem for bass, harmony and instrumental evidence;
+- full mix as the alignment and identity reference.
+
+Run specialist stem inference only where it is likely to add evidence. Fuse it with the same provenance-aware event system; never concatenate stem outputs blindly. Measure separation leakage and the added runtime/VRAM cost.
+
+### P3 — Create a dedicated Articulation and Note-Length Engine
+
+Treat pitch detection and note articulation as separate problems. Estimate note ends from model offsets, local energy/envelope changes, repeated-pitch attacks, phrase context and sustain-pedal evidence.
+
+Rules:
+- avoid unnecessarily long note tails;
+- prevent same-pitch retriggers from merging into one sustained note;
+- do not shorten every note to a fixed duration;
+- preserve legato where the performance supports it;
+- represent sustain pedal separately instead of baking all reverb into long MIDI notes;
+- use rhythm-grid snapping only when the measured onset is already near a plausible grid point.
+
+Add articulation profiles such as clean/staccato, balanced and legato, but make the default crisp and controlled rather than uniformly short.
+
+### P4 — Make the default piano reduction intentionally sparse
+
+The default arrangement should favor two clear musical roles:
+- **Right hand:** lead melody, with only essential nearby harmony.
+- **Left hand:** bass anchors and selective chord support.
+
+Do not create dense inner voices by default. Add inner-voice material only when evidence is strong and it improves harmonic continuity. Use a per-bar density budget and melody-priority rules so accompaniment cannot mask the lead. Keep uncertain inferred notes distinguishable from notes supported by the audio.
+
+### P5 — Add a visible quality and uncertainty report
+
+At the end of each conversion, report:
+- which models ran and whether each succeeded;
+- whether source separation was used;
+- confidence and disagreement by section;
+- likely missed notes, false-note clusters and rhythm instability;
+- excessive note length, overlap and density warnings;
+- whether the MIDI passed structural round-trip checks;
+- whether a reference-MIDI benchmark is available.
+
+The report must distinguish measured facts from heuristic suggestions. A clean-looking score must not be presented as proof of a high-quality transcription.
+
+### P6 — Complete a real Windows end-to-end release gate
+
+On the minimum reference PC (Xeon E3-1270 v3-class CPU, 16 GB RAM, GTX 1660 Ti 6 GB VRAM):
+1. install/unzip the portable package;
+2. open the GUI and import a real MP3/WAV;
+3. execute the complete three-model ensemble;
+4. verify memory use, progress, failure messages and cancellation/recovery;
+5. edit a note in Piano Roll;
+6. export, reopen and compare the MIDI events;
+7. listen to the source and exported MIDI;
+8. capture a reproducible report and package hashes.
+
+Run a separate benchmark on stronger hardware to verify that automatic scaling improves throughput without changing musical correctness.
+
+### P7 — Keep AI Remake experimental until the baseline wins
+
+The ACE-Step branch can become a useful optional rescue route for difficult source recordings, but it must not replace original-audio transcription by default. First prove that the candidate gate correctly rejects altered melodies and section drift on real songs. A generated recording is never ground truth for the original.
+
+## 6. Recommended execution sequence
+
+1. Freeze a known-good code baseline and finish the Windows package smoke test.
+2. Build the benchmark harness and evaluate the current three models separately and fused.
+3. Use the benchmark to recalibrate fusion and add the Note Evidence Ledger.
+4. Improve articulation and the sparse two-role piano reduction.
+5. Add adaptive stem analysis and visible uncertainty reporting.
+6. Complete end-to-end Windows testing and only then consider merging/releasing.
+7. Resume AI Remake experiments after the source-faithful pipeline has a measurable baseline.
+
+## 7. Definition of “first credible release”
+
+The first credible release is not defined by the number of AI models or features. It is defined by evidence that:
+- the portable app opens and converts a real song on the minimum hardware;
+- all three primary models contribute to one auditable result;
+- MIDI export survives reopen/round-trip validation;
+- reference-backed metrics are recorded and do not regress from the baseline;
+- lead melody remains recognizable, accompaniment is restrained, and note lengths sound controlled in listening review;
+- the application reports uncertainty and model failures honestly.
+
+**Core principle:** build a system that can prove why each note exists, not merely a system that can produce more notes.
