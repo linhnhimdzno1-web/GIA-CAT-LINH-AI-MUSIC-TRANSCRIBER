@@ -10,10 +10,10 @@ import hashlib
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
 
 
 @dataclass(frozen=True)
@@ -191,7 +191,7 @@ class DemucsVocalSeparator:
             source_duration = float(librosa.get_duration(path=str(source)))
             vocal_duration = float(librosa.get_duration(path=str(vocals)))
             accompaniment_duration = float(librosa.get_duration(path=str(accompaniment)))
-        except Exception as error:  # noqa: BLE001 - decoder errors must fail closed
+        except Exception as error:
             raise VocalSeparationError(f"Cannot validate separated stem audio: {error}") from error
         tolerance = max(1.0, source_duration * 0.03)
         if (
