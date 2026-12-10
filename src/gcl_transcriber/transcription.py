@@ -71,6 +71,12 @@ def _get_yourmt3_model(device: str):
     with _YOURMT3_MODEL_LOCK:
         model = _YOURMT3_MODELS.get(device)
         if model is None:
+            # The upstream YourMT3 checkpoint is stored as a Git-LFS object.
+            # Prepare it through Hugging Face's HTTPS API before calling
+            # mt3-infer so portable Windows users do not need Git/Git LFS.
+            from .yourmt3_checkpoint import ensure_yourmt3_checkpoint
+            ensure_yourmt3_checkpoint()
+
             from mt3_infer import load_model
 
             model = load_model("yourmt3", device=device)
