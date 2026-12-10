@@ -1293,11 +1293,8 @@ def main() -> None:
     )
     instance_lock = _acquire_instance_lock(app_data)
     if instance_lock is None:
-        QMessageBox.information(
-            None,
-            "GIA CAT LINH đang chạy",
-            "Một cửa sổ GIA CAT LINH đã mở. Hãy sử dụng cửa sổ hiện tại.",
-        )
+        # A second frozen executable can be launched accidentally by a child
+        # process. Exit silently so no second Studio/dialog window is created.
         return
     app.aboutToQuit.connect(instance_lock.unlock)
     bundle_root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
