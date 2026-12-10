@@ -1,5 +1,9 @@
 name: Windows Ensemble Desktop Build
 
+concurrency:
+  group: windows-ensemble-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
@@ -46,6 +50,18 @@ jobs:
           if ($app.HasExited) {
             throw "The packaged Ensemble AI desktop application exited during startup."
           }
+
+          # Start a second copy deliberately. It must exit immediately because
+          # the first Studio owns the QLockFile; it must not create another GUI.
+          $second = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 3
+          $second.Refresh()
+          if (-not $second.HasExited) {
+            Stop-Process -Id $second.Id -Force
+            Stop-Process -Id $app.Id -Force
+            throw "A second Studio process stayed open; single-instance guard failed."
+          }
+
           Stop-Process -Id $app.Id -Force
       - name: Upload Ensemble AI portable application folder
         uses: actions/upload-artifact@v4
