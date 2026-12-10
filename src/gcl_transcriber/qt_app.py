@@ -971,6 +971,11 @@ class StudioWindow(QMainWindow):
             f"{result.exported_notes:,} nốt xuất  •  {result.detected_chords} hợp âm  •  "
             f"{result.duration_seconds:.1f}s\n"
             + "\n".join(theory_lines + list(result.warnings))
+            + (
+                f"\nBáo cáo bằng chứng: {result.sidecar_path}"
+                if result.sidecar_path is not None else
+                "\nKhông tạo được báo cáo bằng chứng riêng."
+            )
         )
 
     def _analysis_failed(self, message: str) -> None:
