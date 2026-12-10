@@ -19,17 +19,30 @@ class YourMT3CheckpointError(RuntimeError):
     """The YourMT3 checkpoint could not be safely prepared for inference."""
 
 
+def _default_checkpoint_dir() -> Path:
+    """Use a writable per-user cache instead of the app install directory."""
+    configured = os.getenv("MT3_CHECKPOINT_DIR")
+    if configured:
+        return Path(configured).expanduser()
+    if os.name == "nt":
+        base = Path(os.getenv("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return base / "GIA CAT LINH" / "mt3_checkpoints"
+    return Path.home() / ".cache" / "gia-cat-linh" / "mt3_checkpoints"
+
+
 def _resolve_registry_checkpoint_path(checkpoint_path: str | Path) -> Path:
     path = Path(checkpoint_path).expanduser()
-    env_dir = os.getenv("MT3_CHECKPOINT_DIR")
-    if env_dir and not path.is_absolute():
-        base_dir = Path(env_dir).expanduser()
+    # Persist the selected cache path so the subsequent upstream load_model()
+    # resolves exactly the same location. This also keeps weights out of the
+    # portable installation folder and works with shortcuts launched elsewhere.
+    cache_dir = _default_checkpoint_dir()
+    os.environ.setdefault("MT3_CHECKPOINT_DIR", str(cache_dir))
+    if not path.is_absolute():
+        base_dir = Path(os.environ["MT3_CHECKPOINT_DIR"]).expanduser()
         try:
             path = base_dir / path.relative_to(".mt3_checkpoints")
         except ValueError:
             path = base_dir / path
-    elif not path.is_absolute():
-        path = Path.cwd() / path
     return path
 
 
