@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from gcl_transcriber.benchmark import _macro_average, run_benchmark
