@@ -6,10 +6,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypeVar
 
-import librosa
 import numpy as np
 import soundfile as sf
 
+from .audio import load_audio
 from .pianist import EvidenceContribution, NoteEvidence
 
 Result = TypeVar("Result")
@@ -113,12 +113,12 @@ def run_chunked_audio_model(
     if segment_seconds <= 0 or overlap_seconds < 0 or overlap_seconds >= segment_seconds:
         raise ValueError("Invalid audio chunk/overlap configuration.")
     source = Path(audio_path)
-    samples, sample_rate = librosa.load(
-        str(source), sr=None, mono=False, dtype=np.float32
-    )
+    audio = load_audio(source, sample_rate=22050)
+    samples = np.asarray(audio.samples, dtype=np.float32)
+    sample_rate = audio.sample_rate
     if samples.size == 0:
         raise ValueError("Audio contains no samples.")
-    total_samples = samples.shape[-1]
+    total_samples = samples.size
     duration = total_samples / sample_rate
     if duration <= chunk_threshold_seconds:
         if cancel_check is not None:
@@ -147,10 +147,7 @@ def run_chunked_audio_model(
                 # overlapping chunk than by a fresh model warm-up.
                 break
             chunk = samples[..., start_sample:end_sample]
-            if chunk.ndim == 1:
-                write_samples = chunk
-            else:
-                write_samples = np.asarray(chunk).T
+            write_samples = chunk
             chunk_path = Path(workspace) / f"chunk_{chunk_index:04d}.wav"
             sf.write(chunk_path, write_samples, sample_rate, subtype="PCM_16")
             notes, chunk_pedals, backend = runner(chunk_path)
