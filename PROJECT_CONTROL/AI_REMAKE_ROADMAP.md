@@ -8,9 +8,11 @@
 - [x] Add an opt-in CLI entry point for creating a separate remake candidate.
 - [x] Add mocked provider and CLI tests; verify source files are never overwritten.
 - [x] Add section-boundary alignment and lead-melody interval-contour quality gates with adversarial tests.
-- [ ] Complete CI for the provider adapter, CLI and expanded quality gates on Python 3.10 and 3.11.
+- [ ] Complete CI for the provider adapter, CLI, strict melody gate and adaptive candidate ranking on Python 3.10 and 3.11.
 - [x] Add a shared audio-to-fingerprint extractor for tempo, chroma/key, section boundaries, lead activity and phrase interval contour.
 - [ ] Validate extractor stability on real source/remake audio and tune its thresholds.
+- [x] Make lead-melody contour evidence mandatory on both source and candidate before a remake can pass the identity gate.
+- [x] Add a controlled multi-strength remake sweep using the same model/seed and select the highest-scoring candidate that passes all identity gates.
 - [ ] Run ACE-Step on the Dữ thiên tề sample and compare original vs De-Echo vs AI cover.
 - [ ] Integrate into the desktop Studio only after real-audio evidence demonstrates a measurable improvement.
 
@@ -22,6 +24,6 @@ The current adapter requires a separately running local ACE-Step API service. It
 
 ## Latest engineering note
 
-The quality gate now compares normalized section positions rather than merely counting sections. When lead-melody interval contours are supplied by the analyzer, it computes normalized edit similarity, penalizing changed intervals and inserted/deleted notes. If the source contour exists but the candidate contour is missing, the candidate is rejected instead of being silently treated as faithful.
+The quality gate compares normalized section positions and lead-melody interval contours. It now fails closed unless both source and candidate provide a usable melody contour; missing evidence cannot be treated as a successful remake. The key estimator also distinguishes uncertainty between major/minor modes at one tonic from ambiguity between different tonic pitch classes.
 
-This is a gate contract only: automatic melody-contour extraction and end-to-end audio feature wiring remain outstanding. A passing gate still requires listening review and MIDI-level validation.
+The adaptive experiment runner generates a controlled cover-strength sweep with the same model and seed, analyzes each candidate using a caller-supplied identical fingerprint function, records failures and scores in a JSON report, and selects only the highest-scoring candidate that passes every gate. If none pass, it returns no selected candidate. This is not yet connected to the desktop Studio and has not been validated on the real song because no local ACE-Step inference server is running here. A passing gate still requires listening review and MIDI-level validation.
