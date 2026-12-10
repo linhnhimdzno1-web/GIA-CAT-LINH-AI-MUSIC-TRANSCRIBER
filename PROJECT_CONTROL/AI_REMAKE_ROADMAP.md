@@ -9,7 +9,8 @@
 - [x] Add mocked provider and CLI tests; verify source files are never overwritten.
 - [x] Add section-boundary alignment and lead-melody interval-contour quality gates with adversarial tests.
 - [ ] Complete CI for the provider adapter, CLI and expanded quality gates on Python 3.10 and 3.11.
-- [ ] Implement a production melody/section feature extractor and wire it to both source and candidate analysis.
+- [x] Add a shared audio-to-fingerprint extractor for tempo, chroma/key, section boundaries, lead activity and phrase interval contour.
+- [ ] Validate extractor stability on real source/remake audio and tune its thresholds.
 - [ ] Run ACE-Step on the Dữ thiên tề sample and compare original vs De-Echo vs AI cover.
 - [ ] Integrate into the desktop Studio only after real-audio evidence demonstrates a measurable improvement.
 
