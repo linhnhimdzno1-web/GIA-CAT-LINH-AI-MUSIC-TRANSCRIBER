@@ -354,41 +354,42 @@ def refine_note_articulation(
         raise ValueError("mode must be crisp, balanced, or legato")
     if beat_seconds <= 0:
         raise ValueError("beat_seconds must be positive")
-    ordered = sorted(notes, key=lambda item: (item.pitch, item.start, item.end))
+    by_pitch: dict[int, list[NoteEvidence]] = {}
+    for note in notes:
+        by_pitch.setdefault(note.pitch, []).append(note)
+
     refined: list[NoteEvidence] = []
-    for index, note in enumerate(ordered):
-        end = note.end
-        for following in ordered[index + 1:]:
-            if following.pitch != note.pitch:
-                continue
-            if following.start >= end:
-                break
-            if following.start > note.start:
-                release_gap = max(0.012, min(0.025, beat_seconds * 0.04))
-                candidate_end = following.start - release_gap
-                if candidate_end >= note.start + 0.045:
-                    end = min(end, candidate_end)
-            break
-        duration = end - note.start
-        if mode == "crisp":
-            tail = min(0.045, beat_seconds * 0.08, duration * 0.12)
-        elif mode == "balanced":
-            tail = min(0.022, beat_seconds * 0.04, duration * 0.06)
-        else:
-            tail = 0.0
-        if duration - tail >= 0.045:
-            end -= tail
-        refined.append(
-            NoteEvidence(
-                pitch=note.pitch,
-                start=note.start,
-                end=max(note.start + 0.045, end),
-                confidence=note.confidence,
-                velocity=note.velocity,
-                salience=note.salience,
-                provenance=note.provenance,
+    for pitch_notes in by_pitch.values():
+        ordered = sorted(pitch_notes, key=lambda item: (item.start, item.end))
+        for index, note in enumerate(ordered):
+            end = note.end
+            if index + 1 < len(ordered):
+                following = ordered[index + 1]
+                if following.start < end:
+                    release_gap = max(0.012, min(0.025, beat_seconds * 0.04))
+                    candidate_end = following.start - release_gap
+                    if candidate_end >= note.start + 0.045:
+                        end = min(end, candidate_end)
+            duration = end - note.start
+            if mode == "crisp":
+                tail = min(0.045, beat_seconds * 0.08, duration * 0.12)
+            elif mode == "balanced":
+                tail = min(0.022, beat_seconds * 0.04, duration * 0.06)
+            else:
+                tail = 0.0
+            if duration - tail >= 0.045:
+                end -= tail
+            refined.append(
+                NoteEvidence(
+                    pitch=note.pitch,
+                    start=note.start,
+                    end=max(note.start + 0.045, end),
+                    confidence=note.confidence,
+                    velocity=note.velocity,
+                    salience=note.salience,
+                    provenance=note.provenance,
+                )
             )
-        )
     return sorted(refined, key=lambda item: (item.start, item.pitch))
 
 
