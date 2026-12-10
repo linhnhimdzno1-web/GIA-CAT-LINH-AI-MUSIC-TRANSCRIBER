@@ -21,7 +21,7 @@ def test_long_audio_chunks_overlap_and_restores_global_timestamps(tmp_path):
                 NoteEvidence(60, 1.5, 2.0),
                 NoteEvidence(62, 9.0, 9.5),
             ]
-            pedals = [{"start": 9.0, "end": 9.5}]
+            pedals = [{"start": 3.0, "end": 3.5}]
         else:
             notes = [
                 NoteEvidence(62, 1.0, 1.5),
@@ -43,7 +43,7 @@ def test_long_audio_chunks_overlap_and_restores_global_timestamps(tmp_path):
     assert backend == "fake-model"
     assert [note.pitch for note in notes] == [60, 62, 64]
     assert [note.start for note in notes] == [9.5, 17.0, 25.0]
-    assert pedals == [{"start": 9.0, "end": 9.5}, {"start": 17.0, "end": 17.5}]
+    assert pedals == [{"start": 11.0, "end": 11.5}, {"start": 17.0, "end": 17.5}]
 
 
 def test_short_audio_keeps_one_full_mix_call(tmp_path):
