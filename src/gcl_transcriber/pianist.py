@@ -671,6 +671,140 @@ def refine_note_articulation(
     return sorted(refined, key=lambda item: (item.start, item.pitch))
 
 
+
+@dataclass(frozen=True)
+class RearticulationCandidate:
+    """Audio-supported possible fresh attack inside a sustained note.
+
+    This is diagnostic evidence only. It must not split a MIDI note by itself.
+    """
+
+    time: float
+    confidence: float
+    harmonic_rise: float
+    spectral_flux: float
+
+
+def detect_plucked_reattack_candidates(
+    note: NoteEvidence,
+    audio_samples: np.ndarray,
+    *,
+    sample_rate: int = 22050,
+    min_spacing: float = 0.09,
+    minimum_attack_level: float = 0.42,
+) -> list[RearticulationCandidate]:
+    """Find conservative fresh-attack candidates inside one note.
+
+    A candidate needs both a renewed pitch-harmonic energy rise and a local
+    broadband spectral-flux peak. Smooth sustain/reverb decay is not enough.
+    Weak reflections below the initial attack-level gate are ignored.
+
+    This is an experimental analysis helper, not an automatic MIDI splitter:
+    strong echoes can still resemble attacks and require corroboration/listening.
+    """
+    _validate_note(note)
+    if sample_rate <= 0:
+        raise ValueError("sample_rate must be positive")
+    if min_spacing <= 0:
+        raise ValueError("min_spacing must be positive")
+    if not 0.0 < minimum_attack_level <= 1.0:
+        raise ValueError("minimum_attack_level must be in (0, 1]")
+
+    samples = np.asarray(audio_samples, dtype=np.float32).reshape(-1)
+    if samples.size < 2048 or not np.all(np.isfinite(samples)):
+        return []
+
+    n_fft = 2048
+    hop_length = 256
+    frames = np.lib.stride_tricks.sliding_window_view(samples, n_fft)[::hop_length]
+    spectrum = np.abs(
+        np.fft.rfft(
+            frames * np.hanning(n_fft).astype(np.float32),
+            axis=1,
+        )
+    )
+    frequencies = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate)
+    fundamental = 440.0 * (2.0 ** ((note.pitch - 69) / 12.0))
+    harmonic_band = np.zeros(frequencies.shape, dtype=bool)
+    for harmonic in (1, 2, 3):
+        center = fundamental * harmonic
+        harmonic_band |= (
+            np.abs(frequencies - center) <= max(12.0, center * 0.025)
+        )
+    if not np.any(harmonic_band):
+        return []
+
+    harmonic_energy = np.sqrt(
+        np.sum(np.square(spectrum[:, harmonic_band]), axis=1)
+    )
+    frame_times = (
+        np.arange(spectrum.shape[0], dtype=np.float64) * hop_length
+        + n_fft / 2
+    ) / sample_rate
+    spectral_flux = np.zeros(spectrum.shape[0], dtype=np.float64)
+    if spectrum.shape[0] > 1:
+        positive_change = np.maximum(np.diff(spectrum, axis=0), 0.0)
+        previous_energy = np.maximum(
+            np.sum(spectrum[:-1], axis=1), 1e-8
+        )
+        spectral_flux[1:] = np.sum(positive_change, axis=1) / previous_energy
+
+    note_frames = np.flatnonzero(
+        (frame_times >= note.start) & (frame_times < note.end)
+    )
+    if note_frames.size < 10:
+        return []
+    initial_frames = note_frames[
+        frame_times[note_frames] <= note.start + 0.14
+    ]
+    if initial_frames.size == 0:
+        initial_frames = note_frames[: min(4, note_frames.size)]
+    initial_peak = float(np.percentile(harmonic_energy[initial_frames], 90))
+    if initial_peak <= 1e-7:
+        return []
+
+    local_flux = spectral_flux[note_frames]
+    flux_median = float(np.median(local_flux))
+    flux_mad = float(np.median(np.abs(local_flux - flux_median)))
+    flux_gate = max(0.22, flux_median + 4.0 * flux_mad)
+    first_candidate_frame = int(
+        np.searchsorted(frame_times, note.start + min_spacing)
+    )
+    last_candidate_frame = int(np.searchsorted(frame_times, note.end - 0.045))
+    candidates: list[RearticulationCandidate] = []
+    last_time = -float("inf")
+
+    for frame in range(max(first_candidate_frame, 3), min(last_candidate_frame, len(frame_times) - 3)):
+        before = float(np.mean(harmonic_energy[frame - 3:frame]))
+        after = float(np.mean(harmonic_energy[frame:frame + 3]))
+        if after < initial_peak * minimum_attack_level:
+            continue
+        rise = after / max(before, initial_peak * 0.04)
+        flux = float(spectral_flux[frame])
+        if rise < 1.65 or flux < flux_gate:
+            continue
+        candidate_time = float(frame_times[frame])
+        if candidate_time - last_time < min_spacing:
+            continue
+        rise_score = min(1.0, max(0.0, (rise - 1.65) / 2.5))
+        flux_score = min(1.0, max(0.0, (flux - flux_gate) / max(flux_gate, 1e-6)))
+        level_score = min(1.0, after / initial_peak)
+        confidence = min(
+            0.95,
+            0.35 + 0.25 * rise_score + 0.20 * flux_score + 0.15 * level_score,
+        )
+        candidates.append(
+            RearticulationCandidate(
+                time=candidate_time,
+                confidence=confidence,
+                harmonic_rise=rise,
+                spectral_flux=flux,
+            )
+        )
+        last_time = candidate_time
+
+    return candidates
+
 def _expressive_velocity(
     velocity: int, start: float, beat_seconds: float, beats_per_bar: int
 ) -> int:
