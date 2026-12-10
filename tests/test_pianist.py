@@ -210,3 +210,85 @@ def test_default_piano_reduction_is_two_hand_and_crisp():
     assert len(midi.instruments) == 2
     assert midi.instruments[0].notes[0].end < 1.0
     assert midi.instruments[1].notes == []
+
+
+
+def test_piano_role_intelligence_assigns_coherent_melody_bass_and_inner_voices():
+    from gcl_transcriber.pianist import assign_piano_roles
+
+    notes = [
+        NoteEvidence(72, 0.0, 0.35, confidence=0.9, salience=0.9),
+        NoteEvidence(64, 0.0, 0.30, confidence=0.7, salience=0.7),
+        NoteEvidence(43, 0.0, 0.45, confidence=0.95, salience=0.95),
+        NoteEvidence(74, 0.5, 0.85, confidence=0.9, salience=0.9),
+        NoteEvidence(65, 0.5, 0.8, confidence=0.7, salience=0.7),
+        NoteEvidence(45, 0.5, 0.95, confidence=0.95, salience=0.95),
+        NoteEvidence(76, 1.0, 1.35, confidence=0.9, salience=0.9),
+        NoteEvidence(67, 1.0, 1.3, confidence=0.7, salience=0.7),
+        NoteEvidence(47, 1.0, 1.45, confidence=0.95, salience=0.95),
+    ]
+
+    tagged, report = assign_piano_roles(notes)
+
+    roles = {(note.pitch, round(note.start, 2)): note.role for note in tagged}
+    assert roles[(72, 0.0)] == "melody"
+    assert roles[(74, 0.5)] == "melody"
+    assert roles[(76, 1.0)] == "melody"
+    assert roles[(43, 0.0)] == "bass"
+    assert roles[(45, 0.5)] == "bass"
+    assert roles[(47, 1.0)] == "bass"
+    assert report.melody_notes == 3
+    assert report.bass_notes == 3
+    assert report.harmony_notes + report.inner_voice_notes == 3
+
+
+def test_piano_arrangement_routes_by_role_before_pitch_threshold():
+    from gcl_transcriber.pianist import arrange_as_piano
+
+    melody_below_old_split = NoteEvidence(58, 0.0, 0.4, role="melody")
+    bass_above_old_split = NoteEvidence(58, 0.5, 0.9, role="bass")
+    midi = arrange_as_piano([melody_below_old_split, bass_above_old_split])
+
+    right = midi.instruments[0]
+    left = midi.instruments[1]
+    assert [(note.pitch, note.start) for note in right.notes] == [(58, 0.0)]
+    assert [(note.pitch, note.start) for note in left.notes] == [(58, 0.5)]
+
+
+def test_audio_aware_articulation_uses_pitch_release_not_only_fixed_tail():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    tone = np.sin(2 * np.pi * 440.0 * time).astype(np.float32)
+    quick_release = tone.copy()
+    quick_release[int(0.45 * sample_rate):] = 0.0
+    sustained = tone.copy()
+    sustained[int(0.85 * sample_rate):] = 0.0
+    note = [NoteEvidence(69, 0.1, 0.9, confidence=0.9, salience=0.9)]
+
+    quick = refine_note_articulation(
+        note, mode="crisp", beat_seconds=0.5,
+        audio_samples=quick_release, sample_rate=sample_rate,
+    )
+    long = refine_note_articulation(
+        note, mode="crisp", beat_seconds=0.5,
+        audio_samples=sustained, sample_rate=sample_rate,
+    )
+
+    assert 0.40 < quick[0].end < 0.65
+    assert long[0].end > 0.78
+    assert quick[0].end < long[0].end
+
+
+def test_audio_aware_articulation_handles_very_short_audio_without_stft_error():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    result = refine_note_articulation(
+        [NoteEvidence(69, 0.0, 0.05)],
+        mode="crisp",
+        audio_samples=np.zeros(256, dtype=np.float32),
+        sample_rate=22050,
+    )
+
+    assert result[0].end > result[0].start
