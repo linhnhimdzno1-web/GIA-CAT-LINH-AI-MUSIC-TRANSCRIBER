@@ -83,6 +83,17 @@ _YOURMT3_MODELS: dict[str, object] = {}
 _YOURMT3_MODEL_LOCK = threading.Lock()
 
 
+def _is_cuda_oom(error: Exception) -> bool:
+    """Recognize CUDA allocation failures without hiding unrelated model errors."""
+    message = f"{type(error).__name__}: {error}".lower()
+    return any(marker in message for marker in (
+        "cuda out of memory",
+        "out of memory",
+        "cudnn_status_alloc_failed",
+        "cuda error: memory",
+    ))
+
+
 def _get_yourmt3_model(device: str):
     """Load YourMT3 once per device for the lifetime of the desktop process."""
     with _YOURMT3_MODEL_LOCK:
@@ -296,12 +307,28 @@ def _transkun_evidence(
     model = _get_transkun_model(device)
     if sample_rate != model.fs:
         samples = soxr.resample(samples, sample_rate, model.fs, axis=0)
-    tensor = torch.from_numpy(np.asarray(samples, dtype=np.float32)).to(device)
-    with torch.no_grad():
-        estimated = model.transcribe(
-            tensor, stepInSecond=None, segmentSizeInSecond=None,
-            discardSecondHalf=False,
-        )
+
+    def infer_on(target_device: str):
+        target_model = _get_transkun_model(target_device)
+        tensor = torch.from_numpy(
+            np.asarray(samples, dtype=np.float32)
+        ).to(target_device)
+        with torch.no_grad():
+            return target_model, target_model.transcribe(
+                tensor,
+                stepInSecond=None,
+                segmentSizeInSecond=None,
+                discardSecondHalf=False,
+            )
+
+    try:
+        model, estimated = infer_on(device)
+    except Exception as exc:  # noqa: BLE001 - retry only verified CUDA OOM on CPU
+        if device != "cuda" or not _is_cuda_oom(exc):
+            raise
+        _release_ensemble_model_memory("transkun")
+        device = "cpu"
+        model, estimated = infer_on(device)
     predicted = writeMidi(estimated)
 
     notes: list[NoteEvidence] = []
@@ -352,7 +379,15 @@ def _yourmt3_evidence(
         raise RuntimeError("Audio không có dữ liệu để nhận dạng.")
 
     model = _get_yourmt3_model(device)
-    prediction = model.transcribe(audio, sr=16000)
+    try:
+        prediction = model.transcribe(audio, sr=16000)
+    except Exception as exc:  # noqa: BLE001 - retry only verified CUDA OOM on CPU
+        if device != "cuda" or not _is_cuda_oom(exc):
+            raise
+        _release_ensemble_model_memory("yourmt3")
+        device = "cpu"
+        model = _get_yourmt3_model(device)
+        prediction = model.transcribe(audio, sr=16000)
     with tempfile.TemporaryDirectory(prefix="gcl_yourmt3_") as folder:
         predicted_path = Path(folder) / "yourmt3_prediction.mid"
         prediction.save(str(predicted_path))
