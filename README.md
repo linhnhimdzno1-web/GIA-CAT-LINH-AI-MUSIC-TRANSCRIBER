@@ -207,3 +207,24 @@ The vocal-guidance layer uses conservative singing-line priors to review uncerta
 
 
 Vocal Intelligence reports now distinguish passing/neighbor gestures preserved by melodic role from notes protected by a confident chord overlapping the note duration. This makes conservative non-corrections inspectable rather than silently hiding them.
+
+
+## Consolidated Pianist Intelligence upgrade — 2026-12-10
+
+The current development branch adds the following end-to-end reliability and musical-structure improvements:
+
+- **Evidence confidence:** fused note confidence is now explicitly an agreement/timing index derived from the fraction of primary models supporting an event and their onset consistency. YourMT3 and TransKun do not expose calibrated per-note probabilities in this adapter, so their note priors are not misrepresented as 0.96/0.98 probabilities. Reference-derived source weights remain optional and bounded.
+- **Long-audio handling:** clips longer than 60 seconds run sequential overlap chunks with timestamps restored to the original timeline and duplicate events removed only in shared windows. Default segment lengths are 32 seconds (YourMT3), 45 seconds (Basic Pitch) and 24 seconds (TransKun), with 2.5 seconds of overlap. These are conservative working profiles for the 6 GB reference GPU, not a guarantee that every song or driver will fit in VRAM.
+- **Per-model recovery cache:** fully successful model results are stored locally, keyed by the source-audio SHA-256, package versions, model checkpoint identity and cache schema. If one backend fails, successful backends are reused on retry. Cache path on Windows: `%LOCALAPPDATA%\\GIA CAT LINH\\transcription_cache`; override with `GCL_TRANSCRIPTION_CACHE_DIR`. Corrupt, incomplete, mismatched or old-schema entries are ignored.
+- **Piano Role Intelligence:** source-supported notes receive melody, bass, harmony or inner-voice role hints before hand routing. All retained source notes remain available; role inference does not silently delete the other voices. The two-hand arrangement prioritizes the melodic path on the right and the bass path on the left.
+- **Audio-aware articulation:** a pitch-specific spectral-energy envelope can refine note release when a clear acoustic drop is present. Otherwise the conservative articulation profile is used. The articulation pass is constrained never to extend a detected note.
+- **GPU recovery:** YourMT3 and TransKun retry the current inference task on CPU only after a recognized CUDA out-of-memory error. Other exceptions are reported instead of being mislabeled as VRAM problems. Demucs also retains its CUDA-to-CPU retry.
+- **Studio safety:** a Cancel control requests a cooperative stop between model/chunk/analysis stages. Completed model outputs are kept in the recovery cache. Closing during inference requests a safe stop rather than forcibly terminating a running QThread. A per-user Qt lock makes a second Studio process exit without creating another main window.
+- **YourMT3 first-run setup:** the checkpoint is downloaded over Hugging Face HTTPS, checksum-verified and cached under `%LOCALAPPDATA%\\GIA CAT LINH\\mt3_checkpoints`. Git/Git LFS are not required. The initial download requires internet and at least 1.25 GB free disk space on the checkpoint drive; later runs reuse the verified checkpoint.
+- **MIDI audit report:** every successful export writes a sibling `.analysis.json` report with source/output hashes, model versions, note provenance, piano-role counts, reduction diagnostics and warnings.
+
+The cache and model outputs are local to the user. No user audio or reference MIDI is written to the public repository.
+
+### Important validation limits
+
+Python unit tests and PyInstaller GUI startup smoke tests validate software behavior and packaging, not musical accuracy. The branch still requires the current Windows build to pass, the packaged app to be exercised on the minimum reference PC, and a listening/reference-MIDI review across more than one song. Fusion confidence is an agreement index, not a calibrated probability, and piano roles/articulation remain conservative heuristics pending benchmark calibration.
