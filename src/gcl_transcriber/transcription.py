@@ -35,6 +35,7 @@ from .pianist import (
     arrange_as_piano,
     assign_piano_roles,
     reduce_to_musical_essentials,
+    select_pianist_core_voices,
 )
 from .quality_report import write_quality_sidecar
 from .rhythm import RhythmReport, analyze_rhythm
@@ -1211,6 +1212,11 @@ def transcribe_audio(
         arrangement_notes, vocal_report
     )
     arrangement_notes, piano_role_report = assign_piano_roles(arrangement_notes)
+    if selected_backend == "ensemble_yourmt3_basic_pitch_transkun":
+        # Preserve the coherent lead and bass paths. Promote only a sparse
+        # source-supported harmony note; weak inner detections remain in the
+        # sidecar evidence rather than crowding the playable piano arrangement.
+        arrangement_notes = select_pianist_core_voices(arrangement_notes)
     _check_cancelled(cancel_event)
     phrase_report = analyze_phrases(arrangement_notes)
     _check_cancelled(cancel_event)
