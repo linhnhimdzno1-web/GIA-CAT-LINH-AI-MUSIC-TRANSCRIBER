@@ -19,8 +19,8 @@ alignment field is missing, the script estimates it from audio/reference chroma.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean
 from typing import Any
