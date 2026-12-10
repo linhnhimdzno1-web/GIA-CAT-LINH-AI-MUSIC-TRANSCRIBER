@@ -48,9 +48,9 @@ from PySide6.QtWidgets import (
 
 from .audio import load_audio
 from .diagnostics import summarize_midi_structure
-from .playback import WindowsMciPlayer
 from .hardware import detect_hardware
 from .midi import save_midi_verified
+from .playback import WindowsMciPlayer
 from .project import open_project, save_project
 from .transcription import TranscriptionCancelled, TranscriptionResult, transcribe_audio
 
