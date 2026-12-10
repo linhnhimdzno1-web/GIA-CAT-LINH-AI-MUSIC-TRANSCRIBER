@@ -719,6 +719,7 @@ def _ensemble_evidence(
                     _check_cancelled(cancel_event)
                     if progress_callback is not None:
                         progress_callback("vocal_separation", "succeeded")
+                    _check_cancelled(cancel_event)
                     if progress_callback is not None:
                         progress_callback("vocal_lead", "running")
                     vocal_ok = False
@@ -744,6 +745,7 @@ def _ensemble_evidence(
                                 "vocal_lead", "succeeded" if vocal_ok else "skipped"
                             )
 
+                    _check_cancelled(cancel_event)
                     if progress_callback is not None:
                         progress_callback("instrumental_support", "running")
                     instrumental_ok = False
