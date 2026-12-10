@@ -60,7 +60,7 @@ def test_lead_melody_contour_is_a_hard_gate_when_available():
 
 def test_missing_candidate_melody_evidence_is_not_silently_accepted():
     source = fingerprint(lead_melody_intervals=(2, 2, -1, 3))
-    result = assess_remake(source, fingerprint())
+    result = assess_remake(source, fingerprint(lead_melody_intervals=None))
     assert not result.accepted
     assert "source and candidate lead-melody contours are both required" in result.reasons
 
