@@ -13,6 +13,8 @@
 - [ ] Validate extractor stability on real source/remake audio and tune its thresholds.
 - [x] Make lead-melody contour evidence mandatory on both source and candidate before a remake can pass the identity gate.
 - [x] Add a controlled multi-strength remake sweep using the same model/seed and select the highest-scoring candidate that passes all identity gates.
+- [x] Make lead-melody contour evidence mandatory on both source and candidate before a remake can pass the identity gate.
+- [x] Add a controlled multi-strength remake sweep using the same model/seed and select the highest-scoring candidate that passes all identity gates.
 - [ ] Run ACE-Step on the Dữ thiên tề sample and compare original vs De-Echo vs AI cover.
 - [ ] Integrate into the desktop Studio only after real-audio evidence demonstrates a measurable improvement.
 
