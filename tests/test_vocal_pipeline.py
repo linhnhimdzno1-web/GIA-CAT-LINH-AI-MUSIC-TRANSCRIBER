@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -50,7 +51,12 @@ def test_result_to_dict_serializes_paths():
         device_used="cpu",
         retried_on_cpu=True,
     )
-    fingerprint = SimpleNamespace(duration_seconds=30.0, tempo_bpm=100.0)
+    @dataclass(frozen=True)
+    class Fingerprint:
+        duration_seconds: float
+        tempo_bpm: float
+
+    fingerprint = Fingerprint(duration_seconds=30.0, tempo_bpm=100.0)
     result = vocal_pipeline.VocalAnalysisResult(separation, fingerprint)
     payload = vocal_pipeline.result_to_dict(result)
     assert payload["separation"]["source_path"] == "song.wav"
