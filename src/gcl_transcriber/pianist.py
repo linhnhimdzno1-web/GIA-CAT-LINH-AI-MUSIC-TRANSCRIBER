@@ -615,8 +615,12 @@ def refine_note_articulation(
                 if following.start < end:
                     release_gap = max(0.012, min(0.025, beat_seconds * 0.04))
                     candidate_end = following.start - release_gap
-                    if candidate_end >= note.start + 0.045:
-                        end = min(end, candidate_end)
+                    # Even a very fast repeated attack must release the prior
+                    # same-pitch MIDI note first. Keep a tiny valid gate rather
+                    # than preserving an overlap merely because the old note
+                    # cannot retain the preferred 45 ms minimum duration.
+                    candidate_end = max(note.start + 0.001, candidate_end)
+                    end = min(end, candidate_end)
             duration = end - note.start
             envelope = pitch_energy.get(note.pitch)
             if envelope is not None and envelope.size:
