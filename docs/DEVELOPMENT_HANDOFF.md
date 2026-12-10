@@ -1,3 +1,15 @@
+# CURRENT HANDOFF UPDATE — 2026-12-10 (Duplicate Studio window on Analyze)
+
+- User clarified that each Analyze action was opening a second GIA CAT LINH Studio window, not a Cốc Cốc tab.
+- Root cause confirmed: `DemucsVocalSeparator._command()` used `[sys.executable, '-m', 'demucs.separate', ...]`. In a PyInstaller build, `sys.executable` points to the Studio `.exe`, so the optional Demucs process launched another GUI instance.
+- Fix on `feature/ai-remake-intelligence`: `DemucsVocalSeparator._run_demucs()` checks `sys.frozen`; frozen apps invoke upstream `demucs.separate.main(command[3:])` inside the existing transcription QThread. Source checkouts retain Python subprocess behavior. CUDA OOM detection + CPU retry are preserved for both execution modes.
+- Added two frozen-mode regression tests: never invoke the subprocess runner; CUDA OOM retries in-process on CPU. Also exposed `ensure_yourmt3_checkpoint` at the transcription module boundary and updated existing YourMT3 unit tests to mock it explicitly (CI failure was caused by old fake mt3_infer modules not providing get_model_info; production package does provide it).
+- Latest code commits: Demucs fix `f7c2c9a`; regression tests `645e679`; subsequent test isolation `e7a3c12`; final test mock adjustment `8bb5f89`. Branch head must be checked live.
+- Windows build from commit `e7a3c12` includes the frozen Demucs fix and new YourMT3 HTTPS checkpoint bootstrap; the later `8bb5f89` change only adjusts tests and does not change the packaged source. A newer CI run is required for all final tests.
+- Still need: green Python 3.10/3.11 CI, successful Windows package + artifact, then user-side test that Analyze does not spawn another Studio window and that YourMT3 checkpoint downloads/caches successfully. No claim that the current installed `.exe` is fixed until the user installs the new package.
+
+---
+
 # CURRENT HANDOFF UPDATE — 2026-12-10 (YourMT3 Windows checkpoint error)
 
 - User provided screenshot from Windows Studio showing CheckpointDownloadError: Git or Git LFS not found while loading YourMT3. This originates in upstream mt3-infer: its YourMT3 registry entry uses source_type git_lfs for https://huggingface.co/spaces/mimbres/YourMT3; upstream downloader clones the Space and runs git lfs pull.
