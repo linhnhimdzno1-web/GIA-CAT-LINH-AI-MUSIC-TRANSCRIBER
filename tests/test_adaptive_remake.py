@@ -1,6 +1,6 @@
+from gcl_transcriber.adaptive_remake import generate_ranked_remakes
 from gcl_transcriber.remake import MusicFingerprint
 from gcl_transcriber.remake_provider import ACECoverRequest
-from gcl_transcriber.adaptive_remake import generate_ranked_remakes
 
 
 class FakeProvider:
