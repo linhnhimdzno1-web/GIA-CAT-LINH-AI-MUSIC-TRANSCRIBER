@@ -893,3 +893,54 @@ def test_transcription_does_not_infer_chords_by_default():
     from gcl_transcriber.transcription import transcribe_audio
 
     assert inspect.signature(transcribe_audio).parameters["use_chords"].default is False
+
+
+
+def test_ensemble_retry_reuses_successful_models_and_only_reruns_failed_backend(
+    tmp_path, monkeypatch
+):
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "recover.wav"
+    sf.write(source, np.zeros(2 * 22050, dtype=np.float32), 22050)
+    note = [NoteEvidence(72, 0.2, 0.6, confidence=0.9, salience=0.9)]
+    calls = {"yourmt3": 0, "basic_pitch": 0, "transkun": 0}
+    basic_should_fail = {"value": True}
+
+    def yourmt3(_path):
+        calls["yourmt3"] += 1
+        return note, [], "yourmt3_cpu"
+
+    def basic_pitch(_path):
+        calls["basic_pitch"] += 1
+        if basic_should_fail["value"]:
+            raise RuntimeError("temporary Basic Pitch failure")
+        return note
+
+    def transkun(_path):
+        calls["transkun"] += 1
+        return note, [], "transkun_v2_cpu"
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", yourmt3)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", basic_pitch)
+    monkeypatch.setattr(transcription, "_transkun_evidence", transkun)
+    monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
+
+    with pytest.raises(RuntimeError, match="temporary Basic Pitch failure"):
+        transcription._ensemble_evidence(source)
+
+    assert calls == {"yourmt3": 1, "basic_pitch": 1, "transkun": 1}
+    basic_should_fail["value"] = False
+    states = []
+    fused, _pedals, backend, _warnings = transcription._ensemble_evidence(
+        source,
+        progress_callback=lambda model, state: states.append((model, state)),
+    )
+
+    assert calls == {"yourmt3": 1, "basic_pitch": 2, "transkun": 1}
+    assert ("yourmt3", "cached") in states
+    assert ("transkun", "cached") in states
+    assert ("basic_pitch", "succeeded") in states
+    assert backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert len(fused) == 1
