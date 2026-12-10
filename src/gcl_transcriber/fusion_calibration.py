@@ -31,14 +31,20 @@ def load_fusion_weights(path: str | Path | None = None) -> dict[str, float]:
         return weights
     try:
         payload = json.loads(destination.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            return weights
         configured = payload.get("weights", payload)
         if not isinstance(configured, dict):
             return weights
         for source in DEFAULT_FUSION_WEIGHTS:
             value = configured.get(source)
-            if isinstance(value, (int, float)) and 0.25 <= float(value) <= 2.0:
+            if (
+                not isinstance(value, bool)
+                and isinstance(value, (int, float))
+                and 0.25 <= float(value) <= 2.0
+            ):
                 weights[source] = float(value)
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, AttributeError):
         return dict(DEFAULT_FUSION_WEIGHTS)
     return weights
 
