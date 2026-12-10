@@ -380,7 +380,11 @@ def _ensemble_consensus(
     contribute isolated events only when their own confidence is strong.
     Matching is pitch- and onset-aware; one event per source can join a cluster.
     """
-    weights = {**load_fusion_weights(), "vocal_lead": VOCAL_LEAD_WEIGHT}
+    weights = {
+        **load_fusion_weights(),
+        "vocal_lead": VOCAL_LEAD_WEIGHT,
+        "instrumental_support": 0.78,
+    }
     ordered = sorted(
         ((name, note) for name, notes in sources for note in notes),
         key=lambda item: (item[1].start, item[1].pitch),
@@ -420,8 +424,13 @@ def _ensemble_consensus(
                 "basic_pitch": 0.70,
                 "transkun": 0.80,
                 "vocal_lead": 0.78,
+                "instrumental_support": 0.86,
             }.get(only_source, 1.1)
-            minimum_duration = 0.075 if only_source in {"transkun", "vocal_lead"} else 0.045
+            minimum_duration = (
+                0.075
+                if only_source in {"transkun", "vocal_lead", "instrumental_support"}
+                else 0.045
+            )
             # Vocal-only notes may add melody recall, but are restricted to a
             # plausible lead register and require strong, sustained evidence.
             vocal_out_of_range = (
@@ -610,10 +619,12 @@ def _ensemble_evidence(
                         progress_callback("vocal_separation", "succeeded")
                     if progress_callback is not None:
                         progress_callback("vocal_lead", "running")
+                    vocal_ok = False
                     try:
                         vocal_notes = _basic_pitch_evidence(separated.vocals_path)
                         if vocal_notes:
                             outputs.append(("vocal_lead", vocal_notes))
+                            vocal_ok = True
                             warnings.append(
                                 f"Vocal stem đóng góp {len(vocal_notes)} nốt bằng chứng giai điệu."
                             )
@@ -621,13 +632,45 @@ def _ensemble_evidence(
                             warnings.append(
                                 "Demucs tách được vocal nhưng Basic Pitch không tìm thấy nốt vocal hợp lệ."
                             )
+                    except Exception as exc:  # noqa: BLE001 - keep the second stem independent
+                        warnings.append(
+                            f"Basic Pitch không đọc được vocal stem: {type(exc).__name__}: {exc}"
+                        )
+                    finally:
+                        if progress_callback is not None:
+                            progress_callback(
+                                "vocal_lead", "succeeded" if vocal_ok else "skipped"
+                            )
+
+                    if progress_callback is not None:
+                        progress_callback("instrumental_support", "running")
+                    instrumental_ok = False
+                    try:
+                        instrumental_notes = _basic_pitch_evidence(
+                            separated.accompaniment_path
+                        )
+                        if instrumental_notes:
+                            outputs.append(("instrumental_support", instrumental_notes))
+                            instrumental_ok = True
+                            warnings.append(
+                                "Instrumental stem đóng góp "
+                                f"{len(instrumental_notes)} nốt bằng chứng bass/hòa âm."
+                            )
+                        else:
+                            warnings.append(
+                                "Basic Pitch không tìm thấy nốt hợp lệ trong instrumental stem."
+                            )
+                    except Exception as exc:  # noqa: BLE001 - optional support must not block vocal
+                        warnings.append(
+                            "Basic Pitch không đọc được instrumental stem: "
+                            f"{type(exc).__name__}: {exc}"
+                        )
                     finally:
                         _release_ensemble_model_memory("basic_pitch")
                         if progress_callback is not None:
                             progress_callback(
-                                "vocal_lead",
-                                "succeeded" if any(name == "vocal_lead" for name, _ in outputs)
-                                else "skipped",
+                                "instrumental_support",
+                                "succeeded" if instrumental_ok else "skipped",
                             )
         elif progress_callback is not None:
             progress_callback("vocal_separation", "skipped")
