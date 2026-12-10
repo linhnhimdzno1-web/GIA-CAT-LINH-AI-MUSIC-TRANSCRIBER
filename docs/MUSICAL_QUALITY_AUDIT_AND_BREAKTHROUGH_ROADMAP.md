@@ -289,3 +289,9 @@ Create paired renders (baseline vs. experimental) on exposed plucked-string pass
 
 **Decision:** keep as a candidate articulation module named *Zither Articulation Intelligence*; do not activate it by default and do not treat echo as a trigger by itself.
 
+### Prototype implementation note — 2026-12-10
+
+- Added an isolated experimental helper, `detect_plucked_reattack_candidates`, which requires both a pitch-harmonic energy rebound and a broadband spectral-flux peak, and applies a conservative level gate relative to the initial attack.
+- It returns timestamped candidates with heuristic confidence only. It does **not** split notes, alter the default MIDI, or run automatically in the Studio.
+- Regression fixtures cover a strong same-pitch re-attack, smooth sustain and a weak reflection. CI must pass before treating the prototype as validated; real recordings and strong-echo false-positive evaluation remain open.
+
