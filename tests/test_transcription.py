@@ -750,8 +750,9 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
     tmp_path, monkeypatch
 ):
     import importlib.util
-    import soundfile as sf
     from types import SimpleNamespace
+
+    import soundfile as sf
 
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
