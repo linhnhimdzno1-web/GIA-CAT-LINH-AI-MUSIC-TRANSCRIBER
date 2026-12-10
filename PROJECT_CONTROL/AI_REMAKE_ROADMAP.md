@@ -44,7 +44,8 @@ The adaptive experiment runner generates a controlled cover-strength sweep with 
 - [ ] Install the optional `separation` and `ai` extras on the target Windows PC and run a real audio file.
 - [ ] Benchmark the 1660 Ti CUDA path, CPU fallback, stem alignment and listening quality.
 - [ ] Connect the proven pipeline to the desktop Studio worker thread and progress/report UI.
-- [ ] Add ensemble transcription (YourMT3 + Transkun + Basic Pitch) after stem quality is verified; fuse by confidence rather than concatenating all detected notes.
+- [x] The existing core transcription path is designed around YourMT3 + TransKun + Basic Pitch contributing to one ensemble result.
+- [ ] Feed a verified Demucs vocal stem into that ensemble as additional lead-melody evidence, with confidence-aware fusion; do not replace the full-mix evidence.
 
 ### Run the new analysis pipeline
 
@@ -56,3 +57,18 @@ gcl-analyze-vocals "path\to\song.mp3" --output-dir "gcl-analysis" --device auto
 ```
 
 The command writes vocal/accompaniment stems and `analysis-report.json`. It is an analysis milestone, not yet the finished MP3-to-pianist-MIDI workflow. Do not claim a real song has been processed until the command has been run against actual audio and the stems/MIDI have been auditioned.
+
+
+## Packaging repair and next validation — 2026-12-10
+
+- [x] Repair the malformed newline in `pyproject.toml` that caused TOMLDecodeError during editable installation.
+- [x] Register `gcl-analyze-vocals` as a separate console entry point.
+- [x] Remove temporary Ruff import-order suppressions and correct the import blocks.
+- [x] Remove a duplicated test import in the vocal-pipeline test module.
+- [ ] Confirm CI on Python 3.10 and 3.11 after the packaging repair.
+- [ ] Verify that a clean Windows install creates the `gcl-analyze-vocals` command.
+- [ ] Run Demucs on the actual Dữ thiên tề audio and inspect the vocal/accompaniment stems.
+- [ ] Integrate the validated vocal stem as auxiliary melody evidence in the desktop worker; preserve full-mix ensemble evidence for bass and harmony.
+- [ ] Produce and audition a real MIDI export before calling the end-to-end workflow complete.
+
+The CLI and unit tests are not a substitute for a real Windows audio run. The current GitHub CI validates mocked separator behavior and package/test integrity; it does not validate GPU inference quality, audio stem leakage, or the resulting MIDI's musicality.
