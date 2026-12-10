@@ -52,6 +52,11 @@ def test_build_fingerprint_uses_audio_and_lead_analysis(monkeypatch):
     assert result.lead_vocal_activity == pytest.approx(0.14)
 
 
+def test_key_estimator_does_not_confuse_mode_ambiguity_with_tonic_ambiguity():
+    profile = remake_analysis._MAJOR_PROFILE
+    assert remake_analysis._key_pitch_class(profile) == 0
+
+
 def test_build_fingerprint_rejects_invalid_audio():
     with pytest.raises(ValueError, match="finite samples"):
         remake_analysis.build_music_fingerprint(
