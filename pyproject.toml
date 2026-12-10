@@ -17,7 +17,7 @@ ml = ["torch>=2.3,<2.6", "torchaudio>=2.3,<2.6"]
 ai = ["basic-pitch>=0.3.3"]
 piano = ["transkun==2.0.1", "torch>=2.3,<2.6", "torchaudio>=2.3,<2.6"]
 separation = ["demucs>=4.1.0,<5", "torch>=2.3,<2.6", "torchaudio>=2.3,<2.6"]
-multitrack = ["mt3-infer[torch] @ git+https://github.com/openmirlab/mt3-infer.git", "torch>=2.3,<2.6", "torchaudio>=2.3,<2.6", "torchvision>=0.19,<0.21", "transformers==4.45.2"]
+multitrack = ["mt3-infer[torch] @ git+https://github.com/openmirlab/mt3-infer.git", "huggingface-hub>=0.26,<1.0", "torch>=2.3,<2.6", "torchaudio>=2.3,<2.6", "torchvision>=0.19,<0.21", "transformers==4.45.2"]
 
 [project.scripts]
 gcl-transcriber = "gcl_transcriber.cli:main"
