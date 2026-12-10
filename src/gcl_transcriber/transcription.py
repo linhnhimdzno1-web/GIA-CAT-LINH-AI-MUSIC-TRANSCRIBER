@@ -668,9 +668,14 @@ def _ensemble_evidence(
     failures: list[str] = []
     warnings: list[str] = []
     runners = (
-        ("yourmt3", lambda: _yourmt3_evidence(audio_path)),
-        ("basic_pitch", lambda: (_basic_pitch_evidence(audio_path), [], "basic_pitch")),
-        ("transkun", lambda: _transkun_evidence(audio_path)),
+        ("yourmt3", lambda chunk_path: _yourmt3_evidence(chunk_path)),
+        (
+            "basic_pitch",
+            lambda chunk_path: (
+                _basic_pitch_evidence(chunk_path), [], "basic_pitch"
+            ),
+        ),
+        ("transkun", lambda chunk_path: _transkun_evidence(chunk_path)),
     )
 
     for name, runner in runners:
