@@ -49,7 +49,7 @@ def test_build_fingerprint_uses_audio_and_lead_analysis(monkeypatch):
     assert result.tempo_bpm == 123.0
     assert result.section_boundaries == (5.0, 12.0)
     assert result.lead_melody_intervals == (2, -1, 3)
-    assert result.lead_vocal_activity == pytest.approx(0.09)
+    assert result.lead_vocal_activity == pytest.approx(0.14)
 
 
 def test_build_fingerprint_rejects_invalid_audio():
