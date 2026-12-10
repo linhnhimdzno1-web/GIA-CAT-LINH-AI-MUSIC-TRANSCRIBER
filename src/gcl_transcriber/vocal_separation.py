@@ -79,8 +79,11 @@ class DemucsVocalSeparator:
         return digest.hexdigest()
 
     @staticmethod
-    def _is_cuda_oom(error: subprocess.CalledProcessError) -> bool:
-        message = f"{error.stdout or ''}\n{error.stderr or ''}".lower()
+    def _is_cuda_oom(error: Exception) -> bool:
+        message = (
+            f"{getattr(error, 'stdout', '') or ''}\n"
+            f"{getattr(error, 'stderr', '') or ''}\n{error}"
+        ).lower()
         return any(
             phrase in message
             for phrase in (
@@ -124,6 +127,38 @@ class DemucsVocalSeparator:
             str(source),
         ]
 
+    def _run_demucs(self, source: Path, output_dir: Path, device: str) -> None:
+        """Run Demucs without relaunching the frozen Studio executable.
+
+        In a PyInstaller build, sys.executable points to the GIA CAT LINH GUI
+        executable, not to python.exe. Spawning [sys.executable, -m,
+        demucs.separate] would therefore open a second Studio window. Call the
+        same upstream Demucs CLI entry point in-process in the existing
+        transcription worker instead. Source checkouts keep the subprocess path.
+        """
+        command = self._command(source, output_dir, device)
+        if getattr(sys, "frozen", False):
+            try:
+                from demucs.separate import main as demucs_main
+
+                # command[0:3] is: frozen-exe, -m, demucs.separate
+                # The upstream main(opts) accepts the remaining CLI arguments.
+                demucs_main(command[3:])
+            except SystemExit as error:
+                code = error.code if isinstance(error.code, int) else 1
+                if code:
+                    raise VocalSeparationError(
+                        f"Demucs exited with status {code} inside the Studio process."
+                    ) from error
+        else:
+            self.runner(
+                command,
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=self.timeout_seconds,
+            )
+
     def separate(
         self,
         source_path: str | Path,
@@ -137,43 +172,34 @@ class DemucsVocalSeparator:
         output.mkdir(parents=True, exist_ok=True)
 
         device = self._resolve_device(self.device)
-        command = self._command(source, output, device)
         retried_on_cpu = False
         try:
-            self.runner(
-                command,
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=self.timeout_seconds,
-            )
-        except subprocess.CalledProcessError as error:
+            self._run_demucs(source, output, device)
+        except Exception as error:
             if device == "cuda" and self._is_cuda_oom(error):
                 retried_on_cpu = True
                 device = "cpu"
                 try:
-                    self.runner(
-                        self._command(source, output, device),
-                        check=True,
-                        capture_output=True,
-                        text=True,
-                        timeout=self.timeout_seconds,
-                    )
-                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as retry_error:
+                    self._run_demucs(source, output, device)
+                except Exception as retry_error:
                     raise VocalSeparationError(
                         f"Demucs failed on CUDA and CPU retry: {retry_error}"
                     ) from retry_error
             else:
-                details = (error.stderr or error.stdout or str(error)).strip()
+                if isinstance(error, subprocess.TimeoutExpired):
+                    raise VocalSeparationError(
+                        f"Demucs exceeded the {self.timeout_seconds:.0f}s time limit."
+                    ) from error
+                details = (
+                    getattr(error, "stderr", None)
+                    or getattr(error, "stdout", None)
+                    or str(error)
+                ).strip()
                 if "no module named demucs" in details.lower():
                     raise VocalSeparationError(
                         'Demucs chưa được cài. Hãy cài bằng: pip install -e ".[separation]"'
                     ) from error
                 raise VocalSeparationError(f"Demucs separation failed: {details}") from error
-        except subprocess.TimeoutExpired as error:
-            raise VocalSeparationError(
-                f"Demucs exceeded the {self.timeout_seconds:.0f}s time limit."
-            ) from error
 
         track_dir = output / self.model / source.stem
         vocals = track_dir / "vocals.wav"
