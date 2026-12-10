@@ -415,3 +415,35 @@ def test_plucked_reattack_detector_ignores_smooth_sustain_and_weak_echo():
 
     assert smooth_candidates == []
     assert echo_candidates == []
+
+
+
+def test_plucked_reattack_detector_analyzes_only_note_local_audio(monkeypatch):
+    from gcl_transcriber.pianist import detect_plucked_reattack_candidates
+
+    sample_rate = 22050
+    time = np.arange(sample_rate * 30) / sample_rate
+    envelope = np.zeros_like(time)
+    envelope[(time >= 10.1) & (time < 10.45)] = 0.9
+    envelope[(time >= 10.45) & (time < 10.65)] = 0.22
+    envelope[(time >= 10.65) & (time < 10.9)] = 0.82
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+    note = NoteEvidence(69, 10.1, 10.9, confidence=0.9, salience=0.9)
+
+    original_rfft = np.fft.rfft
+    transformed_frame_counts = []
+
+    def recording_rfft(values, *args, **kwargs):
+        transformed_frame_counts.append(values.shape[0])
+        return original_rfft(values, *args, **kwargs)
+
+    monkeypatch.setattr(np.fft, "rfft", recording_rfft)
+    candidates = detect_plucked_reattack_candidates(
+        note, audio, sample_rate=sample_rate
+    )
+
+    assert candidates
+    assert any(10.62 <= candidate.time <= 10.72 for candidate in candidates)
+    # A 30-second recording should not produce a 30-second STFT per note.
+    assert transformed_frame_counts
+    assert max(transformed_frame_counts) < 120

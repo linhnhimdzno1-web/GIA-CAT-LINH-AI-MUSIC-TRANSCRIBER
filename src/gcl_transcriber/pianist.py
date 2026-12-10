@@ -716,7 +716,25 @@ def detect_plucked_reattack_candidates(
 
     n_fft = 2048
     hop_length = 256
-    frames = np.lib.stride_tricks.sliding_window_view(samples, n_fft)[::hop_length]
+
+    # Analyze only this note's local audio window. The previous implementation
+    # transformed the entire song once per note, multiplying FFT work and
+    # temporary memory by both note count and full-song duration.
+    # Keep one FFT window of context on each side for centered frame coverage.
+    context_seconds = n_fft / sample_rate
+    local_start = max(0, int(math.floor(
+        (note.start - context_seconds) * sample_rate
+    )))
+    local_end = min(samples.size, int(math.ceil(
+        (note.end + context_seconds) * sample_rate
+    )))
+    local_samples = samples[local_start:local_end]
+    if local_samples.size < n_fft:
+        return []
+
+    frames = np.lib.stride_tricks.sliding_window_view(
+        local_samples, n_fft
+    )[::hop_length]
     spectrum = np.abs(
         np.fft.rfft(
             frames * np.hanning(n_fft).astype(np.float32),
@@ -738,7 +756,8 @@ def detect_plucked_reattack_candidates(
         np.sum(np.square(spectrum[:, harmonic_band]), axis=1)
     )
     frame_times = (
-        np.arange(spectrum.shape[0], dtype=np.float64) * hop_length
+        local_start
+        + np.arange(spectrum.shape[0], dtype=np.float64) * hop_length
         + n_fft / 2
     ) / sample_rate
     spectral_flux = np.zeros(spectrum.shape[0], dtype=np.float64)

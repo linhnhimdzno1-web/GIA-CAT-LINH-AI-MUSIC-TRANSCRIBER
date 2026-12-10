@@ -1,15 +1,13 @@
 # CURRENT VERIFIED STATUS — 2026-12-10
 
-- Active branch: `feature/ai-remake-intelligence`; PR #8 remains open, Draft, unmerged. NARAKA MIDI MASTER is untouched.
-- Latest-head Python CI on commit `fad2362`: run [48540255582](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48540255582) succeeded; both Python 3.10 and 3.11 jobs passed. A duplicate CI run [48540248141](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48540248141) remains in progress and is not needed to establish the green result.
-- New articulation change: rapid same-pitch retriggers now force the previous note-off before the next note-on, even when the old note cannot retain the preferred 45 ms minimum gate. Regression test added. Source commit `3204264`; test commit `ffb982e`.
-- Latest-head Windows Ensemble Desktop Build [48540209031](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48540209031) is still in progress on source commit `3204264`; no latest-head portable artifact is verified yet. The current docs-only branch head is `011aa25`; it follows the application source commit `3204264` and records the new research/status documentation.
-- Previous Windows build [48532745645](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532745645) succeeded on older commit `c80262e`, with all three model backends, packaged GUI startup/single-instance smoke test, and uploaded 3.09 GB portable artifact. It is not the latest build.
-- New user idea recorded in the roadmap: experimental Zither Articulation Intelligence for evidence-backed repeated-note plucks; not enabled by default and echo alone must never trigger it.
-- Quality report provides structural measurements only. No claim of professional musical quality until real three-model inference and listening/reference evaluation are completed.
-- Next gates: latest-head Python CI + Ruff, latest-head Windows package/smoke/artifact, then full real-audio conversion and musical review on the Xeon E3-1270 v3 / GTX 1660 Ti / 16 GB RAM baseline.
-- Keep PR #8 Draft and do not merge/release before these gates pass.
-
+- Active branch: `feature/ai-remake-intelligence`; head before this optimization: `c9aaf3b1a9b817421627e2c60e4a342dec185942`. PR #8 remains open, Draft, unmerged. NARAKA MIDI MASTER is untouched.
+- Python CI on commit `c9aaf3b`: runs [48542527681](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542527681) and [48542519419](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542519419) both succeeded; Python 3.10, Python 3.11 and Ruff passed.
+- Windows Ensemble Desktop Build [48542504832](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542504832) succeeded on application source commit `7319c08`. All three backend packages and Transkun resources verified; packaged GUI startup and second-instance smoke test passed; portable artifact uploaded.
+- Artifact: [GIA-CAT-LINH-AI-Music-Studio-Windows](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48542504832). Artifact ID `16404219381`, about 3.09 GB, expires 2027-03-10. It contains source commit `7319c08`; test/docs-only commits `0795ad0` and `c9aaf3b` follow it. A new package is required after application-code changes.
+- Zither detector remains diagnostic-only; it is not wired into automatic MIDI splitting. Performance review found it previously computed a full-song STFT once per note. The current commit optimizes analysis to the note-local window and adds a 30-second-audio regression test; validation is pending.
+- The package smoke test proves startup/single-instance behavior, not a complete real-audio three-model conversion on the user's PC. No new listening/reference benchmark has been completed.
+- Next gates: re-run Python CI and Windows packaging after the note-local FFT optimization; then run the complete MP3-to-MIDI workflow and reference/listening review on the Xeon E3-1270 v3 / GTX 1660 Ti 6 GB / 16 GB RAM baseline.
+- Keep PR #8 Draft and do not merge/release before the real-audio acceptance gates pass.
 ---
 
 # Current Project Status
