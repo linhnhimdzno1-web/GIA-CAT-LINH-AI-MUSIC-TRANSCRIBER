@@ -120,6 +120,23 @@ def ensure_yourmt3_checkpoint() -> Path:
         ) from exc
 
     repo_id, repo_type = _huggingface_repo(source_url)
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+    download_cache = checkpoint_path.parent / ".hf_download_cache"
+    download_cache.mkdir(parents=True, exist_ok=True)
+    try:
+        free_bytes = shutil.disk_usage(checkpoint_path.parent).free
+    except OSError as exc:
+        raise YourMT3CheckpointError(
+            f"Không kiểm tra được dung lượng ổ đĩa chứa checkpoint: {exc}"
+        ) from exc
+    minimum_free_bytes = 1_250_000_000
+    if free_bytes < minimum_free_bytes:
+        raise YourMT3CheckpointError(
+            "Không đủ dung lượng trống để tải checkpoint YourMT3 (~562 MB) "
+            "và cài đặt an toàn. Cần tối thiểu 1,25 GB trống tại ổ chứa model; "
+            f"hiện còn {free_bytes / (1024 ** 3):.2f} GB."
+        )
+
     try:
         downloaded = Path(
             hf_hub_download(
@@ -127,6 +144,7 @@ def ensure_yourmt3_checkpoint() -> Path:
                 repo_type=repo_type,
                 filename=target_path,
                 revision=revision,
+                cache_dir=str(download_cache),
             )
         )
     except Exception as exc:  # noqa: BLE001 - normalize Hub/network/auth diagnostics
@@ -166,6 +184,7 @@ def ensure_yourmt3_checkpoint() -> Path:
             )
         os.replace(temporary_path, checkpoint_path)
         temporary_path = None
+        shutil.rmtree(download_cache, ignore_errors=True)
     except OSError as exc:
         raise YourMT3CheckpointError(
             f"Không lưu được checkpoint YourMT3 vào {checkpoint_path}: {exc}"
