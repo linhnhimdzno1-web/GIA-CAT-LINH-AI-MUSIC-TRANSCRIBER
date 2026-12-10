@@ -138,8 +138,24 @@ def _note_from_dict(payload: dict[str, Any]) -> NoteEvidence:
         or note.end <= note.start
     ):
         raise ValueError("Cached note has an invalid pitch or interval.")
-    if not 0 <= note.confidence <= 1 or not 1 <= note.velocity <= 127:
-        raise ValueError("Cached note has invalid confidence or velocity.")
+    if (
+        not 0.0 <= note.confidence <= 1.0
+        or not 0.0 <= note.salience <= 1.0
+        or not 1 <= note.velocity <= 127
+    ):
+        raise ValueError("Cached note has invalid confidence, salience or velocity.")
+    for item in provenance:
+        if (
+            not 0 <= item.pitch <= 127
+            or not math.isfinite(item.start)
+            or not math.isfinite(item.end)
+            or item.start < 0
+            or item.end <= item.start
+            or not 0.0 <= item.confidence <= 1.0
+            or not 0.0 <= item.salience <= 1.0
+            or not 1 <= item.velocity <= 127
+        ):
+            raise ValueError("Cached note provenance contains invalid evidence.")
     return note
 
 
