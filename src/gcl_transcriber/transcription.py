@@ -649,11 +649,18 @@ def _ensemble_evidence(
             def cancel_check() -> None:
                 _check_cancelled(cancel_event)
 
+            # Conservative windows for the 6 GB reference GPU. TransKun's
+            # piano model is the most memory-sensitive; Basic Pitch is lighter.
+            segment_seconds = {
+                "yourmt3": 32.0,
+                "basic_pitch": 45.0,
+                "transkun": 24.0,
+            }[name]
             notes, model_pedals, _backend, chunk_count = run_chunked_audio_model(
                 audio_path,
                 runner,
-                segment_seconds=45.0,
-                overlap_seconds=3.0,
+                segment_seconds=segment_seconds,
+                overlap_seconds=2.5,
                 chunk_threshold_seconds=60.0,
                 cancel_check=cancel_check,
             )
@@ -671,7 +678,7 @@ def _ensemble_evidence(
                     )
                 if chunk_count > 1:
                     warnings.append(
-                        f"{name}: xử lý {chunk_count} đoạn chồng lấp 3 giây; "
+                        f"{name}: xử lý {chunk_count} đoạn chồng lấp 2,5 giây; "
                         "đã khôi phục timeline gốc."
                     )
                 if name == "transkun":
