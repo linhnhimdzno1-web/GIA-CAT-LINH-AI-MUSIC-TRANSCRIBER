@@ -23,6 +23,7 @@ from .audio import load_audio
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
 from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
+from .quality_report import write_quality_sidecar
 from .pianist import (
     ArrangementOptions,
     ChordEvidence,
@@ -906,7 +907,7 @@ def transcribe_audio(
     output_path: str | Path,
     *,
     level: str = "balanced",
-    use_chords: bool = True,
+    use_chords: bool = False,
     backend: str = "ensemble",
     progress_callback: Callable[[str, str], None] | None = None,
 ) -> TranscriptionResult:
@@ -990,7 +991,12 @@ def transcribe_audio(
     ] if use_chords else []
     midi = arrange_as_piano(
         arrangement_notes, chords,
-        options=ArrangementOptions(level=level, tempo_bpm=tempo, accompaniment="broken"),
+        options=ArrangementOptions(
+            level=level,
+            tempo_bpm=tempo,
+            accompaniment="broken",
+            articulation="crisp",
+        ),
     )
     if pedal_events and midi.instruments:
         pedal_track = midi.instruments[0]
@@ -1025,6 +1031,21 @@ def transcribe_audio(
             f"Có {pending_vocal} gợi ý thanh nhạc chưa được áp dụng vì không khớp nốt đầu ra; "
             "hãy kiểm tra thủ công."
         )
+    sidecar_path: Path | None = None
+    try:
+        sidecar_path = write_quality_sidecar(
+            destination,
+            audio.source,
+            midi,
+            backend=selected_backend,
+            tempo_bpm=tempo,
+            raw_evidence=raw_notes,
+            selected_evidence=arrangement_notes,
+            reduction=report,
+            warnings=warnings,
+        )
+    except (OSError, TypeError, ValueError) as exc:
+        warnings.append(f"Không ghi được báo cáo bằng chứng MIDI: {type(exc).__name__}: {exc}")
     if selected_backend.startswith("transkun"):
         warnings.append("Transkun V2 được tối ưu cho piano solo, không phải bản phối nhiều nhạc cụ.")
     elif selected_backend.startswith("yourmt3"):
@@ -1038,5 +1059,6 @@ def transcribe_audio(
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
-        theory_report, rhythm_report, phrase_report, section_report, voice_report, vocal_report,
+        theory_report, rhythm_report, phrase_report, section_report, voice_report,
+        vocal_report, sidecar_path,
     )
