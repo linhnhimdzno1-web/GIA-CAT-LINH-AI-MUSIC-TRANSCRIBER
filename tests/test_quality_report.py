@@ -30,6 +30,7 @@ def test_quality_report_writes_note_level_provenance(tmp_path):
     evidence = [
         NoteEvidence(
             60, 0.0, 3.0, confidence=0.9, velocity=85, salience=0.9,
+            role="melody",
             provenance=(
                 EvidenceContribution("yourmt3", 60, 0.0, 3.0, 0.9, 0.9, 85),
                 EvidenceContribution("transkun", 60, 0.02, 2.9, 0.88, 0.87, 83),
@@ -53,6 +54,7 @@ def test_quality_report_writes_note_level_provenance(tmp_path):
     assert payload["output_midi"]["sha256"]
     assert "basic-pitch" in payload["transcription"]["package_versions"]
     assert len(payload["note_evidence_ledger"]["exported_midi_events"]) == 2
+    assert payload["piano_role_counts"]["melody"] == 1
     assert payload["midi_quality"]["peak_polyphony"] == 2
     assert payload["midi_quality"]["long_note_count_over_2_seconds"] == 1
     ledger = payload["note_evidence_ledger"]["fused_model_events"][0]
