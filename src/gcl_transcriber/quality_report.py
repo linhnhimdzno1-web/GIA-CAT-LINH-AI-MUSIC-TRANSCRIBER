@@ -53,11 +53,18 @@ def _polyphony_area(notes: list[pretty_midi.Note]) -> float:
 
 
 def _pedal_metrics(midi: pretty_midi.PrettyMIDI) -> dict[str, Any]:
+    # Python's sort is stable: for events sharing a timestamp, preserve their
+    # original track/event order instead of sorting False before True. The
+    # latter can invert a same-time pedal release and leave the report falsely
+    # claiming that the pedal is still held.
     events = sorted(
-        (event.time, event.value >= 64)
-        for track in midi.instruments
-        for event in track.control_changes
-        if event.number == 64
+        (
+            (event.time, event.value >= 64)
+            for track in midi.instruments
+            for event in track.control_changes
+            if event.number == 64
+        ),
+        key=lambda item: item[0],
     )
     down_times: list[float] = []
     durations: list[float] = []
