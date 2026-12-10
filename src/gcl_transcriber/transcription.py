@@ -522,7 +522,9 @@ def _should_run_vocal_separation(
     required_sources = {"yourmt3", "basic_pitch", "transkun"}
     by_source = {name: notes for name, notes in outputs if name in required_sources}
     if set(by_source) != required_sources:
-        return True
+        # The primary ensemble will fail closed; an optional stem pass cannot
+        # repair a missing mandatory backend result.
+        return False
     all_notes = [note for notes in by_source.values() for note in notes]
     if not all_notes:
         return True
