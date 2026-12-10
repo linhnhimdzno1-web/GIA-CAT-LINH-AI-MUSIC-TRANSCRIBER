@@ -44,7 +44,33 @@ def _model_fingerprint(model: str) -> str:
             installed[distribution] = version(distribution)
         except PackageNotFoundError:
             installed[distribution] = None
-    payload = json.dumps(installed, sort_keys=True, separators=(",", ":"))
+
+    checkpoint_sha256: str | None = None
+    if model == "yourmt3":
+        try:
+            from mt3_infer import get_model_info
+
+            checkpoint_sha256 = str(
+                get_model_info("yourmt3")["checkpoint"]["download"].get("sha256") or ""
+            ) or None
+        except (ImportError, KeyError, TypeError, ValueError):
+            checkpoint_sha256 = None
+    elif model == "transkun":
+        try:
+            import transkun
+
+            checkpoint = Path(transkun.__file__).parent / "pretrained" / "2.0.pt"
+            if checkpoint.is_file():
+                checkpoint_sha256 = _sha256(checkpoint)
+        except (ImportError, OSError):
+            checkpoint_sha256 = None
+
+    fingerprint = {
+        "distributions": installed,
+        "checkpoint_sha256": checkpoint_sha256,
+        "cache_schema": CACHE_SCHEMA,
+    }
+    payload = json.dumps(fingerprint, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
