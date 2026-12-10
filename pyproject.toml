@@ -25,6 +25,7 @@ gcl-transcriber-gui = "gcl_transcriber.qt_app:main"
 gcl-transcriber-legacy = "gcl_transcriber.gui:main"
 gcl-remake-ace-step = "gcl_transcriber.remake_cli:main"
 gcl-analyze-vocals = "gcl_transcriber.vocal_cli:main"
+gcl-musical-benchmark = "gcl_transcriber.benchmark:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
