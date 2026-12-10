@@ -101,3 +101,19 @@ def test_quality_summary_flags_unreleased_pedal():
     midi.instruments.append(track)
 
     assert summarize_midi_quality(midi)["pedal"]["ends_released"] is False
+
+
+def test_quality_summary_preserves_same_timestamp_pedal_event_order():
+    track = pretty_midi.Instrument(program=0, name="Piano")
+    track.control_changes.extend([
+        pretty_midi.ControlChange(number=64, value=100, time=1.0),
+        pretty_midi.ControlChange(number=64, value=0, time=1.0),
+    ])
+    midi = pretty_midi.PrettyMIDI()
+    midi.instruments.append(track)
+
+    pedal = summarize_midi_quality(midi)["pedal"]
+    assert pedal["pedal_down_events"] == 1
+    assert pedal["completed_pedal_durations_seconds"] == 1
+    assert pedal["median_pedal_duration_seconds"] == 0.0
+    assert pedal["ends_released"] is True
