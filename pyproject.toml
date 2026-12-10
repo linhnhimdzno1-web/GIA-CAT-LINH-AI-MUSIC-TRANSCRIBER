@@ -23,7 +23,8 @@ multitrack = ["mt3-infer[torch] @ git+https://github.com/openmirlab/mt3-infer.gi
 gcl-transcriber = "gcl_transcriber.cli:main"
 gcl-transcriber-gui = "gcl_transcriber.qt_app:main"
 gcl-transcriber-legacy = "gcl_transcriber.gui:main"
-gcl-remake-ace-step = "gcl_transcriber.remake_cli:main"\ngcl-analyze-vocals = "gcl_transcriber.vocal_cli:main"
+gcl-remake-ace-step = "gcl_transcriber.remake_cli:main"
+gcl-analyze-vocals = "gcl_transcriber.vocal_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
