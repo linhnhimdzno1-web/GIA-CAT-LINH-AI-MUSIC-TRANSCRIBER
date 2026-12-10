@@ -1,12 +1,13 @@
 # CURRENT VERIFIED STATUS — 2026-12-10
 
 - Active branch: `feature/ai-remake-intelligence`; PR #8 is open, Draft, and unmerged. NARAKA MIDI MASTER remains untouched.
-- Latest verified Python CI before the current quality-report enhancement: run [48532062356](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532062356), commit `79f81ad`; Python 3.10 and 3.11 tests plus Ruff both passed.
-- Windows Ensemble Desktop Build run [48532055145](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532055145) is still in progress; it is installing all three model backends. No portable artifact is verified yet.
-- Architecture cleanup: duplicate Tkinter workbench removed; playback isolated in `playback.py`; release workflow aligned to the same three-model backend set as the Studio workflow.
-- New quality-report enhancement is being validated on the current branch: time-weighted average polyphony, velocity distribution, per-track register/velocity/polyphony, and sustain-pedal event/duration/release diagnostics. Added regression tests for pedal release and polyphony calculations.
-- The report remains structural, not a subjective music-quality score. It does not yet measure chromatic clashes, grid adherence, or note-level musicality.
-- Do not call the app complete. Required next gates: green CI on the new quality-report commit, successful Windows packaged build/smoke test, then a real three-model run and listening/reference evaluation.
+- Latest verified Python CI on commit `f60e02b`: runs [48532804905](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532804905) and [48532794137](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532794137) both passed Python 3.10/3.11 tests and Ruff.
+- Windows Ensemble Desktop Build [48532745645](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532745645) completed successfully on older commit `c80262e`: all three AI backends/resources verified, PyInstaller package built, packaged GUI startup and second-instance guard smoke tests passed, and portable artifact uploaded.
+- Artifact: `GIA-CAT-LINH-AI-Music-Studio-Windows`, 3.09 GB, artifact ID `16402350065`, expires 2027-03-10. It is **not built from the latest source head** and must not be presented as the final latest build.
+- Latest code commits after that Windows build: `759c031` adds a regression test for simultaneous sustain-pedal events; `0d1719b` fixes stable same-timestamp event ordering in pedal diagnostics. New Python CI and Windows build are expected from these source/test changes; verify their final-head results before sharing a new artifact.
+- Quality report includes note density/duration, peak and time-weighted polyphony, velocity distribution, per-track register/velocity/polyphony, and sustain-pedal diagnostics. These are structural measurements, not a subjective music-quality score.
+- Known limitations: no live full-song three-model listening/reference benchmark has been completed on the latest candidate; report does not yet score chromatic clashes, rhythmic-grid adherence, or note-level musicality.
+- Do not merge/release or claim the app complete until latest-head Python CI, latest-head Windows package + smoke test, real three-model inference, and musical listening/reference evaluation are verified.
 
 ---
 
