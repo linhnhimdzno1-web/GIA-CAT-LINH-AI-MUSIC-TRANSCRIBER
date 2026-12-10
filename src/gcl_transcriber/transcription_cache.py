@@ -11,7 +11,7 @@ from typing import Any
 
 from .pianist import EvidenceContribution, NoteEvidence
 
-CACHE_SCHEMA = 1
+CACHE_SCHEMA = 2
 MODEL_DISTRIBUTIONS = {
     "yourmt3": ("mt3-infer", "torch"),
     "basic_pitch": ("basic-pitch",),
