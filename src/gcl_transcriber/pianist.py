@@ -722,12 +722,12 @@ def detect_plucked_reattack_candidates(
     # temporary memory by both note count and full-song duration.
     # Keep one FFT window of context on each side for centered frame coverage.
     context_seconds = n_fft / sample_rate
-    local_start = max(0, int(math.floor(
+    local_start = max(0, math.floor(
         (note.start - context_seconds) * sample_rate
-    )))
-    local_end = min(samples.size, int(math.ceil(
+    ))
+    local_end = min(samples.size, math.ceil(
         (note.end + context_seconds) * sample_rate
-    )))
+    ))
     local_samples = samples[local_start:local_end]
     if local_samples.size < n_fft:
         return []
