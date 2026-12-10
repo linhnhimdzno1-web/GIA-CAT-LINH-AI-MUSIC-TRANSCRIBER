@@ -376,7 +376,7 @@ def _ensemble_consensus(
     contribute isolated events only when their own confidence is strong.
     Matching is pitch- and onset-aware; one event per source can join a cluster.
     """
-    weights = {"yourmt3": 1.0, "basic_pitch": 0.90, "transkun": 0.85}
+    weights = {"yourmt3": 1.0, "basic_pitch": 0.90, "transkun": 0.85, "vocal_lead": 0.72}
     ordered = sorted(
         ((name, note) for name, notes in sources for note in notes),
         key=lambda item: (item[1].start, item[1].pitch),
@@ -412,9 +412,19 @@ def _ensemble_consensus(
         if not primary and len(names) < 2:
             only_source = next(iter(names))
             duration = max(note.end - note.start for _, note in cluster)
-            solo_threshold = {"basic_pitch": 0.70, "transkun": 0.80}.get(only_source, 1.1)
-            minimum_duration = 0.075 if only_source == "transkun" else 0.045
-            if strongest < solo_threshold or duration < minimum_duration:
+            solo_threshold = {
+                "basic_pitch": 0.70,
+                "transkun": 0.80,
+                "vocal_lead": 0.78,
+            }.get(only_source, 1.1)
+            minimum_duration = 0.075 if only_source in {"transkun", "vocal_lead"} else 0.045
+            # Vocal-only notes may add melody recall, but are restricted to a
+            # plausible lead register and require strong, sustained evidence.
+            vocal_out_of_range = (
+                only_source == "vocal_lead"
+                and not (55 <= cluster[0][1].pitch <= 88)
+            )
+            if strongest < solo_threshold or duration < minimum_duration or vocal_out_of_range:
                 continue
         total = sum(weights.get(name, 0.0) for name, _ in cluster)
         start = sum(note.start * weights.get(name, 0.0) for name, note in cluster) / total
@@ -489,44 +499,100 @@ def _ensemble_evidence(
     audio_path: Path,
     progress_callback: Callable[[str, str], None] | None = None,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
-    """Run all three specialist models sequentially and fuse their evidence."""
+    """Run the mandatory full-mix ensemble and optionally corroborate its lead.
+
+    Demucs is an auxiliary path only: all three primary models still receive
+    the untouched full mix. A separated vocal stem can add conservative lead
+    evidence, but separation failure never disables the primary ensemble.
+    """
     try:
         import torch
         _configure_torch_cpu_threads(torch)
     except ImportError:
-        # Each mandatory model adapter will produce its own actionable error.
         pass
+
     outputs: list[tuple[str, list[NoteEvidence]]] = []
     pedals: list[dict[str, float]] = []
     failures: list[str] = []
+    warnings: list[str] = []
     runners = (
         ("yourmt3", lambda: _yourmt3_evidence(audio_path)),
         ("basic_pitch", lambda: (_basic_pitch_evidence(audio_path), [], "basic_pitch")),
         ("transkun", lambda: _transkun_evidence(audio_path)),
     )
 
-    # Every backend receives the exact same original audio path. Continue
-    # attempting the remaining models after a failure, but never return a
-    # partial ensemble as if it were a complete three-model result.
-    for name, runner in runners:
-        model_status = "failed"
-        if progress_callback is not None:
-            progress_callback(name, "running")
+    # Run optional separation before loading the transcription models so its
+    # subprocess can release GPU memory before the model ensemble starts.
+    with tempfile.TemporaryDirectory(prefix="gcl_vocal_ensemble_") as workspace:
+        vocal_path: Path | None = None
         try:
-            notes, model_pedals, _backend = runner()
-            if not notes:
-                failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
+            import importlib.util
+            if importlib.util.find_spec("demucs") is None:
+                warnings.append(
+                    "Chưa cài Demucs: bộ ba mô hình vẫn phân tích audio gốc; "
+                    "bằng chứng vocal bổ trợ chưa được bật. Cài pip install -e ".[separation]"."
+                )
             else:
-                outputs.append((name, notes))
-                model_status = "succeeded"
-                if name == "transkun":
-                    pedals.extend(model_pedals)
-        except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
-            failures.append(f"{name}: {type(exc).__name__}: {exc}")
-        finally:
-            _release_ensemble_model_memory(name)
+                from .vocal_separation import DemucsVocalSeparator
+                if progress_callback is not None:
+                    progress_callback("vocal_separation", "running")
+                separated = DemucsVocalSeparator(
+                    device="auto", segment_seconds=6, shifts=1
+                ).separate(audio_path, Path(workspace) / "separation")
+                vocal_path = separated.vocals_path
+                if progress_callback is not None:
+                    progress_callback("vocal_separation", "succeeded")
+        except Exception as exc:  # noqa: BLE001 - optional enhancement must not block baseline
+            warnings.append(
+                f"Không tách được vocal; tiếp tục bằng full mix: {type(exc).__name__}: {exc}"
+            )
             if progress_callback is not None:
-                progress_callback(name, model_status)
+                progress_callback("vocal_separation", "skipped")
+
+        for name, runner in runners:
+            model_status = "failed"
+            if progress_callback is not None:
+                progress_callback(name, "running")
+            try:
+                notes, model_pedals, _backend = runner()
+                if not notes:
+                    failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
+                else:
+                    outputs.append((name, notes))
+                    model_status = "succeeded"
+                    if name == "transkun":
+                        pedals.extend(model_pedals)
+            except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
+                failures.append(f"{name}: {type(exc).__name__}: {exc}")
+            finally:
+                _release_ensemble_model_memory(name)
+                if progress_callback is not None:
+                    progress_callback(name, model_status)
+
+        # A dry vocal stem is an additional fourth evidence stream, never a
+        # replacement for the full-mix Basic Pitch/YourMT3/TransKun analysis.
+        if vocal_path is not None:
+            if progress_callback is not None:
+                progress_callback("vocal_lead", "running")
+            try:
+                vocal_notes = _basic_pitch_evidence(vocal_path)
+                if vocal_notes:
+                    outputs.append(("vocal_lead", vocal_notes))
+                    warnings.append(
+                        f"Vocal stem đóng góp {len(vocal_notes)} nốt bằng chứng giai điệu."
+                    )
+                else:
+                    warnings.append("Demucs tách được vocal nhưng Basic Pitch không tìm thấy nốt vocal hợp lệ.")
+            except Exception as exc:  # noqa: BLE001 - optional lead evidence
+                warnings.append(
+                    f"Không đọc được vocal stem bằng Basic Pitch: {type(exc).__name__}: {exc}"
+                )
+            finally:
+                _release_ensemble_model_memory("basic_pitch")
+                if progress_callback is not None:
+                    progress_callback("vocal_lead", "succeeded" if any(
+                        name == "vocal_lead" for name, _ in outputs
+                    ) else "skipped")
 
     completed = {name for name, _ in outputs}
     required = {"yourmt3", "basic_pitch", "transkun"}
@@ -548,10 +614,10 @@ def _ensemble_evidence(
         )
     counts = ", ".join(f"{name}: {len(notes)}" for name, notes in outputs)
     summary = (
-        f"Đã chạy đủ 3 mô hình trên cùng audio — {counts}; "
+        f"Đã chạy đủ 3 mô hình trên full mix — {counts}; "
         f"sau hợp nhất: {len(fused)} nốt."
     )
-    return fused, pedals, "ensemble_yourmt3_basic_pitch_transkun", (summary,)
+    return fused, pedals, "ensemble_yourmt3_basic_pitch_transkun", (summary, *warnings)
 
 
 def _stabilize_note_onsets(
