@@ -187,3 +187,27 @@ The first credible release is not defined by the number of AI models or features
 - the application reports uncertainty and model failures honestly.
 
 **Core principle:** build a system that can prove why each note exists, not merely a system that can produce more notes.
+
+
+## 8. Implementation batch — 2026-12-10
+
+The first consolidated implementation pass has now landed on `feature/ai-remake-intelligence`:
+
+- [x] **Benchmark Lab:** added `gcl-musical-benchmark` and `scripts/run_musical_benchmark.py`. It runs isolated YourMT3 / Basic Pitch / TransKun comparisons and the fused ensemble against a local manifest of aligned reference MIDI files.
+- [x] **Expanded objective metrics:** added note precision/recall/F1, onset/offset/duration/velocity errors, notes-per-second, median duration, long-note ratio, peak polyphony and heuristic upper-voice contour similarity.
+- [x] **Reference-based weight calibration:** optional bounded recommendations from isolated-model F1 scores. The ensemble reads `%USERPROFILE%\\.gcl\\fusion_weights.json` or `GCL_FUSION_WEIGHTS_PATH`; defaults remain unchanged until a user supplies a validated local calibration.
+- [x] **Note Evidence Ledger:** every fused event stores model/stem contributions, and the Studio writes a sibling `.analysis.json` sidecar with source/MIDI hashes, runtime package versions, exported MIDI events, reduction counts and quality diagnostics.
+- [x] **Adaptive Demucs:** primary model evidence is evaluated first. Demucs is skipped when the full-mix lead evidence is already sufficiently corroborated, and is only attempted for a complete ensemble whose lead evidence remains weak.
+- [x] **Articulation pass:** default crisp MIDI gate, repeated-same-pitch release handling, and separate balanced/legato modes in the arrangement API. The pass never extends model note durations.
+- [x] **Sparse role-aware reduction:** conservative onset-cluster density cap that reserves a bass anchor and a plausible lead anchor. Inferred chord accompaniment is disabled by default; it remains opt-in.
+- [x] **Studio visibility:** the GUI reports the generated evidence sidecar path.
+
+### Batch verification still required
+
+- New tests were added for density, articulation, provenance, quality sidecars, benchmark aggregation, calibration bounds and adaptive vocal gating.
+- The earlier 163-test CI result predates this implementation batch. Do not treat it as validation of these new changes; the new branch CI must pass.
+- The Windows portable build must complete from a commit containing this batch, and its packaged smoke test must pass.
+- No actual three-model inference or listening benchmark on the user's Dữ thiên tề source has been run in this implementation pass. The benchmark needs local audio/reference files; do not upload private/copyrighted media to the public repository.
+- Calibration suggestions must be evaluated on held-out songs. They must not be written into the active user config merely because a single song scored well.
+
+**Immediate acceptance gate:** new CI green, portable Windows artifact present, and at least one local reference-backed A/B evaluation plus listening review before merge/release.
