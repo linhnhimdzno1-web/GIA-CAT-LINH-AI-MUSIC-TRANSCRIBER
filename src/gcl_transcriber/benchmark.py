@@ -154,7 +154,7 @@ def run_benchmark(
         and _macro_average([row["metrics"] for row in reports[backend]])["f1"] is not None
     }
     calibration_recommendation = None
-    if len(independent_f1) == 3:
+    if len(independent_f1) == 3 and sum(independent_f1.values()) > 0:
         calibration_recommendation = {
             "weights": derive_fusion_weights(independent_f1),
             "isolated_model_macro_f1": independent_f1,
