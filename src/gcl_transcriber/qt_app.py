@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 
 from .audio import load_audio
 from .diagnostics import summarize_midi_structure
-from .gui import _WindowsMciPlayer
+from .playback import WindowsMciPlayer
 from .hardware import detect_hardware
 from .midi import save_midi_verified
 from .project import open_project, save_project
@@ -204,7 +204,7 @@ class WaveformWidget(QWidget):
         painter.end()
 
 
-class _StudioMciPlayer(_WindowsMciPlayer):
+class _StudioMciPlayer(WindowsMciPlayer):
     """MCI transport with millisecond position and source-audio seeking."""
 
     def __init__(self) -> None:
