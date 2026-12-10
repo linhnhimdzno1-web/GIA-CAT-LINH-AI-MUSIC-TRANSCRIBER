@@ -110,6 +110,7 @@ def test_frozen_studio_runs_demucs_in_process_without_spawning_gui(
     calls = []
 
     def demucs_main(options):
+        print("Demucs progress output")
         calls.append(list(options))
         output = Path(options[options.index("--out") + 1])
         model = options[options.index("--name") + 1]
@@ -125,6 +126,8 @@ def test_frozen_studio_runs_demucs_in_process_without_spawning_gui(
     monkeypatch.setitem(sys.modules, "demucs", package)
     monkeypatch.setitem(sys.modules, "demucs.separate", separate_module)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
     monkeypatch.setattr("librosa.get_duration", lambda path: 30.0)
 
     def forbidden_runner(*args, **kwargs):
