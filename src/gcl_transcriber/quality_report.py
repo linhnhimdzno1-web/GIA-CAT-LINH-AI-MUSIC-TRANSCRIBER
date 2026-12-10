@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -100,6 +101,26 @@ def write_quality_sidecar(
     """Write a portable JSON sidecar explaining MIDI structure and note origins."""
     destination = Path(midi_path).with_suffix(".analysis.json")
     source = Path(source_audio_path)
+    package_versions: dict[str, str | None] = {}
+    for distribution in ("mt3-infer", "basic-pitch", "transkun", "demucs", "torch"):
+        try:
+            package_versions[distribution] = version(distribution)
+        except PackageNotFoundError:
+            package_versions[distribution] = None
+
+    exported_events = []
+    for track_index, instrument in enumerate(midi.instruments):
+        for note in sorted(instrument.notes, key=lambda item: (item.start, item.pitch)):
+            exported_events.append({
+                "track_index": track_index,
+                "track_name": instrument.name,
+                "pitch": note.pitch,
+                "start_seconds": round(note.start, 6),
+                "end_seconds": round(note.end, 6),
+                "duration_seconds": round(note.end - note.start, 6),
+                "velocity": note.velocity,
+            })
+
     payload = {
         "schema_version": 1,
         "application": "GIA CAT LINH AI Music Transcriber",
@@ -108,15 +129,21 @@ def write_quality_sidecar(
             "size_bytes": source.stat().st_size if source.is_file() else None,
             "sha256": _sha256(source) if source.is_file() else None,
         },
+        "output_midi": {
+            "filename": Path(midi_path).name,
+            "sha256": _sha256(Path(midi_path)) if Path(midi_path).is_file() else None,
+        },
         "transcription": {
             "backend": backend,
             "tempo_bpm": round(float(tempo_bpm), 4),
+            "package_versions": package_versions,
             "reduction": asdict(reduction),
         },
         "midi_quality": summarize_midi_quality(midi),
         "note_evidence_ledger": {
             "fused_model_events": _serialize_evidence(raw_evidence),
             "selected_arrangement_events": _serialize_evidence(selected_evidence),
+            "exported_midi_events": exported_events,
         },
         "warnings": list(warnings),
         "interpretation_notice": (
