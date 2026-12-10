@@ -163,3 +163,47 @@ def test_piano_roll_playhead_tracks_seconds_and_clears_safely():
     view.set_playhead(6.0)
     view.close()
     app.processEvents()
+
+
+
+def test_studio_single_instance_lock_rejects_second_process(tmp_path):
+    from gcl_transcriber.qt_app import _acquire_instance_lock
+
+    first = _acquire_instance_lock(tmp_path)
+    second = _acquire_instance_lock(tmp_path)
+
+    assert first is not None
+    assert second is None
+    first.unlock()
+    third = _acquire_instance_lock(tmp_path)
+    assert third is not None
+    third.unlock()
+
+
+def test_transcription_worker_emits_cancelled_without_failed_dialog(monkeypatch, tmp_path):
+    import threading
+
+    from gcl_transcriber import qt_app
+    from gcl_transcriber.transcription import TranscriptionCancelled
+
+    cancel_event = threading.Event()
+    cancel_event.set()
+    monkeypatch.setattr(
+        qt_app,
+        "transcribe_audio",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            TranscriptionCancelled("cancelled")
+        ),
+    )
+    worker = qt_app._TranscriptionWorker(
+        tmp_path / "audio.wav", tmp_path / "output.mid", cancel_event
+    )
+    cancelled = []
+    failed = []
+    worker.cancelled.connect(lambda: cancelled.append(True))
+    worker.failed.connect(failed.append)
+
+    worker.run()
+
+    assert cancelled == [True]
+    assert failed == []
