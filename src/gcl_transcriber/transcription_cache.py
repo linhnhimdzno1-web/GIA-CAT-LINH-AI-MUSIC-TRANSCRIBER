@@ -153,6 +153,8 @@ def load_model_output(
             return None
         if payload.get("model") != model:
             return None
+        if payload.get("model_fingerprint") != _model_fingerprint(model):
+            return None
         notes = [_note_from_dict(item) for item in payload["notes"]]
         pedals = [
             {"start": float(item["start"]), "end": float(item["end"])}
@@ -164,7 +166,7 @@ def load_model_output(
         if not notes or not backend:
             return None
         return notes, pedals, backend
-    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, json.JSONDecodeError):
         return None
 
 
