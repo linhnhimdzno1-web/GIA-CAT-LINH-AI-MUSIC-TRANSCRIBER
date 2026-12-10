@@ -152,3 +152,52 @@ def test_melodic_line_allows_a_supported_octave_leap():
     ]
     melody = select_melodic_line(notes)
     assert [note.pitch for note in melody] == [68, 80, 81]
+
+
+
+def test_crisp_articulation_trims_acoustic_tail_and_same_pitch_retrigger():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    notes = [
+        NoteEvidence(60, 0.0, 0.8, confidence=0.9, salience=0.9),
+        NoteEvidence(60, 0.5, 1.0, confidence=0.9, salience=0.9),
+    ]
+    crisp = refine_note_articulation(notes, mode="crisp", beat_seconds=0.5)
+    legato = refine_note_articulation(notes, mode="legato", beat_seconds=0.5)
+
+    assert crisp[0].end < 0.5
+    assert crisp[0].end >= 0.045
+    assert crisp[0].end < legato[0].end
+    assert crisp[1].end < legato[1].end
+
+
+def test_density_budget_preserves_bass_and_strong_lead_anchor():
+    from gcl_transcriber.pianist import _apply_onset_density_budget
+
+    notes = [
+        NoteEvidence(pitch, 0.0, 0.4, confidence=0.8, salience=0.8)
+        for pitch in (43, 55, 59, 62, 65, 67, 71, 74, 79, 83)
+    ]
+    reduced = _apply_onset_density_budget(notes, 6)
+
+    assert len(reduced) == 6
+    assert 43 in {note.pitch for note in reduced}
+    assert 83 in {note.pitch for note in reduced}
+
+
+def test_duplicate_reduction_preserves_all_model_provenance():
+    from gcl_transcriber.pianist import EvidenceContribution
+
+    first = NoteEvidence(
+        60, 0.0, 0.4, confidence=0.9, salience=0.9,
+        provenance=(EvidenceContribution("yourmt3", 60, 0.0, 0.4, 0.9, 0.9, 80),),
+    )
+    second = NoteEvidence(
+        60, 0.01, 0.41, confidence=0.8, salience=0.8,
+        provenance=(EvidenceContribution("transkun", 60, 0.01, 0.41, 0.8, 0.8, 78),),
+    )
+    reduced, report = reduce_to_musical_essentials([first, second], level="balanced")
+
+    assert len(reduced) == 1
+    assert {event.source for event in reduced[0].provenance} == {"yourmt3", "transkun"}
+    assert report.removed_duplicates == 1
