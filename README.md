@@ -101,10 +101,10 @@ For a reproducible multi-model comparison, create a private JSON manifest (keep 
 Run the same reference set through the three individual diagnostic backends and the strict ensemble:
 
 ```powershell
-python scripts/run_musical_benchmark.py --manifest benchmark-manifest.json --output-dir benchmark-output
+python scripts/run_musical_benchmark.py --manifest benchmark-manifest.json --output-dir benchmark-output --calibration-output "$env:USERPROFILE\\.gcl\\fusion_weights.json"
 ```
 
-The benchmark reports note precision/recall/F1, onset/offset/duration/velocity errors, notes per second, long-note ratio, peak polyphony and a heuristic upper-voice contour similarity. It records a backend failure without hiding results from the other backends. The contour metric is deliberately labeled heuristic; all outputs still require listening review and local-section inspection. The single-model diagnostic paths are for evaluation only; the Studio's normal workflow remains the strict three-model ensemble.
+The benchmark reports note precision/recall/F1, onset/offset/duration/velocity errors, notes per second, long-note ratio, peak polyphony and a heuristic upper-voice contour similarity. It records a backend failure without hiding results from the other backends. With `--calibration-output`, it can derive bounded source weights from the three isolated-model F1 scores. The resulting file is read from `%USERPROFILE%\\.gcl\\fusion_weights.json` (or the path in `GCL_FUSION_WEIGHTS_PATH`) by the ensemble. Use several diverse reference songs and validate the fused result on held-out material before keeping a calibration. The contour metric is deliberately labeled heuristic; all outputs still require listening review and local-section inspection. The single-model diagnostic paths are for evaluation only; the Studio's normal workflow remains the strict three-model ensemble.
 
 Recommended benchmark policy:
 - Keep a fixed baseline and compare every fusion/articulation change against the same aligned reference set.
