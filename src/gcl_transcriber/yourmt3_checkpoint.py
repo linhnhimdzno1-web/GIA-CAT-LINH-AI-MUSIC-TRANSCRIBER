@@ -147,7 +147,7 @@ def ensure_yourmt3_checkpoint() -> Path:
                 cache_dir=str(download_cache),
             )
         )
-    except Exception as exc:  # noqa: BLE001 - normalize Hub/network/auth diagnostics
+    except Exception as exc:
         raise YourMT3CheckpointError(
             "Không tải được checkpoint YourMT3 qua HTTPS từ Hugging Face Hub. "
             "Kiểm tra kết nối mạng rồi thử lại. "
