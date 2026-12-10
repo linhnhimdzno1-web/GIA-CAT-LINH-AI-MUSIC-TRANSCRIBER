@@ -20,6 +20,7 @@ import numpy as np
 import pretty_midi
 
 from .audio import load_audio
+from .audio_chunking import run_chunked_audio_model
 from .fusion_calibration import VOCAL_LEAD_WEIGHT, load_fusion_weights
 from .midi import save_midi_verified
 from .music_theory import MusicTheoryReport, analyze_music_theory
@@ -29,13 +30,16 @@ from .pianist import (
     ChordEvidence,
     EvidenceContribution,
     NoteEvidence,
+    PianoRoleReport,
     ReductionReport,
     arrange_as_piano,
+    assign_piano_roles,
     reduce_to_musical_essentials,
 )
 from .quality_report import write_quality_sidecar
 from .rhythm import RhythmReport, analyze_rhythm
 from .section_analysis import SectionAnalysisReport, analyze_sections
+from .transcription_cache import load_model_output, save_model_output
 from .vocal_guidance import VocalGuidanceReport, analyze_vocal_guidance
 from .voice_leading import VoiceLeadingReport, analyze_voice_leading
 from .yourmt3_checkpoint import ensure_yourmt3_checkpoint
@@ -59,6 +63,18 @@ class TranscriptionResult:
     voice_leading: VoiceLeadingReport | None = None
     vocal_guidance: VocalGuidanceReport | None = None
     sidecar_path: Path | None = None
+    piano_roles: PianoRoleReport | None = None
+
+
+class TranscriptionCancelled(RuntimeError):
+    """Raised when a user requests a safe stop between model tasks."""
+
+
+def _check_cancelled(cancel_event: threading.Event | None) -> None:
+    if cancel_event is not None and cancel_event.is_set():
+        raise TranscriptionCancelled(
+            "Đã nhận yêu cầu hủy. Ứng dụng dừng an toàn sau tác vụ mô hình hiện tại."
+        )
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -297,7 +313,8 @@ def _transkun_evidence(
                     pitch=note.pitch,
                     start=max(0.0, note.start),
                     end=note.end,
-                    confidence=0.98,
+                    # TransKun MIDI output has no calibrated event probability.
+                    confidence=0.68,
                     velocity=int(np.clip(note.velocity, 1, 127)),
                     salience=0.98,
                 ))
@@ -352,7 +369,10 @@ def _yourmt3_evidence(
                     pitch=note.pitch,
                     start=max(0.0, note.start),
                     end=note.end,
-                    confidence=0.96,
+                    # This backend does not expose calibrated note probabilities.
+                    # 0.68 is a neutral model prior; fusion confidence is computed
+                    # later from cross-model agreement and timing consistency.
+                    confidence=0.68,
                     velocity=int(np.clip(note.velocity, 1, 127)),
                     salience=0.96,
                 ))
@@ -420,6 +440,38 @@ def _ensemble_consensus(
         names = {name for name, _ in cluster}
         primary = [note for name, note in cluster if name == "yourmt3"]
         strongest = max(note.confidence * note.salience for _, note in cluster)
+        # These values are evidence indices, not calibrated probabilities.
+        # Primary source coverage and onset agreement dominate the fused score;
+        # native confidence contributes only when a backend actually exposes it.
+        primary_total = sum(
+            weights.get(source, 0.0)
+            for source in ("yourmt3", "basic_pitch", "transkun")
+        )
+        primary_support = (
+            sum(weights.get(source, 0.0) for source in names if source in {
+                "yourmt3", "basic_pitch", "transkun"
+            }) / primary_total
+            if primary_total else 0.0
+        )
+        weighted_start = sum(
+            note.start * weights.get(name, 0.0) for name, note in cluster
+        ) / max(total := sum(weights.get(name, 0.0) for name, _ in cluster), 1e-9)
+        onset_deviation = sum(
+            abs(note.start - weighted_start) * weights.get(name, 0.0)
+            for name, note in cluster
+        ) / max(total, 1e-9)
+        timing_consistency = float(np.exp(-onset_deviation / max(onset_tolerance, 0.01)))
+        model_confidence = sum(
+            note.confidence * weights.get(name, 0.0)
+            for name, note in cluster
+        ) / max(total, 1e-9)
+        fusion_confidence = float(np.clip(
+            0.55 * primary_support
+            + 0.30 * timing_consistency
+            + 0.15 * model_confidence,
+            0.0,
+            1.0,
+        ))
         # YourMT3 anchors full-mix detections. Cross-model agreement is the
         # strongest evidence; specialist-only events remain eligible under
         # source-calibrated gates so TransKun can contribute real piano notes.
@@ -428,7 +480,7 @@ def _ensemble_consensus(
             duration = max(note.end - note.start for _, note in cluster)
             solo_threshold = {
                 "basic_pitch": 0.70,
-                "transkun": 0.80,
+                "transkun": 0.62,
                 "vocal_lead": 0.78,
                 "instrumental_support": 0.86,
             }.get(only_source, 1.1)
@@ -467,7 +519,7 @@ def _ensemble_consensus(
             pitch=cluster[0][1].pitch,
             start=max(0.0, start),
             end=max(start + 0.04, end),
-            confidence=float(np.clip(confidence, 0.0, 1.0)),
+            confidence=fusion_confidence,
             velocity=int(np.clip(velocity, 1, 127)),
             salience=float(np.clip(salience, 0.0, 1.0)),
             provenance=provenance,
@@ -556,6 +608,7 @@ def _should_run_vocal_separation(
 def _ensemble_evidence(
     audio_path: Path,
     progress_callback: Callable[[str, str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
     """Run the three full-mix models and add Demucs only when lead evidence is weak.
 
@@ -579,18 +632,46 @@ def _ensemble_evidence(
     )
 
     for name, runner in runners:
+        _check_cancelled(cancel_event)
         model_status = "failed"
         if progress_callback is not None:
             progress_callback(name, "running")
         try:
-            notes, model_pedals, _backend = runner()
+            cached = load_model_output(audio_path, name)
+            if cached is not None:
+                notes, model_pedals, _backend = cached
+                outputs.append((name, notes))
+                if name == "transkun":
+                    pedals.extend(model_pedals)
+                model_status = "cached"
+                continue
+
+            def cancel_check() -> None:
+                _check_cancelled(cancel_event)
+
+            notes, model_pedals, _backend, chunk_count = run_chunked_audio_model(
+                audio_path,
+                runner,
+                segment_seconds=45.0,
+                overlap_seconds=3.0,
+                chunk_threshold_seconds=60.0,
+                cancel_check=cancel_check,
+            )
             if not notes:
                 failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
             else:
                 outputs.append((name, notes))
+                save_model_output(audio_path, name, notes, model_pedals, _backend)
                 model_status = "succeeded"
+                if chunk_count > 1:
+                    warnings.append(
+                        f"{name}: xử lý {chunk_count} đoạn chồng lấp 3 giây; "
+                        "đã khôi phục timeline gốc."
+                    )
                 if name == "transkun":
                     pedals.extend(model_pedals)
+        except TranscriptionCancelled:
+            raise
         except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
             failures.append(f"{name}: {type(exc).__name__}: {exc}")
         finally:
@@ -604,6 +685,7 @@ def _ensemble_evidence(
     try:
         import importlib.util
 
+        _check_cancelled(cancel_event)
         if _should_run_vocal_separation(outputs):
             if importlib.util.find_spec("demucs") is None:
                 warnings.append(
@@ -621,6 +703,7 @@ def _ensemble_evidence(
                     separated = DemucsVocalSeparator(
                         device="auto", segment_seconds=6, shifts=1
                     ).separate(audio_path, Path(workspace) / "separation")
+                    _check_cancelled(cancel_event)
                     if progress_callback is not None:
                         progress_callback("vocal_separation", "succeeded")
                     if progress_callback is not None:
@@ -962,10 +1045,12 @@ def transcribe_audio(
     use_chords: bool = False,
     backend: str = "ensemble",
     progress_callback: Callable[[str, str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
     if backend not in ("auto", "basic_pitch", "spectral", "transkun", "yourmt3", "ensemble"):
         raise ValueError("backend must be ensemble (auto is a strict-ensemble compatibility alias)")
+    _check_cancelled(cancel_event)
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
     # Rhythm Intelligence provides the shared beat grid used by both the
@@ -984,10 +1069,14 @@ def transcribe_audio(
         # "auto" remains a compatibility alias only; it no longer falls back
         # to a single model or the spectral baseline.
         if progress_callback is None:
-            ensemble_result = _ensemble_evidence(audio.source)
+            ensemble_result = _ensemble_evidence(
+                audio.source, cancel_event=cancel_event
+            )
         else:
             ensemble_result = _ensemble_evidence(
-                audio.source, progress_callback=progress_callback
+                audio.source,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
             )
         raw_notes, pedal_events, selected_backend, ensemble_warnings = ensemble_result
         if ensemble_warnings:
@@ -1059,6 +1148,7 @@ def transcribe_audio(
     arrangement_notes, vocal_report = _apply_vocal_guidance_suggestions(
         arrangement_notes, vocal_report
     )
+    arrangement_notes, piano_role_report = assign_piano_roles(arrangement_notes)
     phrase_report = analyze_phrases(arrangement_notes)
     section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
     voice_report = analyze_voice_leading(arrangement_notes)
@@ -1080,7 +1170,10 @@ def transcribe_audio(
             accompaniment="broken",
             articulation="crisp",
         ),
+        audio_samples=samples,
+        sample_rate=audio.sample_rate,
     )
+    _check_cancelled(cancel_event)
     if pedal_events and midi.instruments:
         pedal_track = midi.instruments[0]
         for event in pedal_events:
@@ -1092,6 +1185,13 @@ def transcribe_audio(
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
     warnings = [
+        (
+            f"Vai trò piano: {piano_role_report.melody_notes} melody, "
+            f"{piano_role_report.bass_notes} bass, "
+            f"{piano_role_report.harmony_notes} harmony, "
+            f"{piano_role_report.inner_voice_notes} inner voice."
+        ),
+        "Fusion confidence là chỉ số đồng thuận/timing, không phải xác suất đã hiệu chuẩn.",
         "Các nốt đa âm từ mô hình được giữ lại; hãy nghe đối chiếu trước khi dùng làm bản cuối.",
         "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
     ]
@@ -1143,5 +1243,5 @@ def transcribe_audio(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
         theory_report, rhythm_report, phrase_report, section_report, voice_report,
-        vocal_report, sidecar_path,
+        vocal_report, sidecar_path, piano_role_report,
     )
