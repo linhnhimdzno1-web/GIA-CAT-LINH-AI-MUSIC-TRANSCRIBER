@@ -500,7 +500,7 @@ def _ensemble_consensus(
         total = sum(weights.get(name, 0.0) for name, _ in cluster)
         start = sum(note.start * weights.get(name, 0.0) for name, note in cluster) / total
         end = sum(note.end * weights.get(name, 0.0) for name, note in cluster) / total
-        confidence = sum(note.confidence * weights.get(name, 0.0) for name, note in cluster) / total
+        confidence = fusion_confidence
         salience = sum(note.salience * weights.get(name, 0.0) for name, note in cluster) / total
         velocity = round(sum(note.velocity * weights.get(name, 0.0) for name, note in cluster) / total)
         provenance = tuple(
@@ -661,8 +661,14 @@ def _ensemble_evidence(
                 failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
             else:
                 outputs.append((name, notes))
-                save_model_output(audio_path, name, notes, model_pedals, _backend)
                 model_status = "succeeded"
+                try:
+                    save_model_output(audio_path, name, notes, model_pedals, _backend)
+                except OSError as cache_error:
+                    warnings.append(
+                        f"Không lưu được cache {name}; kết quả hiện tại vẫn được giữ: "
+                        f"{cache_error}"
+                    )
                 if chunk_count > 1:
                     warnings.append(
                         f"{name}: xử lý {chunk_count} đoạn chồng lấp 3 giây; "
@@ -763,6 +769,8 @@ def _ensemble_evidence(
                             )
         elif progress_callback is not None:
             progress_callback("vocal_separation", "skipped")
+    except TranscriptionCancelled:
+        raise
     except Exception as exc:  # noqa: BLE001 - optional enhancement must not block baseline
         warnings.append(
             f"Không hoàn tất được tách vocal bổ trợ; tiếp tục bằng full mix: "
@@ -1068,16 +1076,12 @@ def transcribe_audio(
     elif backend in ("ensemble", "auto"):
         # "auto" remains a compatibility alias only; it no longer falls back
         # to a single model or the spectral baseline.
-        if progress_callback is None:
-            ensemble_result = _ensemble_evidence(
-                audio.source, cancel_event=cancel_event
-            )
-        else:
-            ensemble_result = _ensemble_evidence(
-                audio.source,
-                progress_callback=progress_callback,
-                cancel_event=cancel_event,
-            )
+        ensemble_kwargs = {}
+        if progress_callback is not None:
+            ensemble_kwargs["progress_callback"] = progress_callback
+        if cancel_event is not None:
+            ensemble_kwargs["cancel_event"] = cancel_event
+        ensemble_result = _ensemble_evidence(audio.source, **ensemble_kwargs)
         raw_notes, pedal_events, selected_backend, ensemble_warnings = ensemble_result
         if ensemble_warnings:
             backend_warning = "Ensemble AI: " + " | ".join(ensemble_warnings)
