@@ -32,11 +32,13 @@ The output is a candidate, not ground truth. A generator can hallucinate or alte
 - Model-agnostic `MusicFingerprint`, `assess_remake` and `RemakeAssessment`.
 - Normalized section-boundary alignment, so matching section counts alone no longer passes.
 - Lead-melody interval contour comparison using normalized edit similarity; changed intervals and inserted/deleted notes reduce similarity.
-- A missing candidate contour is a hard failure when the source contour is available.
+- Both source and candidate lead-melody contours are mandatory; missing evidence fails closed.
 - Local ACE-Step cover API adapter with fixed seed, task polling, WAV download and SHA-256 provenance manifest.
 - Opt-in CLI and mocked tests. The original audio is never overwritten.
+- Adaptive cover-strength sweep with same model/seed, per-candidate fingerprint assessment, JSON report, and fail-closed best-accepted selection.
+- Key estimator groups major/minor templates by tonic before checking tonic ambiguity.
 
-The shared audio-to-fingerprint extractor is now implemented for both source and candidate: it derives chroma/key, tempo, section boundaries, lead-note activity and phrase interval contour using the same function and analysis settings. Its stability and thresholds still need validation on real source/remake audio. A passing gate remains necessary but not sufficient.
+The shared audio-to-fingerprint extractor derives chroma/key, tempo, section boundaries, lead-note activity and phrase interval contour using the same function and analysis settings for source and candidate. The adaptive runner varies cover strength while holding model and seed constant, ranks only candidates that pass the identity gate, and writes a machine-readable report. Extractor stability and thresholds still need validation on real source/remake audio. The runner is an experimental API, not yet a desktop workflow. A passing gate remains necessary but not sufficient.
 
 ## Non-negotiable safeguards
 
@@ -54,7 +56,7 @@ Track lead-melody interval contour agreement, onset/tempo drift, section coverag
 
 ## Next engineering steps
 
-- Implement a robust lead-melody/section feature extractor and connect it to source and candidate analysis.
+- Validate the shared lead-melody/section extractor on real source and remake audio, including false-positive/false-negative review.
 - Run a three-way A/B/C experiment on the Dữ thiên tề sample: original, current dry vocal, and accepted remake vocal.
 - Benchmark melody/structure preservation, Windows packaging, VRAM use and licensing.
 - Only integrate into the Studio after the experimental path can produce a reproducible report and artifact bundle.
