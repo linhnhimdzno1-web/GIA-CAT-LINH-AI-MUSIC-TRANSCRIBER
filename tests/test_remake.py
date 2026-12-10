@@ -41,9 +41,47 @@ def test_section_count_change_is_flagged():
     assert "section boundary count changed" in result.reasons
 
 
+def test_section_boundaries_are_compared_not_only_counted():
+    candidate = fingerprint(section_boundaries=(40.0, 72.0, 105.0))
+    result = assess_remake(fingerprint(), candidate)
+    assert not result.accepted
+    assert "section boundaries drifted from the source" in result.reasons
+
+
+def test_lead_melody_contour_is_a_hard_gate_when_available():
+    source = fingerprint(lead_melody_intervals=(2, 2, -1, 3, -2, -2, 5))
+    candidate = fingerprint(lead_melody_intervals=(2, -3, -3, 1, 4, -5, 1))
+    result = assess_remake(source, candidate)
+    assert not result.accepted
+    assert result.lead_melody_similarity is not None
+    assert "lead-melody interval contour changed" in result.reasons
+
+
+def test_missing_candidate_melody_evidence_is_not_silently_accepted():
+    source = fingerprint(lead_melody_intervals=(2, 2, -1, 3))
+    result = assess_remake(source, fingerprint())
+    assert not result.accepted
+    assert "candidate lead-melody contour could not be verified" in result.reasons
+
+
+def test_matching_melody_contour_is_accepted():
+    contour = (2, 2, -1, 3, -2, -2, 5)
+    result = assess_remake(
+        fingerprint(lead_melody_intervals=contour),
+        fingerprint(lead_melody_intervals=contour),
+    )
+    assert result.accepted
+    assert result.lead_melody_similarity == 1.0
+
+
 def test_invalid_chroma_profile_is_rejected():
     with pytest.raises(ValueError, match="12 pitch-class"):
         fingerprint(chroma_profile=(1.0, 2.0))
+
+
+def test_invalid_section_order_is_rejected():
+    with pytest.raises(ValueError, match="strictly increasing"):
+        fingerprint(section_boundaries=(40.0, 30.0))
 
 
 def test_zero_source_vocal_activity_is_safe():
