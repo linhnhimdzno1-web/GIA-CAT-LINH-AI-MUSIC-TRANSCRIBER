@@ -119,7 +119,18 @@ def run_chunked_audio_model(
     if duration <= chunk_threshold_seconds:
         if cancel_check is not None:
             cancel_check()
-        notes, pedals, backend = runner(source)
+        # Normalize even short source clips to PCM WAV. This guarantees that
+        # the model adapters consume the same decoded audio as the timeline,
+        # including MP3 files handled by the bundled FFmpeg fallback.
+        with tempfile.TemporaryDirectory(prefix="gcl_audio_full_") as workspace:
+            normalized_path = Path(workspace) / "full_mix.wav"
+            sf.write(
+                normalized_path,
+                samples,
+                sample_rate,
+                subtype="PCM_16",
+            )
+            notes, pedals, backend = runner(normalized_path)
         return notes, pedals, backend, 1
 
     segment_samples = max(1, round(segment_seconds * sample_rate))
