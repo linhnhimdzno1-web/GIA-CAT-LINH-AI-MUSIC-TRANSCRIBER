@@ -23,7 +23,7 @@ The output is a candidate, not ground truth. A generator can hallucinate or alte
 2. **Remake provider adapter:** a replaceable interface for a local audio-generation model. Provider-specific model weights, credentials and licensing stay outside the core package.
 3. **Candidate analysis:** compute the same fingerprint using the same analysis configuration.
 4. **Musical identity gate:** reject excessive duration/tempo drift, harmonic identity mismatch, section-count changes, section-position drift, key changes, weak lead-vocal activity, and changed lead-melody contours.
-5. **Vocal isolation:** run the existing source-separation and De-Echo path on accepted candidates. Keep original stems as a control.
+5. **Vocal isolation:** use the new local Demucs adapter to create aligned vocals/accompaniment stems, then run the dedicated de-echo stage on the vocal stem. Keep original stems as a control. The separator is optional and currently requires the [separation] extra.
 6. **Lead-vocal validation:** compare candidate lead contour against source-derived melody evidence; flag uncertain or invented notes rather than treating the remake as truth.
 7. **Pianist conversion:** pass accepted lead evidence and independently preserved bass/harmony evidence to the existing Pianist Intelligence Engine.
 
@@ -36,6 +36,7 @@ The output is a candidate, not ground truth. A generator can hallucinate or alte
 - Local ACE-Step cover API adapter with fixed seed, task polling, WAV download and SHA-256 provenance manifest.
 - Opt-in CLI and mocked tests. The original audio is never overwritten.
 - Adaptive cover-strength sweep with same model/seed, per-candidate fingerprint assessment, JSON report, and fail-closed best-accepted selection.
+- Local Demucs vocal-separation adapter with GPU-aware segmentation, CUDA OOM CPU retry, duration validation, immutable source handling and SHA-256 provenance.
 - Key estimator groups major/minor templates by tonic before checking tonic ambiguity.
 
 The shared audio-to-fingerprint extractor derives chroma/key, tempo, section boundaries, lead-note activity and phrase interval contour using the same function and analysis settings for source and candidate. The adaptive runner varies cover strength while holding model and seed constant, ranks only candidates that pass the identity gate, and writes a machine-readable report. Extractor stability and thresholds still need validation on real source/remake audio. The runner is an experimental API, not yet a desktop workflow. A passing gate remains necessary but not sufficient.
