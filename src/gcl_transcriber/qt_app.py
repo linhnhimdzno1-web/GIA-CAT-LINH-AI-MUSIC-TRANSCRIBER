@@ -827,6 +827,7 @@ class StudioWindow(QMainWindow):
         self.open_button.setEnabled(False)
         for label in self.model_status_labels.values():
             label.setText(label.text().splitlines()[0] + "\nĐang chờ")
+            label.setStyleSheet("")
         self.progress.setRange(0, 0)
         self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
         self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
@@ -875,6 +876,10 @@ class StudioWindow(QMainWindow):
         )
 
     def _analysis_cancelled(self) -> None:
+        for label in self.model_status_labels.values():
+            if "Đang phân tích" in label.text() or "checkpoint" in label.text().lower():
+                label.setText(label.text().splitlines()[0] + "\nĐã hủy")
+                label.setStyleSheet(f"color:{MUTED};")
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setFormat("Đã hủy • Có thể tiếp tục mà không chạy lại mô hình đã hoàn tất")
