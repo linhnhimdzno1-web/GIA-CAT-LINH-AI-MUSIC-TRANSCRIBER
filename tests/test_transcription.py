@@ -1,7 +1,14 @@
 import numpy as np
 import pytest
+import soundfile as sf
 
 from gcl_transcriber.transcription import _pitch_evidence, transcribe_audio
+
+
+@pytest.fixture(autouse=True)
+def _isolate_transcription_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("GCL_TRANSCRIPTION_CACHE_DIR", str(tmp_path / "model-cache"))
+
 
 
 def test_transcribe_sine_audio_to_verified_midi(tmp_path):
@@ -637,6 +644,7 @@ def test_ensemble_emits_running_and_terminal_model_states(monkeypatch, tmp_path)
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
+    sf.write(tmp_path / "source.wav", np.zeros(22050, dtype=np.float32), 22050)
     evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
     monkeypatch.setattr(
         transcription, "_yourmt3_evidence",
@@ -673,6 +681,7 @@ def test_ensemble_progress_marks_failed_model_and_still_runs_remaining(monkeypat
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
+    sf.write(tmp_path / "source.wav", np.zeros(22050, dtype=np.float32), 22050)
     evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
     calls = []
 
