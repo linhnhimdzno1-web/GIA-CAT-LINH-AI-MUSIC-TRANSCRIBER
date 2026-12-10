@@ -304,14 +304,15 @@ def _transkun_evidence(
         samples = samples.T
     if samples.size == 0:
         raise RuntimeError("Audio không có dữ liệu để Transkun nhận dạng.")
-    model = _get_transkun_model(device)
-    if sample_rate != model.fs:
-        samples = soxr.resample(samples, sample_rate, model.fs, axis=0)
-
     def infer_on(target_device: str):
         target_model = _get_transkun_model(target_device)
+        model_samples = samples
+        if sample_rate != target_model.fs:
+            model_samples = soxr.resample(
+                model_samples, sample_rate, target_model.fs, axis=0
+            )
         tensor = torch.from_numpy(
-            np.asarray(samples, dtype=np.float32)
+            np.asarray(model_samples, dtype=np.float32)
         ).to(target_device)
         with torch.no_grad():
             return target_model, target_model.transcribe(
@@ -378,8 +379,8 @@ def _yourmt3_evidence(
     if audio.size == 0:
         raise RuntimeError("Audio không có dữ liệu để nhận dạng.")
 
-    model = _get_yourmt3_model(device)
     try:
+        model = _get_yourmt3_model(device)
         prediction = model.transcribe(audio, sr=16000)
     except Exception as exc:  # noqa: BLE001 - retry only verified CUDA OOM on CPU
         if device != "cuda" or not _is_cuda_oom(exc):
