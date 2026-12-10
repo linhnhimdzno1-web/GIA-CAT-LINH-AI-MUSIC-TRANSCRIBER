@@ -1,3 +1,20 @@
+# CURRENT HANDOFF UPDATE — 2026-12-10 (Consolidated engine and Studio upgrade)
+
+- Project scope: GIA CAT LINH – AI MUSIC TRANSCRIBER only. Never modify NARAKA MIDI MASTER.
+- Active branch: feature/ai-remake-intelligence; PR #8 remains Draft against development. Do not merge until the acceptance gates below pass.
+- This update supersedes earlier implementation snapshots. The current batch integrates: (1) fusion agreement/timing confidence rather than fake fixed 0.96/0.98 probabilities, (2) overlap-aware long-audio chunking, (3) per-model cache/recovery, (4) melody/bass/harmony/inner-voice role tagging and role-based hand routing, (5) pitch-envelope-aware articulation that never extends note durations, (6) CUDA-OOM CPU retry for YourMT3/TransKun, (7) cooperative cancel and safer worker close, (8) silent single-instance guard, and (9) hardware VRAM visibility.
+- Long-audio defaults when source duration exceeds 60s: YourMT3 32s chunks, Basic Pitch 45s, TransKun 24s; overlap 2.5s. Timestamps and pedal events are restored to the full-song timeline. The shared audio loader is used so chunked MP3 decoding uses the same bundled-FFmpeg fallback as normal audio loading.
+- Per-model output cache is local to the user: %LOCALAPPDATA%\GIA CAT LINH\transcription_cache on Windows; GCL_TRANSCRIPTION_CACHE_DIR can override. Cache key covers source audio SHA-256, model package versions, checkpoint identity and cache schema. A completed backend is reused after another backend fails; only the missing/failed backend is rerun.
+- YourMT3 first-run checkpoint is direct HTTPS through huggingface_hub, registry SHA-256 verified, no Git/Git LFS required. Windows cache: %LOCALAPPDATA%\GIA CAT LINH\mt3_checkpoints. Require internet and at least 1.25GB free disk space during first download/copy.
+- The extra Studio window root cause remains confirmed: frozen Demucs must call demucs.separate.main(options) in-process, not sys.executable -m. The app now also uses QLockFile; a second instance exits silently. Windows smoke test launches a second copy to verify this.
+- New/updated regression tests include test_audio_chunking.py, test_transcription_cache.py, test_yourmt3_checkpoint.py, test_yourmt3_loader_integration.py, expanded test_pianist.py, test_qt_app.py, and expanded test_transcription.py (including cache recovery and GPU OOM-to-CPU retries).
+- Do not infer current green CI from the old 163 or 187 test results. The final current-head CI must pass Python 3.10, Python 3.11 and Ruff.
+- Do not send old Windows artifacts. The final Windows package must be built from a commit containing this batch, pass packaged GUI startup and second-instance smoke test, then be checked for artifact upload.
+- No actual full three-model inference/listening test on the user's private 163s track has been performed in this session. CI and app startup smoke tests are not musical quality validation. Require a local reference/listening test before claiming studio-grade results.
+- Full details and acceptance gates are at docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md; README includes the latest defaults and cache locations.
+
+---
+
 # CURRENT HANDOFF UPDATE — 2026-12-10 (Duplicate Studio window on Analyze)
 
 - User clarified that each Analyze action was opening a second GIA CAT LINH Studio window, not a Cốc Cốc tab.
