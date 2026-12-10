@@ -26,6 +26,7 @@ from .phrase_analysis import PhraseAnalysisReport, analyze_phrases
 from .pianist import (
     ArrangementOptions,
     ChordEvidence,
+    EvidenceContribution,
     NoteEvidence,
     ReductionReport,
     arrange_as_piano,
@@ -54,6 +55,7 @@ class TranscriptionResult:
     section_analysis: SectionAnalysisReport | None = None
     voice_leading: VoiceLeadingReport | None = None
     vocal_guidance: VocalGuidanceReport | None = None
+    sidecar_path: Path | None = None
 
 
 # Keep the heavyweight YourMT3 checkpoint resident between files. Loading it
@@ -432,6 +434,18 @@ def _ensemble_consensus(
         confidence = sum(note.confidence * weights.get(name, 0.0) for name, note in cluster) / total
         salience = sum(note.salience * weights.get(name, 0.0) for name, note in cluster) / total
         velocity = round(sum(note.velocity * weights.get(name, 0.0) for name, note in cluster) / total)
+        provenance = tuple(
+            EvidenceContribution(
+                source=name,
+                pitch=note.pitch,
+                start=note.start,
+                end=note.end,
+                confidence=note.confidence,
+                salience=note.salience,
+                velocity=note.velocity,
+            )
+            for name, note in cluster
+        )
         fused.append(NoteEvidence(
             pitch=cluster[0][1].pitch,
             start=max(0.0, start),
@@ -439,6 +453,7 @@ def _ensemble_consensus(
             confidence=float(np.clip(confidence, 0.0, 1.0)),
             velocity=int(np.clip(velocity, 1, 127)),
             salience=float(np.clip(salience, 0.0, 1.0)),
+            provenance=provenance,
         ))
     return sorted(fused, key=lambda note: (note.start, note.pitch))
 
@@ -495,15 +510,38 @@ def _configure_torch_cpu_threads(torch_module, cpu_threads: int | None = None) -
     return workers
 
 
+def _should_run_vocal_separation(
+    outputs: list[tuple[str, list[NoteEvidence]]],
+) -> bool:
+    """Run Demucs only when the full-mix evidence has a weak lead-voice picture.
+
+    This is a conservative resource gate, not a vocal classifier. Strong,
+    corroborated upper-register evidence avoids an unnecessary separation pass.
+    """
+    required_sources = {"yourmt3", "basic_pitch", "transkun"}
+    by_source = {name: notes for name, notes in outputs if name in required_sources}
+    if set(by_source) != required_sources:
+        return True
+    all_notes = [note for notes in by_source.values() for note in notes]
+    if not all_notes:
+        return True
+    lead_notes = [note for note in all_notes if 55 <= note.pitch <= 88]
+    lead_ratio = len(lead_notes) / len(all_notes)
+    sources_with_lead = sum(
+        any(55 <= note.pitch <= 88 and note.confidence >= 0.65 for note in notes)
+        for notes in by_source.values()
+    )
+    return lead_ratio < 0.38 or sources_with_lead < 2
+
+
 def _ensemble_evidence(
     audio_path: Path,
     progress_callback: Callable[[str, str], None] | None = None,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
-    """Run the mandatory full-mix ensemble and optionally corroborate its lead.
+    """Run the three full-mix models and add Demucs only when lead evidence is weak.
 
-    Demucs is an auxiliary path only: all three primary models still receive
-    the untouched full mix. A separated vocal stem can add conservative lead
-    evidence, but separation failure never disables the primary ensemble.
+    Demucs is an auxiliary fourth evidence stream. The source remains the
+    control path and the mandatory three models always process the full mix.
     """
     try:
         import torch
@@ -521,78 +559,81 @@ def _ensemble_evidence(
         ("transkun", lambda: _transkun_evidence(audio_path)),
     )
 
-    # Run optional separation before loading the transcription models so its
-    # subprocess can release GPU memory before the model ensemble starts.
-    with tempfile.TemporaryDirectory(prefix="gcl_vocal_ensemble_") as workspace:
-        vocal_path: Path | None = None
+    for name, runner in runners:
+        model_status = "failed"
+        if progress_callback is not None:
+            progress_callback(name, "running")
         try:
-            import importlib.util
+            notes, model_pedals, _backend = runner()
+            if not notes:
+                failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
+            else:
+                outputs.append((name, notes))
+                model_status = "succeeded"
+                if name == "transkun":
+                    pedals.extend(model_pedals)
+        except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
+            failures.append(f"{name}: {type(exc).__name__}: {exc}")
+        finally:
+            _release_ensemble_model_memory(name)
+            if progress_callback is not None:
+                progress_callback(name, model_status)
+
+    # Run separation after the sequential primary passes have released their
+    # checkpoints. This allows the gate to use real model evidence and avoids
+    # spending GPU time on songs whose lead is already well corroborated.
+    try:
+        import importlib.util
+
+        if _should_run_vocal_separation(outputs):
             if importlib.util.find_spec("demucs") is None:
                 warnings.append(
-                    "Chưa cài Demucs: bộ ba mô hình vẫn phân tích audio gốc; "
-                    "bằng chứng vocal bổ trợ chưa được bật. Cài thêm extra separation của dự án."
+                    "Bằng chứng giai điệu full-mix còn yếu nhưng Demucs chưa được cài; "
+                    "tiếp tục với ensemble gốc. Cài extra separation để bật phân tích vocal."
                 )
+                if progress_callback is not None:
+                    progress_callback("vocal_separation", "skipped")
             else:
                 from .vocal_separation import DemucsVocalSeparator
-                if progress_callback is not None:
-                    progress_callback("vocal_separation", "running")
-                separated = DemucsVocalSeparator(
-                    device="auto", segment_seconds=6, shifts=1
-                ).separate(audio_path, Path(workspace) / "separation")
-                vocal_path = separated.vocals_path
-                if progress_callback is not None:
-                    progress_callback("vocal_separation", "succeeded")
-        except Exception as exc:  # noqa: BLE001 - optional enhancement must not block baseline
-            warnings.append(
-                f"Không tách được vocal; tiếp tục bằng full mix: {type(exc).__name__}: {exc}"
-            )
-            if progress_callback is not None:
-                progress_callback("vocal_separation", "skipped")
 
-        for name, runner in runners:
-            model_status = "failed"
-            if progress_callback is not None:
-                progress_callback(name, "running")
-            try:
-                notes, model_pedals, _backend = runner()
-                if not notes:
-                    failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
-                else:
-                    outputs.append((name, notes))
-                    model_status = "succeeded"
-                    if name == "transkun":
-                        pedals.extend(model_pedals)
-            except Exception as exc:  # noqa: BLE001 - collect all model diagnostics
-                failures.append(f"{name}: {type(exc).__name__}: {exc}")
-            finally:
-                _release_ensemble_model_memory(name)
-                if progress_callback is not None:
-                    progress_callback(name, model_status)
-
-        # A dry vocal stem is an additional fourth evidence stream, never a
-        # replacement for the full-mix Basic Pitch/YourMT3/TransKun analysis.
-        if vocal_path is not None:
-            if progress_callback is not None:
-                progress_callback("vocal_lead", "running")
-            try:
-                vocal_notes = _basic_pitch_evidence(vocal_path)
-                if vocal_notes:
-                    outputs.append(("vocal_lead", vocal_notes))
-                    warnings.append(
-                        f"Vocal stem đóng góp {len(vocal_notes)} nốt bằng chứng giai điệu."
-                    )
-                else:
-                    warnings.append("Demucs tách được vocal nhưng Basic Pitch không tìm thấy nốt vocal hợp lệ.")
-            except Exception as exc:  # noqa: BLE001 - optional lead evidence
-                warnings.append(
-                    f"Không đọc được vocal stem bằng Basic Pitch: {type(exc).__name__}: {exc}"
-                )
-            finally:
-                _release_ensemble_model_memory("basic_pitch")
-                if progress_callback is not None:
-                    progress_callback("vocal_lead", "succeeded" if any(
-                        name == "vocal_lead" for name, _ in outputs
-                    ) else "skipped")
+                with tempfile.TemporaryDirectory(prefix="gcl_vocal_ensemble_") as workspace:
+                    if progress_callback is not None:
+                        progress_callback("vocal_separation", "running")
+                    separated = DemucsVocalSeparator(
+                        device="auto", segment_seconds=6, shifts=1
+                    ).separate(audio_path, Path(workspace) / "separation")
+                    if progress_callback is not None:
+                        progress_callback("vocal_separation", "succeeded")
+                    if progress_callback is not None:
+                        progress_callback("vocal_lead", "running")
+                    try:
+                        vocal_notes = _basic_pitch_evidence(separated.vocals_path)
+                        if vocal_notes:
+                            outputs.append(("vocal_lead", vocal_notes))
+                            warnings.append(
+                                f"Vocal stem đóng góp {len(vocal_notes)} nốt bằng chứng giai điệu."
+                            )
+                        else:
+                            warnings.append(
+                                "Demucs tách được vocal nhưng Basic Pitch không tìm thấy nốt vocal hợp lệ."
+                            )
+                    finally:
+                        _release_ensemble_model_memory("basic_pitch")
+                        if progress_callback is not None:
+                            progress_callback(
+                                "vocal_lead",
+                                "succeeded" if any(name == "vocal_lead" for name, _ in outputs)
+                                else "skipped",
+                            )
+        elif progress_callback is not None:
+            progress_callback("vocal_separation", "skipped")
+    except Exception as exc:  # noqa: BLE001 - optional enhancement must not block baseline
+        warnings.append(
+            f"Không hoàn tất được tách vocal bổ trợ; tiếp tục bằng full mix: "
+            f"{type(exc).__name__}: {exc}"
+        )
+        if progress_callback is not None:
+            progress_callback("vocal_separation", "skipped")
 
     completed = {name for name, _ in outputs}
     required = {"yourmt3", "basic_pitch", "transkun"}
@@ -851,6 +892,7 @@ def _apply_vocal_guidance_suggestions(
             confidence=source_note.confidence,
             velocity=source_note.velocity,
             salience=source_note.salience,
+            provenance=source_note.provenance,
         )
         updated_suggestions.append(replace(suggestion, applied=True))
 
