@@ -330,7 +330,7 @@ def test_yourmt3_adapter_imports_multitrack_notes_and_ignores_drums(tmp_path, mo
 
     from gcl_transcriber import transcription
 
-    monkeypatch.setattr(transcription, "ensure_yourmt3_checkpoint", lambda: Path("verified.ckpt"))
+    monkeypatch.setattr(transcription, "ensure_yourmt3_checkpoint", lambda: None)
     source = tmp_path / "mix.wav"
     source.write_bytes(b"mock audio")
     torch_stub = types.ModuleType("torch")
@@ -388,7 +388,7 @@ def test_yourmt3_model_is_cached_per_device(monkeypatch):
 
     from gcl_transcriber import transcription
 
-    monkeypatch.setattr(transcription, "ensure_yourmt3_checkpoint", lambda: Path("verified.ckpt"))
+    monkeypatch.setattr(transcription, "ensure_yourmt3_checkpoint", lambda: None)
     calls = []
     fake_model = object()
     mt3_stub = types.ModuleType("mt3_infer")
