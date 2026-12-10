@@ -91,3 +91,19 @@ def test_empty_or_invalid_model_output_is_never_cached(tmp_path, monkeypatch):
         save_model_output(
             source, "yourmt3", [NoteEvidence(60, 0.2, 0.1)], [], "yourmt3"
         )
+
+
+def test_non_object_json_cache_is_ignored(tmp_path, monkeypatch):
+    source = tmp_path / "song.wav"
+    source.write_bytes(b"source recording")
+    monkeypatch.setenv("GCL_TRANSCRIPTION_CACHE_DIR", str(tmp_path / "cache"))
+    path = save_model_output(
+        source,
+        "basic_pitch",
+        [NoteEvidence(60, 0.1, 0.3)],
+        [],
+        "basic_pitch",
+    )
+    path.write_text("[]", encoding="utf-8")
+
+    assert load_model_output(source, "basic_pitch") is None
