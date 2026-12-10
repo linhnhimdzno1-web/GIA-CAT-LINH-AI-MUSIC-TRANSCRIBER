@@ -1,12 +1,18 @@
 # AI Remake Intelligence — milestone note
 
 - [x] Create an isolated experimental branch from the current development head.
-- [x] Record a two-profile remake architecture and strict source-preservation safeguards.
+- [x] Record Faithful Remake and Clean Vocal Remake profiles and source-preservation safeguards.
 - [x] Add deterministic musical-fingerprint quality gates with unit tests.
-- [ ] Add provider-neutral generation interface and provenance manifest.
-- [ ] Benchmark a licensed/local model for melody and structure preservation.
-- [ ] Add lead-contour comparison and section-aware alignment.
-- [ ] Run A/B/C evaluation: original vs current De-Echo vs accepted AI remake.
-- [ ] Integrate into the desktop Studio only after reproducible audio artifacts and quality reports exist.
+- [x] Research ACE-Step 1.5 capabilities, API contract, model tiers and VRAM limits.
+- [x] Add a provider adapter for the local ACE-Step cover API, with fixed-seed requests, task polling, output hashing and provenance sidecar.
+- [x] Add mocked provider tests; verify source files are never overwritten.
+- [ ] Complete CI for the provider adapter on Python 3.10 and 3.11.
+- [ ] Add section-aware melody-contour comparison before accepting any generated candidate.
+- [ ] Run ACE-Step on the Dữ thiên tề sample and compare original vs De-Echo vs AI cover.
+- [ ] Integrate into the desktop Studio only after real-audio evidence demonstrates a measurable improvement.
 
-The current code does not generate remakes. It establishes the quality gate that any future generation provider must pass.
+## Current hardware decision
+
+For the GTX 1660 Ti 6 GB, upstream ACE-Step guidance points to 2B Turbo with the 5Hz LM disabled. The LM is skipped for cover tasks in any case. Since upstream rates the 0.6B LM as weak at copying melody, the first experiment will be judged strictly on actual source-vs-cover lead contour and structure, not on model marketing or audio cleanliness.
+
+The current adapter requires a separately running local ACE-Step API service. It does not download model weights, use a hosted API, alter the original audio, or feed a candidate to transcription without the quality gate.
