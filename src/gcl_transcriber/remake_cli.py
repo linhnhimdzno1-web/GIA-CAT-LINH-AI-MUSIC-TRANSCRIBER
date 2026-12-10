@@ -1,6 +1,4 @@
 """Command-line entry point for the experimental ACE-Step remake route."""
-from __future__ import annotations
-
 import argparse
 import os
 from pathlib import Path
