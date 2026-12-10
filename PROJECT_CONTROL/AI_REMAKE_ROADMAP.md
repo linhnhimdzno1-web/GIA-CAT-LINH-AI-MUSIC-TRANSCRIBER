@@ -32,3 +32,27 @@ The quality gate compares normalized section positions and lead-melody interval 
 The new Demucs adapter runs a local two-stem vocal separation, uses 6-second segments for constrained GPU memory, retries on CPU after CUDA out-of-memory, validates both stem durations against the source, and records source/stem hashes and runtime settings. It is optional and does not overwrite the source. The [separation] extra installs Demucs. Real-song quality and GPU runtime still require a local benchmark.\n\nThe dry-vocal fingerprint entry point now loads the aligned source mix and a separate dry-vocal stem, transcribes the stem with the existing optional Basic Pitch backend, and feeds those notes into the same melody/structure fingerprint. It rejects materially misaligned stems and empty note output. This does not yet perform vocal separation; the separation provider remains a required next stage.
 
 The adaptive experiment runner generates a controlled cover-strength sweep with the same model and seed, analyzes each candidate using a caller-supplied identical fingerprint function, records failures and scores in a JSON report, and selects only the highest-scoring candidate that passes every gate. If none pass, it returns no selected candidate. This is not yet connected to the desktop Studio and has not been validated on the real song because no local ACE-Step inference server is running here. A passing gate still requires listening review and MIDI-level validation.
+
+
+## Vocal-analysis pipeline integration — 2026-12-10
+
+- [x] Connect the Demucs separator directly to the dry-vocal fingerprint function in a reusable orchestration module.
+- [x] Add `gcl-analyze-vocals` CLI with configurable model, device and segment length.
+- [x] Save a machine-readable analysis report alongside the separated stems.
+- [x] Add orchestration and JSON-serialization tests.
+- [ ] Confirm the new pipeline tests and Ruff pass on Python 3.10 and 3.11 in GitHub Actions.
+- [ ] Install the optional `separation` and `ai` extras on the target Windows PC and run a real audio file.
+- [ ] Benchmark the 1660 Ti CUDA path, CPU fallback, stem alignment and listening quality.
+- [ ] Connect the proven pipeline to the desktop Studio worker thread and progress/report UI.
+- [ ] Add ensemble transcription (YourMT3 + Transkun + Basic Pitch) after stem quality is verified; fuse by confidence rather than concatenating all detected notes.
+
+### Run the new analysis pipeline
+
+Install the project and optional dependencies:
+
+```powershell
+python -m pip install -e ".[separation,ai]"
+gcl-analyze-vocals "path\to\song.mp3" --output-dir "gcl-analysis" --device auto
+```
+
+The command writes vocal/accompaniment stems and `analysis-report.json`. It is an analysis milestone, not yet the finished MP3-to-pianist-MIDI workflow. Do not claim a real song has been processed until the command has been run against actual audio and the stems/MIDI have been auditioned.
