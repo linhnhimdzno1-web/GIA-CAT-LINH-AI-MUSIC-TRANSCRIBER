@@ -948,6 +948,37 @@ def transcribe_audio(
             raise RuntimeError(f"Basic Pitch không thể phân tích tệp này: {exc}") from exc
     else:
         raw_notes = _pitch_evidence(samples, audio.sample_rate)
+
+    # Single-backend runs are reserved for controlled benchmarks and internal
+    # diagnostics. Give their events the same provenance contract as ensemble
+    # output so every generated sidecar remains auditable.
+    if selected_backend != "ensemble_yourmt3_basic_pitch_transkun":
+        if selected_backend.startswith("yourmt3"):
+            evidence_source = "yourmt3"
+        elif selected_backend.startswith("transkun"):
+            evidence_source = "transkun"
+        elif selected_backend.startswith("basic_pitch"):
+            evidence_source = "basic_pitch"
+        else:
+            evidence_source = selected_backend
+        raw_notes = [
+            replace(
+                note,
+                provenance=note.provenance or (
+                    EvidenceContribution(
+                        source=evidence_source,
+                        pitch=note.pitch,
+                        start=note.start,
+                        end=note.end,
+                        confidence=note.confidence,
+                        salience=note.salience,
+                        velocity=note.velocity,
+                    ),
+                ),
+            )
+            for note in raw_notes
+        ]
+
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
     # Correct only small onset deviations close to a stable sixteenth-note grid.
     # This reduces model timing jitter without quantizing expressive passages.
