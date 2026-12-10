@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from .remake import MusicFingerprint, RemakeAssessment, RemakeProfile, assess_remake
 from .remake_provider import ACECoverRequest, ACEStepCoverProvider, RemakeProviderError
