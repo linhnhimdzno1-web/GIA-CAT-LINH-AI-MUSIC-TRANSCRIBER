@@ -1,15 +1,16 @@
 """Long-audio chunk execution with overlap, timestamp restoration and edge dedup."""
 from __future__ import annotations
 
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
+import tempfile
 
 import numpy as np
 import soundfile as sf
 
 from .audio import load_audio
 from .pianist import EvidenceContribution, NoteEvidence
+
 
 def _offset_note(note: NoteEvidence, offset: float) -> NoteEvidence:
     return NoteEvidence(
