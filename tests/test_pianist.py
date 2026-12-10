@@ -368,3 +368,50 @@ def test_crisp_articulation_releases_same_pitch_before_very_fast_retrigger():
     assert len(refined) == 2
     assert refined[0].end <= refined[1].start
     assert refined[0].end > refined[0].start
+
+
+
+def test_plucked_reattack_detector_finds_a_fresh_same_pitch_attack():
+    from gcl_transcriber.pianist import detect_plucked_reattack_candidates
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    envelope = np.zeros_like(time)
+    envelope[(time >= 0.1) & (time < 0.45)] = 0.9
+    envelope[(time >= 0.45) & (time < 0.65)] = 0.22
+    envelope[(time >= 0.65) & (time < 0.9)] = 0.82
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+    note = NoteEvidence(69, 0.1, 0.9, confidence=0.9, salience=0.9)
+
+    candidates = detect_plucked_reattack_candidates(
+        note, audio, sample_rate=sample_rate
+    )
+
+    assert candidates
+    assert any(0.62 <= candidate.time <= 0.72 for candidate in candidates)
+    assert all(0.0 < candidate.confidence <= 1.0 for candidate in candidates)
+
+
+def test_plucked_reattack_detector_ignores_smooth_sustain_and_weak_echo():
+    from gcl_transcriber.pianist import detect_plucked_reattack_candidates
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    smooth = np.zeros_like(time)
+    active = (time >= 0.1) & (time < 0.9)
+    smooth[active] = np.exp(-(time[active] - 0.1) * 1.2)
+    weak_echo = smooth.copy()
+    echo = (time >= 0.62) & (time < 0.9)
+    weak_echo[echo] += 0.16 * np.exp(-(time[echo] - 0.62) * 10.0)
+    tone = np.sin(2 * np.pi * 440.0 * time)
+    note = NoteEvidence(69, 0.1, 0.9)
+
+    smooth_candidates = detect_plucked_reattack_candidates(
+        note, (smooth * tone).astype(np.float32), sample_rate=sample_rate
+    )
+    echo_candidates = detect_plucked_reattack_candidates(
+        note, (weak_echo * tone).astype(np.float32), sample_rate=sample_rate
+    )
+
+    assert smooth_candidates == []
+    assert echo_candidates == []
