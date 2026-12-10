@@ -536,7 +536,6 @@ def _ensemble_consensus(
         total = sum(weights.get(name, 0.0) for name, _ in cluster)
         start = sum(note.start * weights.get(name, 0.0) for name, note in cluster) / total
         end = sum(note.end * weights.get(name, 0.0) for name, note in cluster) / total
-        confidence = fusion_confidence
         salience = sum(note.salience * weights.get(name, 0.0) for name, note in cluster) / total
         velocity = round(sum(note.velocity * weights.get(name, 0.0) for name, note in cluster) / total)
         provenance = tuple(
