@@ -661,6 +661,7 @@ def test_ensemble_emits_running_and_terminal_model_states(monkeypatch, tmp_path)
         ("yourmt3", "running"), ("yourmt3", "succeeded"),
         ("basic_pitch", "running"), ("basic_pitch", "succeeded"),
         ("transkun", "running"), ("transkun", "succeeded"),
+        ("vocal_separation", "skipped"),
     ]
 
 
@@ -814,3 +815,48 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
     assert backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert any("Vocal stem đóng góp" in warning for warning in warnings)
     assert released.count("basic_pitch") == 2
+
+
+
+def test_ensemble_fusion_records_per_model_note_provenance():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    fused = _ensemble_consensus([
+        ("yourmt3", [NoteEvidence(72, 0.20, 0.55, 0.90, 84, 0.90)]),
+        ("basic_pitch", [NoteEvidence(72, 0.22, 0.53, 0.85, 79, 0.82)]),
+        ("transkun", [NoteEvidence(72, 0.19, 0.54, 0.92, 88, 0.91)]),
+    ])
+
+    assert len(fused) == 1
+    assert {item.source for item in fused[0].provenance} == {
+        "yourmt3", "basic_pitch", "transkun"
+    }
+    assert all(item.pitch == 72 for item in fused[0].provenance)
+
+
+def test_vocal_separation_gate_skips_when_lead_is_already_corroborated():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _should_run_vocal_separation
+
+    evidence = [
+        NoteEvidence(72, 0.0, 0.25, confidence=0.92, salience=0.90),
+        NoteEvidence(74, 0.5, 0.8, confidence=0.90, salience=0.88),
+        NoteEvidence(76, 1.0, 1.3, confidence=0.91, salience=0.91),
+        NoteEvidence(48, 0.0, 0.5, confidence=0.95, salience=0.95),
+    ]
+    assert _should_run_vocal_separation([
+        ("yourmt3", evidence),
+        ("basic_pitch", evidence),
+        ("transkun", evidence),
+    ]) is False
+
+
+def test_vocal_separation_gate_skips_if_primary_model_is_missing():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _should_run_vocal_separation
+
+    evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
+    assert _should_run_vocal_separation([
+        ("basic_pitch", evidence), ("transkun", evidence)
+    ]) is False
