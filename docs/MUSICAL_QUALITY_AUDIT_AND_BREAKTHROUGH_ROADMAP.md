@@ -238,3 +238,32 @@ The first consolidated implementation pass has now landed on `feature/ai-remake-
 - [ ] User-side acceptance: clicking Analyze opens only the existing Studio window while Demucs runs; the three primary model steps and optional stem pass complete without a second GUI instance.
 
 **Observed failure mechanism:** this duplicate window is independent of the Git-LFS checkpoint failure. The checkpoint fix addresses YourMT3 initialization; the in-process Demucs fix addresses the extra Studio process.
+
+## 11. Consolidated end-to-end upgrade — 2026-12-10
+
+### Implemented on feature/ai-remake-intelligence
+
+- [x] Evidence scoring: stop treating fixed YourMT3/TransKun priors as calibrated probabilities. The fusion layer emits a documented agreement/timing index based on primary-source coverage and onset consistency. Bounded reference-derived model weights remain optional.
+- [x] Long-audio inference: clips longer than 60 seconds are processed in overlapping chunks, then restored to the full-song timeline. Working chunk profiles: YourMT3 32s, Basic Pitch 45s, TransKun 24s, with 2.5s overlap. The chunker uses the shared audio loader and bundled-FFmpeg fallback, so supported formats follow the same decode path.
+- [x] Overlap reconciliation: merge adjacent-chunk duplicate detections only when pitch, onset, overlap and chunk-window evidence support the same event; merge sustain-pedal intervals on the original timeline.
+- [x] Smart Recovery: save each fully successful backend output locally, keyed by audio hash, package versions, model checkpoint identity and schema. A failed retry reuses the other successful model results. Corrupt, non-object, mismatched and old-schema entries become cache misses.
+- [x] Piano Role Intelligence: tag source-supported events as melody, bass, harmony or inner voice using coherent melodic and bass paths; use those roles for two-hand routing without deleting the remaining polyphonic evidence.
+- [x] Audio-aware articulation: use pitch-specific harmonic energy envelopes to estimate a note release only when a clear acoustic drop is present. Keep conservative acoustic-tail trimming as fallback and assert that articulation never extends a source note.
+- [x] GPU resilience: retry the current YourMT3 or TransKun inference task on CPU only when a recognized CUDA out-of-memory condition occurs. Keep unrelated errors visible. Demucs retains the same CUDA-to-CPU fallback.
+- [x] Cooperative cancellation: check between model tasks, chunk boundaries, source-separation stages and analysis/arrangement stages. A completed model result is retained in cache before cancellation can advance to the next task.
+- [x] Studio lifecycle: expose a Cancel action, stop closing the main window while a worker is still executing, and automatically close after a cooperative safe stop when the user requested close.
+- [x] Single-instance protection: a second frozen Studio executable exits without creating another window. Windows packaging smoke test now intentionally starts a second copy and verifies that it exits while the first instance remains open.
+- [x] Checkpoint setup: keep Git/Git LFS out of the YourMT3 setup path; download over Hugging Face HTTPS, verify registry SHA-256, require 1.25GB free space for the initial copy/cache, and clean the temporary Hub cache after atomic installation.
+- [x] Hardware visibility: include detected VRAM in the device summary when available.
+- [x] Diagnostics: keep per-note provenance, .analysis.json export, role counts, model package versions and confidence semantics.
+
+### Remaining release acceptance gates
+
+- [ ] Green Python CI on both Python 3.10 and 3.11 plus Ruff for the final branch head.
+- [ ] Successful Windows Ensemble Desktop Build from a commit containing all of the above, including packaged GUI startup and duplicate-instance smoke test.
+- [ ] Confirm the artifact can be downloaded and extracted as a portable Windows folder.
+- [ ] Test first-run YourMT3 HTTPS checkpoint download and verified cache reuse on the target Windows PC.
+- [ ] Test a long MP3 through all three full-mix models, optional Demucs stems, cancellation/retry and final MIDI round-trip on the minimum GTX 1660 Ti / 16GB reference hardware.
+- [ ] Compare at least one aligned reference MIDI and listen to the result. Unit tests do not demonstrate musical quality.
+
+**No release-quality claim is made until the final current-head CI and Windows artifact are verified.** Do not send an older Windows build as a replacement.
