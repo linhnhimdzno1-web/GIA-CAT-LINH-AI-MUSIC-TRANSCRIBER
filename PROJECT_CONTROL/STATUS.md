@@ -1,12 +1,12 @@
 # CURRENT VERIFIED STATUS — 2026-12-10
 
-- Active working branch: `feature/ai-remake-intelligence`; PR #8 remains Draft and unmerged.
-- Product boundary: standalone MP3/WAV-to-piano-MIDI Studio; do not modify NARAKA MIDI MASTER.
-- Architecture cleanup applied: duplicate Tkinter workbench removed; Qt Studio now imports Windows playback from `playback.py`; tagged release workflow now installs and packages the same three-model backend set as the Ensemble Studio workflow.
-- A regression test had an incorrect expected sort order. The selector sorts by onset then pitch; the assertion has been corrected. Previous CI run failed only this test (210 passed, 1 failed); fresh CI for the corrected cleanup commit is not yet confirmed green.
-- Latest full Windows build is still installing the three AI backends. No new portable artifact has been verified.
-- Added `docs/ARCHITECTURE_RESET.md` with keep/rewrite/quarantine decisions and acceptance gates.
-- Do not call the app complete. Next: get clean CI on one final head, finish Windows package/smoke tests, then run the full three-model pipeline against the committed Dữ thiên tề MP3 and review musical quality. A reference-backed score requires a trustworthy aligned reference MIDI.
+- Active branch: `feature/ai-remake-intelligence`; PR #8 is open, Draft, and unmerged. NARAKA MIDI MASTER remains untouched.
+- Latest verified Python CI before the current quality-report enhancement: run [48532062356](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532062356), commit `79f81ad`; Python 3.10 and 3.11 tests plus Ruff both passed.
+- Windows Ensemble Desktop Build run [48532055145](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48532055145) is still in progress; it is installing all three model backends. No portable artifact is verified yet.
+- Architecture cleanup: duplicate Tkinter workbench removed; playback isolated in `playback.py`; release workflow aligned to the same three-model backend set as the Studio workflow.
+- New quality-report enhancement is being validated on the current branch: time-weighted average polyphony, velocity distribution, per-track register/velocity/polyphony, and sustain-pedal event/duration/release diagnostics. Added regression tests for pedal release and polyphony calculations.
+- The report remains structural, not a subjective music-quality score. It does not yet measure chromatic clashes, grid adherence, or note-level musicality.
+- Do not call the app complete. Required next gates: green CI on the new quality-report commit, successful Windows packaged build/smoke test, then a real three-model run and listening/reference evaluation.
 
 ---
 
