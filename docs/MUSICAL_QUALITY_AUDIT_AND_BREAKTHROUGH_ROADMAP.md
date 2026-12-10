@@ -211,3 +211,17 @@ The first consolidated implementation pass has now landed on `feature/ai-remake-
 - Calibration suggestions must be evaluated on held-out songs. They must not be written into the active user config merely because a single song scored well.
 
 **Immediate acceptance gate:** new CI green, portable Windows artifact present, and at least one local reference-backed A/B evaluation plus listening review before merge/release.
+
+
+## 9. Windows checkpoint bootstrap fix — 2026-12-10
+
+- [x] Replace the YourMT3 registry's Git-LFS clone requirement at the Studio boundary with a direct Hugging Face Hub HTTPS file download. The upstream mt3-infer package remains untouched; its normal loader sees the pre-populated expected checkpoint path and does not enter the Git-LFS branch.
+- [x] Derive repository ID, repository type, filename, revision and destination from the installed mt3-infer model registry instead of hard-coding the checkpoint folder layout.
+- [x] Verify the upstream-recorded SHA-256 before installing the checkpoint and copy through a temporary file followed by atomic replace.
+- [x] Use a writable per-user model cache (%LOCALAPPDATA%\\GIA CAT LINH\\mt3_checkpoints on Windows) and respect an explicitly configured MT3_CHECKPOINT_DIR.
+- [x] Add huggingface-hub to the multitrack extra and bundle it in the portable Windows PyInstaller package.
+- [x] Add tests for Hub Space URL parsing, cache reuse, HTTP download, hash mismatch rejection and missing dependency diagnostics.
+- [ ] Run CI and build the revised Windows portable package.
+- [ ] Run the new Windows build on the user's machine and confirm first-run checkpoint download and full three-model transcription. Automated unit tests do not prove that the remote checkpoint is currently accessible from every network.
+
+**Root cause from the user's screenshot:** mt3-infer configures the YourMT3 checkpoint source as a Hugging Face Space repository with source_type git_lfs. The upstream download helper runs git clone and git lfs pull; the user's Windows environment does not have Git/Git LFS available. This caused the strict ensemble to abort when YourMT3 could not initialize. The new bootstrap removes that local executable dependency.
