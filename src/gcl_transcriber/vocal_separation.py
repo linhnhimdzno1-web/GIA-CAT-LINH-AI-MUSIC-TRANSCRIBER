@@ -158,7 +158,7 @@ class DemucsVocalSeparator:
                         f"Demucs exited with status {code} inside the Studio process. "
                         f"{details[-2000:]}"
                     ) from error
-            except Exception as error:  # noqa: BLE001 - wrap in-process CLI failures
+            except Exception as error:
                 details = output.getvalue().strip()
                 raise VocalSeparationError(
                     f"Demucs failed inside the frozen Studio process: {error}. "
