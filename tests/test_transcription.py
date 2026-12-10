@@ -722,3 +722,94 @@ def test_torch_cpu_threads_scale_with_host_and_leave_headroom():
     assert FakeTorch.inter == 3
     assert _configure_torch_cpu_threads(FakeTorch, 4) == 3
     assert _configure_torch_cpu_threads(FakeTorch, 64) == 32
+
+
+
+def test_ensemble_consensus_accepts_only_strong_vocal_lead_solo_notes():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    strong_lead = NoteEvidence(
+        74, 0.5, 0.72, confidence=0.92, salience=0.90
+    )
+    weak_lead = NoteEvidence(
+        76, 1.0, 1.22, confidence=0.55, salience=0.50
+    )
+    bass_leak = NoteEvidence(
+        43, 1.5, 1.8, confidence=0.99, salience=0.99
+    )
+
+    fused = _ensemble_consensus([
+        ("vocal_lead", [strong_lead, weak_lead, bass_leak])
+    ])
+
+    assert [note.pitch for note in fused] == [74]
+
+
+def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
+    tmp_path, monkeypatch
+):
+    import importlib.util
+    import soundfile as sf
+    from types import SimpleNamespace
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "full_mix.wav"
+    vocal = tmp_path / "separated_vocals.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    sf.write(vocal, np.zeros(22050, dtype=np.float32), 22050)
+
+    monkeypatch.setattr(
+        importlib.util, "find_spec",
+        lambda name: object() if name == "demucs" else None,
+    )
+
+    class FakeSeparator:
+        def __init__(self, **_kwargs):
+            pass
+
+        def separate(self, input_path, _output_dir):
+            assert input_path == source
+            return SimpleNamespace(vocals_path=vocal)
+
+    from gcl_transcriber import vocal_separation
+    monkeypatch.setattr(
+        vocal_separation, "DemucsVocalSeparator", FakeSeparator
+    )
+
+    full_mix_calls = []
+    released = []
+    primary = [NoteEvidence(60, 0.2, 0.6, confidence=0.95, salience=0.95)]
+    support = [NoteEvidence(60, 0.21, 0.59, confidence=0.9, salience=0.9)]
+    lead = [NoteEvidence(74, 0.8, 1.0, confidence=0.96, salience=0.95)]
+
+    def yourmt3(path):
+        full_mix_calls.append(("yourmt3", path))
+        return primary, [], "yourmt3_cpu"
+
+    def basic(path):
+        full_mix_calls.append(("basic_pitch", path))
+        return lead if path == vocal else support
+
+    def transkun(path):
+        full_mix_calls.append(("transkun", path))
+        return support, [], "transkun_cpu"
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", yourmt3)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", basic)
+    monkeypatch.setattr(transcription, "_transkun_evidence", transkun)
+    monkeypatch.setattr(
+        transcription, "_release_ensemble_model_memory",
+        lambda name: released.append(name),
+    )
+
+    fused, _pedals, backend, warnings = transcription._ensemble_evidence(source)
+
+    assert all(path == source for name, path in full_mix_calls if name != "basic_pitch" or path != vocal)
+    assert ("basic_pitch", vocal) in full_mix_calls
+    assert {note.pitch for note in fused} >= {60, 74}
+    assert backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert any("Vocal stem đóng góp" in warning for warning in warnings)
+    assert "vocal_lead" in released
