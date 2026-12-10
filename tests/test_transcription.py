@@ -762,8 +762,10 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
 
     source = tmp_path / "full_mix.wav"
     vocal = tmp_path / "separated_vocals.wav"
+    accompaniment = tmp_path / "separated_no_vocals.wav"
     sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
     sf.write(vocal, np.zeros(22050, dtype=np.float32), 22050)
+    sf.write(accompaniment, np.zeros(22050, dtype=np.float32), 22050)
 
     monkeypatch.setattr(
         importlib.util, "find_spec",
@@ -776,7 +778,10 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
 
         def separate(self, input_path, _output_dir):
             assert input_path == source
-            return SimpleNamespace(vocals_path=vocal)
+            return SimpleNamespace(
+                vocals_path=vocal,
+                accompaniment_path=accompaniment,
+            )
 
     from gcl_transcriber import vocal_separation
     monkeypatch.setattr(
@@ -811,11 +816,17 @@ def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
 
     fused, _pedals, backend, warnings = transcription._ensemble_evidence(source)
 
-    assert all(path == source for name, path in full_mix_calls if name != "basic_pitch" or path != vocal)
+    separated_paths = {vocal, accompaniment}
+    assert all(
+        path == source for _name, path in full_mix_calls
+        if path not in separated_paths
+    )
     assert ("basic_pitch", vocal) in full_mix_calls
+    assert ("basic_pitch", accompaniment) in full_mix_calls
     assert {note.pitch for note in fused} >= {48, 74}
     assert backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert any("Vocal stem đóng góp" in warning for warning in warnings)
+    assert any("Instrumental stem đóng góp" in warning for warning in warnings)
     assert released.count("basic_pitch") == 2
 
 
