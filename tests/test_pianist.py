@@ -428,6 +428,8 @@ def test_plucked_reattack_detector_analyzes_only_note_local_audio(monkeypatch):
     envelope[(time >= 10.45) & (time < 10.65)] = 0.22
     envelope[(time >= 10.65) & (time < 10.9)] = 0.82
     audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+    # A non-finite sample outside this note must not invalidate its analysis.
+    audio[0] = np.nan
     note = NoteEvidence(69, 10.1, 10.9, confidence=0.9, salience=0.9)
 
     original_rfft = np.fft.rfft

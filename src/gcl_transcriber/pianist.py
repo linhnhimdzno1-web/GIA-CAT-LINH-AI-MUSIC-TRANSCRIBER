@@ -710,8 +710,10 @@ def detect_plucked_reattack_candidates(
     if not 0.0 < minimum_attack_level <= 1.0:
         raise ValueError("minimum_attack_level must be in (0, 1]")
 
-    samples = np.asarray(audio_samples, dtype=np.float32).reshape(-1)
-    if samples.size < 2048 or not np.all(np.isfinite(samples)):
+    # Avoid converting/scanning the entire recording for every note. The
+    # local window is converted and validated after its bounds are known.
+    samples = np.asarray(audio_samples).reshape(-1)
+    if samples.size < 2048:
         return []
 
     n_fft = 2048
@@ -728,8 +730,10 @@ def detect_plucked_reattack_candidates(
     local_end = min(samples.size, math.ceil(
         (note.end + context_seconds) * sample_rate
     ))
-    local_samples = samples[local_start:local_end]
-    if local_samples.size < n_fft:
+    local_samples = np.asarray(
+        samples[local_start:local_end], dtype=np.float32
+    )
+    if local_samples.size < n_fft or not np.all(np.isfinite(local_samples)):
         return []
 
     frames = np.lib.stride_tricks.sliding_window_view(
