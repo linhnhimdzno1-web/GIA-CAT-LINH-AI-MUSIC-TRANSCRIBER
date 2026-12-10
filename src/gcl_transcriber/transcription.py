@@ -304,6 +304,7 @@ def _transkun_evidence(
         samples = samples.T
     if samples.size == 0:
         raise RuntimeError("Audio không có dữ liệu để Transkun nhận dạng.")
+
     def infer_on(target_device: str):
         target_model = _get_transkun_model(target_device)
         model_samples = samples
@@ -322,11 +323,14 @@ def _transkun_evidence(
                 discardSecondHalf=False,
             )
 
+    model = None
     try:
         model, estimated = infer_on(device)
     except Exception as exc:  # noqa: BLE001 - retry only verified CUDA OOM on CPU
         if device != "cuda" or not _is_cuda_oom(exc):
             raise
+        exc.__traceback__ = None
+        model = None
         _release_ensemble_model_memory("transkun")
         device = "cpu"
         model, estimated = infer_on(device)
@@ -379,12 +383,15 @@ def _yourmt3_evidence(
     if audio.size == 0:
         raise RuntimeError("Audio không có dữ liệu để nhận dạng.")
 
+    model = None
     try:
         model = _get_yourmt3_model(device)
         prediction = model.transcribe(audio, sr=16000)
     except Exception as exc:  # noqa: BLE001 - retry only verified CUDA OOM on CPU
         if device != "cuda" or not _is_cuda_oom(exc):
             raise
+        exc.__traceback__ = None
+        model = None
         _release_ensemble_model_memory("yourmt3")
         device = "cpu"
         model = _get_yourmt3_model(device)
