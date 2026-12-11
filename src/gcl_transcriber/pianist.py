@@ -692,6 +692,125 @@ def _prepare_rhythm_aware_gates(
     ]
 
 
+def _coalesce_unconfirmed_rearticulations(
+    notes: Sequence[NoteEvidence],
+    audio_samples: np.ndarray,
+    *,
+    sample_rate: int = 22050,
+    maximum_gap: float = 0.12,
+    minimum_attack_confidence: float = 0.55,
+    onset_tolerance: float = 0.045,
+) -> list[NoteEvidence]:
+    """Merge same-pitch fragments only when the audio lacks a fresh attack.
+
+    Model ensembles often report several adjacent same-pitch fragments for one
+    sustained piano/bass tone. A close MIDI onset alone is not proof of a new
+    physical attack. For each short same-pitch cluster, analyze one combined
+    note window and keep a boundary only when the pitch-harmonic envelope and
+    broadband spectral flux jointly support a fresh attack near that onset.
+
+    This is deliberately conservative: without audio, or when the combined
+    window is too short to analyze, the original events are preserved.
+    """
+    if sample_rate <= 0:
+        raise ValueError("sample_rate must be positive")
+    if maximum_gap < 0 or onset_tolerance < 0:
+        raise ValueError("rearticulation timing tolerances must be non-negative")
+    if not 0.0 <= minimum_attack_confidence <= 1.0:
+        raise ValueError("minimum_attack_confidence must be between 0 and 1")
+
+    samples = np.asarray(audio_samples, dtype=np.float32).reshape(-1)
+    if samples.size < 2048 or not notes:
+        return list(notes)
+
+    voices: dict[tuple[int, str], list[NoteEvidence]] = {}
+    for note in notes:
+        voices.setdefault((note.pitch, note.role), []).append(note)
+
+    result: list[NoteEvidence] = []
+    for (pitch, role), voice in voices.items():
+        ordered = sorted(voice, key=lambda item: (item.start, item.end))
+        clusters: list[list[NoteEvidence]] = []
+        for note in ordered:
+            if (
+                not clusters
+                or note.start - clusters[-1][-1].end > maximum_gap
+            ):
+                clusters.append([note])
+            else:
+                clusters[-1].append(note)
+
+        for cluster in clusters:
+            if len(cluster) == 1:
+                result.append(cluster[0])
+                continue
+
+            combined = NoteEvidence(
+                pitch=pitch,
+                start=cluster[0].start,
+                end=max(note.end for note in cluster),
+                confidence=max(note.confidence for note in cluster),
+                velocity=max(cluster, key=lambda item: item.confidence * item.salience).velocity,
+                salience=max(note.salience for note in cluster),
+                provenance=tuple(dict.fromkeys(
+                    contribution
+                    for note in cluster
+                    for contribution in note.provenance
+                )),
+                role=role,
+            )
+            candidates = detect_plucked_reattack_candidates(
+                combined,
+                samples,
+                sample_rate=sample_rate,
+                min_spacing=0.055,
+                minimum_attack_level=0.42,
+            )
+            supported_attacks = [
+                candidate.time
+                for candidate in candidates
+                if candidate.confidence >= minimum_attack_confidence
+            ]
+            used_attacks: set[int] = set()
+            current = cluster[0]
+            for following in cluster[1:]:
+                matches = sorted(
+                    (
+                        (abs(attack_time - following.start), index)
+                        for index, attack_time in enumerate(supported_attacks)
+                        if index not in used_attacks
+                    ),
+                    key=lambda item: item[0],
+                )
+                if matches and matches[0][0] <= onset_tolerance:
+                    used_attacks.add(matches[0][1])
+                    result.append(current)
+                    current = following
+                    continue
+
+                stronger = (
+                    following
+                    if following.confidence * following.salience
+                    > current.confidence * current.salience
+                    else current
+                )
+                current = NoteEvidence(
+                    pitch=pitch,
+                    start=min(current.start, following.start),
+                    end=max(current.end, following.end),
+                    confidence=max(current.confidence, following.confidence),
+                    velocity=stronger.velocity,
+                    salience=max(current.salience, following.salience),
+                    provenance=tuple(dict.fromkeys(
+                        current.provenance + following.provenance
+                    )),
+                    role=role,
+                )
+            result.append(current)
+
+    return sorted(result, key=lambda item: (item.start, item.pitch, item.role))
+
+
 def refine_note_articulation(
     notes: Sequence[NoteEvidence],
     *,
@@ -713,10 +832,16 @@ def refine_note_articulation(
     if sample_rate <= 0:
         raise ValueError("sample_rate must be positive")
     samples = None
+    working_notes = list(notes)
     pitch_energy: dict[int, np.ndarray] = {}
     hop_length = 512
     if audio_samples is not None:
         samples = np.asarray(audio_samples, dtype=np.float32).reshape(-1)
+        working_notes = _coalesce_unconfirmed_rearticulations(
+            working_notes,
+            samples,
+            sample_rate=sample_rate,
+        )
         n_fft = 2048
         if samples.size >= n_fft:
             spectrum = np.abs(
@@ -727,7 +852,7 @@ def refine_note_articulation(
                 )
             ).T
             frequencies = np.fft.rfftfreq(n_fft, d=1.0 / sample_rate)
-            for pitch in {note.pitch for note in notes}:
+            for pitch in {note.pitch for note in working_notes}:
                 fundamental = 440.0 * (2.0 ** ((pitch - 69) / 12.0))
                 band = np.zeros(spectrum.shape[0], dtype=bool)
                 for harmonic in (1, 2, 3):
@@ -738,7 +863,7 @@ def refine_note_articulation(
                 )
             del spectrum
     by_pitch: dict[int, list[NoteEvidence]] = {}
-    for note in notes:
+    for note in working_notes:
         by_pitch.setdefault(note.pitch, []).append(note)
 
     refined: list[NoteEvidence] = []
