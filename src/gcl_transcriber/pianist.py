@@ -1081,8 +1081,6 @@ def detect_plucked_reattack_candidates(
         if rise < 1.65 or flux < flux_gate:
             continue
         candidate_time = float(frame_times[frame])
-        if candidate_time - last_time < min_spacing:
-            continue
         rise_score = min(1.0, max(0.0, (rise - 1.65) / 2.5))
         flux_score = min(1.0, max(0.0, (flux - flux_gate) / max(flux_gate, 1e-6)))
         level_score = min(1.0, after / initial_peak)
@@ -1090,14 +1088,21 @@ def detect_plucked_reattack_candidates(
             0.95,
             0.35 + 0.25 * rise_score + 0.20 * flux_score + 0.15 * level_score,
         )
-        candidates.append(
-            RearticulationCandidate(
-                time=candidate_time,
-                confidence=confidence,
-                harmonic_rise=rise,
-                spectral_flux=flux,
-            )
+        candidate = RearticulationCandidate(
+            time=candidate_time,
+            confidence=confidence,
+            harmonic_rise=rise,
+            spectral_flux=flux,
         )
+        # Nearby spectral peaks can describe the same transient. Keep the
+        # strongest one in the spacing cluster; keeping only the first peak
+        # can discard the real attack in favor of its weaker leading edge.
+        if candidates and candidate_time - candidates[-1].time < min_spacing:
+            if candidate.confidence > candidates[-1].confidence:
+                candidates[-1] = candidate
+                last_time = candidate_time
+            continue
+        candidates.append(candidate)
         last_time = candidate_time
 
     return candidates
