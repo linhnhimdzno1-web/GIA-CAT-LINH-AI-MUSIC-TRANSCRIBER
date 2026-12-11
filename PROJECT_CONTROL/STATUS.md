@@ -139,3 +139,13 @@ Target PC: Windows 11, GTX 1660 Ti 6 GB VRAM, Intel Xeon E3-1270 v3, 16 GB DDR3.
 - Replaced the unsupported 2-D axis call with channel-wise `soxr.resample(channel, input_rate, output_rate)`, then reassembled channel-last audio. Mono and stereo are both supported; inconsistent channel output lengths raise an explicit error.
 - Added unit coverage for mono and stereo channel handling and verifies the resampler is called without an `axis` argument.
 - This is a targeted source-level correction. It is not yet claimed as Windows-runtime verified until CI, a new lightweight patch artifact, and a real packaged TransKun inference pass.
+
+
+## Latest development update — 2026-12-11
+
+- Branch head: `1c9879157ceccbe7ac109217a3e72eac9c5acefc`.
+- Added anchor-aware two-hand routing in `src/gcl_transcriber/pianist.py`; supporting voices now use nearby melody/bass anchors and soft register costs instead of a fixed pitch-60 split. Explicit melody/bass roles remain authoritative.
+- Added two regression tests. Validation is pending on the final branch head: Python CI/Ruff and Windows Ensemble build.
+- Previous Windows build run `48765614471` was cancelled during full packaging after a newer source update superseded it; do not use its partial output.
+- New final-head Windows workflow: `48767548732`; Python CI: `48767558454`. Both must pass before distributing an update.
+- No claim of improved musical quality until a real three-model conversion has been listened to and reviewed.
