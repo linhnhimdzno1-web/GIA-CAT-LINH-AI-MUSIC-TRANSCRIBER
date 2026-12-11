@@ -1,3 +1,17 @@
+## Continuation checkpoint — 2026-12-12 (source coverage diagnostics)
+
+- Active branch: `feature/ai-remake-intelligence`; PR #8 remains open/unmerged against `development`. The separate NARAKA MIDI MASTER repository is not part of this work.
+- Latest feature commits: source activity coverage module `7abca384601cb0dfd90fb0db57a5aebd059fda9f`; tests `d7aca42515883cc00fa01cbc9baef93dba3f8fba`; real-audio smoke integration `8669ca8c977d122d6265a29e2a024ed0b824fd23`; workflow trigger update `f968135454317d5ed1891c9591edc25fd8997bba`.
+- Added a coarse sliding-RMS source-activity omission alarm. It flags active source-audio windows without any overlapping MIDI event. It is deliberately **not** vocal-specific, phrase-specific, or a transcription-accuracy score, and it never generates notes or edits MIDI.
+- Added three unit tests for uncovered activity, fully covered activity, and invalid sample rate. The current real-audio workflow [48844499634](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48844499634) passed dependency installation and the full unit-test step; its three-model transcription step is still running. No new MIDI artifact or listening-quality result is available yet.
+- The Windows Ensemble workflow [48844464207](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48844464207) passed all-three-backend installation, TransKun resource verification, and pianist articulation-module verification. Full Windows build is still running; packaged GUI smoke test and artifact uploads have not yet run.
+- Python CI run [48844504565](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48844504565) was cancelled during Python setup before tests/lint; it is not a pass. Re-trigger CI after the active benchmark/build settle.
+- Musical source policy remains: original MP3 is the authority for every phrase; the Claude piano MIDI is only an optional performance/articulation reference. Do not imitate its omissions or exact note choices. Preserve intro, vocal/melodic phrases, instrumental replies, transitions, repeats, climax and outro; expose uncertain sections rather than silently deleting or fabricating notes.
+- Next: inspect the newly generated MIDI and JSON from run 48844499634, including the coarse coverage alarm; then implement and validate true vocal/phrase-level recall using the existing Demucs vocal stem path and note-evidence provenance. Keep the final arrangement to two piano hands/tracks, with concise attacks but musically appropriate durations. No quality breakthrough or release-ready claim until the MIDI is listened to and compared with the user's private reference.
+- Hardware baseline for future local performance checks: Xeon E3-1270 v3, GTX 1660 Ti 6 GB, 16 GB DDR3. Cloud CI does not prove performance on this machine.
+
+---
+
 ## Latest quality pass — 2026-12-11 (validation pending)
 
 - Source commit `e29b95cdd35af1b70e60b3ec371eda46ddfeb802`: shifted unanchored support-note hand priors from generic centers 69/48 to reference-informed centers 76/54. This is a soft cost, not a hard pitch split or octave transposition.
