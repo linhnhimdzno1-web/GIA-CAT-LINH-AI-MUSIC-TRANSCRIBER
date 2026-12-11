@@ -200,3 +200,38 @@ These are targeted hypotheses derived from measured reference gaps, not a claime
 - Do not provide a package until GUI launch/second-instance smoke test and both artifact uploads pass. A successful package is still not proof of full transcription quality on the Xeon E3-1270 v3 / GTX 1660 Ti / 16 GB target PC.
 
 **Decision:** keep PR #8 Draft and unmerged. The current MIDI is a useful measurable experiment, not the first release-quality conversion.
+
+
+## 2026-12-11 — Claude benchmark / stem-guided piano reconstruction (active)
+
+### Benchmark anchor
+
+The user supplied and confirmed a Claude-generated piano MIDI for Dữ thiên tề. Its current measurements are 445 right-hand notes and 448 left-hand notes, with median gates of approximately 269 ms and 245 ms respectively. Use it as a human-listening benchmark, not as a universal note-count template and not as public training data.
+
+### Root causes identified in GCL's previous candidate
+
+1. The melody Viterbi selector was forced to choose an upper-register candidate at nearly every onset group, including many single-model full-mix detections.
+2. The Demucs gate used the ratio of all raw upper-register notes and could mistake dense accompaniment for reliable lead evidence.
+3. The bass-line selector stopped at MIDI 55, even though the benchmark's left hand reaches MIDI 64; middle-register accompaniment was then classified as harmony and often discarded or routed to RH.
+4. The sparse pianist layer admitted only one support note per onset, under-recovering source-supported accompaniment.
+5. Rhythm-aware note gates were retained too short unless severely undersized; the following crisp pass shortened the remaining gates again.
+
+### Current implementation experiment
+
+- Switch the Demucs gate to cross-model pitch/onset agreement. Trigger separation when aligned lead events are mostly single-model detections.
+- Include Demucs in the real-audio GitHub Actions environment, not just the Windows package.
+- When a vocal stem exists, use its note evidence (plus multi-model agreement) to constrain the RH melodic path.
+- When an instrumental stem exists, allow supported LH notes through MIDI 64, route stem-supported middle-register notes to the left hand, and admit up to two corroborated support notes per onset.
+- Recover only materially short, valid melody/bass note gates, never beyond the next attack.
+- Keep the default result to two piano-hand tracks; inferred harmony remains opt-in.
+
+### Acceptance gate
+
+Do not declare success from unit tests or structural statistics. Require:
+1. Python CI green including Ruff on the exact final commit.
+2. A new full-song ensemble artifact with Demucs actually run and its model/stem provenance present in the sidecar.
+3. A/B inspection against the Claude benchmark: RH/LH balance, phrase gaps, note lengths, repeated attacks, pitch contour and density.
+4. Listening confirmation that melody is no longer machine-gunned, the left hand has a credible part, and attacks remain clean without clipping sustained notes.
+5. Windows Ensemble package and target-PC smoke test.
+
+If the stem-aware experiment does not improve the actual rendered MIDI, revert the corresponding musical changes rather than masking the defect with arbitrary note-count limits.
