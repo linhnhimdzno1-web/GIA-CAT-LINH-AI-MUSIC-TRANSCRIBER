@@ -1303,3 +1303,42 @@ def test_vocal_separation_gate_uses_cross_model_note_agreement():
     ]
 
     assert _should_run_vocal_separation(outputs) is True
+
+
+def test_ensemble_hand_selector_tags_full_fused_ledger_before_core_selection():
+    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
+    from gcl_transcriber.transcription import _select_ensemble_hand_notes
+
+    def evidence(source, pitch, start, end):
+        return EvidenceContribution(
+            source, pitch, start, end, 0.68, 0.96, 82,
+        )
+
+    lead = NoteEvidence(
+        75, 0.0, 0.30, confidence=0.90, salience=0.90,
+        provenance=(evidence("yourmt3", 75, 0.0, 0.30),),
+    )
+    bass_one = NoteEvidence(
+        49, 0.0, 0.14, confidence=0.602, salience=0.96,
+        provenance=(evidence("yourmt3", 49, 0.0, 0.14),),
+    )
+    bass_two = NoteEvidence(
+        52, 0.245, 0.385, confidence=0.602, salience=0.96,
+        provenance=(evidence("yourmt3", 52, 0.245, 0.385),),
+    )
+
+    reduced_tagged = [
+        NoteEvidence(75, 0.0, 0.30, confidence=0.90, salience=0.90, role="melody"),
+        NoteEvidence(49, 0.0, 0.14, confidence=0.602, salience=0.96, role="bass"),
+    ]
+
+    right, left = _select_ensemble_hand_notes(
+        [lead, bass_one, bass_two],
+        reduced_tagged,
+        tempo_bpm=123.0,
+    )
+
+    assert [note.pitch for note in right] == [75]
+    assert [note.pitch for note in left] == [49, 52]
+    assert all(note.role == "bass" for note in left)
+
