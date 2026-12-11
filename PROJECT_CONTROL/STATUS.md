@@ -163,3 +163,22 @@ Do not accept the experiment merely because test coverage or model count increas
 - Real-audio benchmark for this branch: run [48827345560](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48827345560); all dependencies and unit tests passed, full-song MP3 inference was still running.
 - Windows Ensemble package for this branch: run [48827336602](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48827336602); full backend installation was still running. Do not send the older Windows artifact as a build of this source head.
 - Keep PR #8 Draft/open/unmerged until the new MIDI is inspected against the Claude benchmark and the current Windows package passes startup/second-instance smoke tests. Keep NARAKA MIDI MASTER untouched.
+
+
+## 2026-12-12 — Source fidelity outranks competitor similarity
+
+User clarification: Claude's piano arrangement sounds natural but omits many vocal/melodic phrases from the original song. Do not clone Claude's notes, note count, omissions, voicing, or hand split. Claude is only an optional style/playability reference. The original MP3 is the content authority.
+
+### New acceptance priorities
+
+- Preserve the full source timeline: intro, every vocal/melodic phrase, instrumental responses, transitions, repeated sections, bridge/climax and outro.
+- Evaluate coverage by source phrase and section, not total MIDI note count. Report each phrase as represented, partial, uncertain or missing.
+- A model disagreement may lower confidence; it must not silently erase an entire source phrase. Use vocal activity, local melodic contour, harmonic context and neighboring phrases to recover ambiguous notes conservatively, and label inferred events.
+- Keep source-derived melody separate from inferred accompaniment and from piano voicing. First preserve the song's content; then arrange it naturally for two hands.
+- Compare Claude only on articulation, phrase shaping, dynamics and playability over shared source sections. Missing Claude sections are not ground truth.
+
+### Validation note
+
+The previous real-audio run [48791910360](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791910360) failed during unit tests (230 passed, one failed); inference and artifact upload were skipped. The failing test asserted a particular track for a middle-register source note. Correct invariant: every source note survives exactly once across the two hands; do not force a single hand for overlapping-register notes. No new MIDI was produced by that run.
+
+Next gate: validate note-preservation and phrase-coverage reporting before further density/style tuning. Do not call CI success a musical improvement.
