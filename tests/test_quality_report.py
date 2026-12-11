@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 import pretty_midi
 
 from gcl_transcriber.pianist import (
@@ -29,10 +30,10 @@ def test_quality_report_writes_note_level_provenance(tmp_path):
 
     evidence = [
         NoteEvidence(
-            60, 0.0, 3.0, confidence=0.9, velocity=85, salience=0.9,
+            np.int64(60), 0.0, 3.0, confidence=0.9, velocity=np.int64(85), salience=0.9,
             role="melody",
             provenance=(
-                EvidenceContribution("yourmt3", 60, 0.0, 3.0, 0.9, 0.9, 85),
+                EvidenceContribution("yourmt3", np.int64(60), 0.0, 3.0, 0.9, 0.9, np.int64(85)),
                 EvidenceContribution("transkun", 60, 0.02, 2.9, 0.88, 0.87, 83),
             ),
         )
