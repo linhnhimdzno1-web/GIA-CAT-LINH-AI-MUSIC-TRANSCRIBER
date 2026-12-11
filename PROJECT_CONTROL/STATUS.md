@@ -30,3 +30,14 @@ Historical status snapshots are retained below for traceability.
 - Regression coverage added for fast sequential notes and simultaneous chord tones.
 - Source commit: `8ab96d9eb6451daacbb9343225228e83d31ac151`; test commit: `851ac607f72bcc5ee17d24e2bbaa3ae92329068c`.
 - Validation is pending: Python CI [48786323177](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48786323177), real three-model MP3 test [48786318638](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48786318638), Windows Ensemble build [48786311571](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48786311571). Do not claim quality improvement until the real-audio result is inspected and listened to.
+
+
+## Latest continuation checkpoint — 2026-12-11 20:55 +07
+
+- Current source head: `c9dfbbb2ab883cf891d6577fd3e00d001e3e2ba6` on `feature/ai-remake-intelligence`.
+- Python CI passed on this exact commit: [run 48796259815](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796259815). The duplicate push CI [run 48796253099](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796253099) also passed.
+- The latest real three-model MP3 workflow [run 48796253238](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796253238) passed dependency installation and the full unit-test step; the committed MP3 transcription step is still running. No new MIDI quality claim is made until its MIDI and diagnostics are inspected.
+- The latest Windows Ensemble build [run 48796253037](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796253037) is installing all three model backends. Build, packaged GUI smoke test and both artifact uploads remain pending.
+- New pianist dynamics pass maps compressed model velocity quantiles independently for RH and LH, then adds restrained metrical accents. This is reference-informed calibration, not yet accepted as an improvement: validate the regenerated MIDI's actual dynamic contour and listening quality before retaining it.
+- The earlier Windows build [run 48791866715](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791866715) built successfully and passed packaged GUI startup smoke test, but the portable-folder upload was cancelled. Its package is not a release artifact.
+- PR #8 remains open and unmerged. Do not touch the separate NARAKA MIDI MASTER repository.
