@@ -1457,6 +1457,9 @@ def transcribe_audio(
             tempo_bpm=tempo,
             accompaniment="broken",
             articulation="crisp",
+            fit_reference_register=(
+                selected_backend == "ensemble_yourmt3_basic_pitch_transkun"
+            ),
         ),
         audio_samples=samples,
         sample_rate=audio.sample_rate,
