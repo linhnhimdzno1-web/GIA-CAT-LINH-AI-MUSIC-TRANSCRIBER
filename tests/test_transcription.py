@@ -1180,3 +1180,47 @@ def test_cuda_oom_detector_does_not_classify_unrelated_errors():
     assert _is_cuda_oom(RuntimeError("CUDA out of memory"))
     assert _is_cuda_oom(RuntimeError("CUDNN_STATUS_ALLOC_FAILED"))
     assert not _is_cuda_oom(RuntimeError("corrupt MIDI output"))
+
+
+
+def test_vocal_pitch_correction_preserves_note_role_and_model_provenance():
+    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
+    from gcl_transcriber.transcription import _apply_vocal_guidance_suggestions
+    from gcl_transcriber.vocal_guidance import (
+        VocalGuidanceReport,
+        VocalNoteSuggestion,
+    )
+
+    contribution = EvidenceContribution(
+        source="yourmt3", pitch=60, start=1.0, end=1.5,
+        confidence=0.61, salience=0.72, velocity=83,
+    )
+    source_note = NoteEvidence(
+        pitch=60, start=1.0, end=1.5, confidence=0.61,
+        velocity=83, salience=0.72,
+        provenance=(contribution,), role="melody",
+    )
+    suggestion = VocalNoteSuggestion(
+        start=1.0, end=1.5, source_pitch=60, suggested_pitch=62,
+        source_confidence=0.61, score=0.91, margin=0.24,
+        improvement=0.18, velocity=83, reasons=("supported by scale",),
+    )
+    report = VocalGuidanceReport(
+        anchor_count=2, inspected_candidates=1, unresolved_candidates=0,
+        tessitura_low=60, tessitura_high=76, suggestions=(suggestion,),
+        warnings=(),
+    )
+
+    corrected, updated_report = _apply_vocal_guidance_suggestions(
+        [source_note], report
+    )
+
+    assert corrected[0].pitch == 62
+    assert corrected[0].role == "melody"
+    assert corrected[0].provenance == (contribution,)
+    assert corrected[0].start == source_note.start
+    assert corrected[0].end == source_note.end
+    assert corrected[0].velocity == source_note.velocity
+    assert corrected[0].confidence == source_note.confidence
+    assert corrected[0].salience == source_note.salience
+    assert updated_report.suggestions[0].applied is True
