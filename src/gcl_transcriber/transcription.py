@@ -1530,9 +1530,11 @@ def transcribe_audio(
             tempo_bpm=tempo,
             accompaniment="broken",
             articulation="crisp",
-            fit_reference_register=(
-                selected_backend == "ensemble_yourmt3_basic_pitch_transkun"
-            ),
+            # Source pitch is authoritative. Blanket octave lifting moves
+            # almost every selected lead note below MIDI 72 upward, which
+            # contradicts the supplied piano benchmark's 59-85 RH range.
+            # Keep register fitting opt-in through ArrangementOptions only.
+            fit_reference_register=False,
         ),
         audio_samples=samples,
         sample_rate=audio.sample_rate,
