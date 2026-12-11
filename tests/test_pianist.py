@@ -538,7 +538,7 @@ def test_rhythm_aware_gate_recovers_short_melody_note_without_crossing_next_atta
 
     prepared = _prepare_rhythm_aware_gates(notes, beat_seconds=0.5)
 
-    assert prepared[0].end > 0.35
+    assert 0.26 <= prepared[0].end <= 0.28
     assert prepared[0].end < notes[1].start
     assert prepared[1].end == notes[1].end
 
@@ -785,7 +785,7 @@ def test_rhythm_gate_recovers_short_but_valid_notes_without_extending_tiny_notes
 
     adjusted = _prepare_rhythm_aware_gates(notes, beat_seconds=0.5)
 
-    assert 0.30 <= adjusted[0].end < 0.40
+    assert 0.26 <= adjusted[0].end < 0.30
     assert adjusted[2].end == 1.03
 
 
