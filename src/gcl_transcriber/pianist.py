@@ -766,10 +766,18 @@ def _coalesce_unconfirmed_rearticulations(
                 min_spacing=0.055,
                 minimum_attack_level=0.42,
             )
+            role_attack_confidence = {
+                # A lead melody may contain genuine repeated plucks; retain
+                # moderate-but-real attacks rather than flattening the phrase.
+                "melody": 0.45,
+                # Bass accompaniment is more likely to contain model fragments
+                # and resonance. Require stronger physical-attack evidence.
+                "bass": 0.68,
+            }.get(role, minimum_attack_confidence)
             supported_attacks = [
                 candidate.time
                 for candidate in candidates
-                if candidate.confidence >= minimum_attack_confidence
+                if candidate.confidence >= role_attack_confidence
             ]
             used_attacks: set[int] = set()
             current = cluster[0]
@@ -1061,7 +1069,6 @@ def detect_plucked_reattack_candidates(
     )
     last_candidate_frame = int(np.searchsorted(frame_times, note.end - 0.045))
     candidates: list[RearticulationCandidate] = []
-    last_time = -float("inf")
 
     for frame in range(max(first_candidate_frame, 3), min(last_candidate_frame, len(frame_times) - 3)):
         before = float(np.mean(harmonic_energy[frame - 3:frame]))
@@ -1073,8 +1080,6 @@ def detect_plucked_reattack_candidates(
         if rise < 1.65 or flux < flux_gate:
             continue
         candidate_time = float(frame_times[frame])
-        if candidate_time - last_time < min_spacing:
-            continue
         rise_score = min(1.0, max(0.0, (rise - 1.65) / 2.5))
         flux_score = min(1.0, max(0.0, (flux - flux_gate) / max(flux_gate, 1e-6)))
         level_score = min(1.0, after / initial_peak)
@@ -1082,15 +1087,20 @@ def detect_plucked_reattack_candidates(
             0.95,
             0.35 + 0.25 * rise_score + 0.20 * flux_score + 0.15 * level_score,
         )
-        candidates.append(
-            RearticulationCandidate(
-                time=candidate_time,
-                confidence=confidence,
-                harmonic_rise=rise,
-                spectral_flux=flux,
-            )
+        candidate = RearticulationCandidate(
+            time=candidate_time,
+            confidence=confidence,
+            harmonic_rise=rise,
+            spectral_flux=flux,
         )
-        last_time = candidate_time
+        # Nearby spectral peaks can describe the same transient. Keep the
+        # strongest one in the spacing cluster; keeping only the first peak
+        # can discard the real attack in favor of its weaker leading edge.
+        if candidates and candidate_time - candidates[-1].time < min_spacing:
+            if candidate.confidence > candidates[-1].confidence:
+                candidates[-1] = candidate
+            continue
+        candidates.append(candidate)
 
     return candidates
 
@@ -1262,15 +1272,17 @@ def _fit_hand_register(
 
     fitted: list[NoteEvidence] = []
     for note in notes:
-        if (
-            note.role == role
-            and note.pitch < lower_boundary
-            and note.pitch + 12 >= lower_boundary
-            and note.pitch + 12 <= octave_limit
-        ):
-            fitted.append(replace(note, pitch=note.pitch + 12))
-        else:
-            fitted.append(note)
+        pitch = note.pitch
+        if note.role == role:
+            # Iterate by octaves until an explicit melody/bass anchor enters
+            # its hand's practical range. A two-octave correction is allowed
+            # only when the one-octave result would still sit below range.
+            while pitch < lower_boundary and pitch + 12 <= octave_limit:
+                pitch += 12
+            if role == "bass":
+                while pitch > octave_limit and pitch - 12 >= lower_boundary:
+                    pitch -= 12
+        fitted.append(replace(note, pitch=pitch) if pitch != note.pitch else note)
     return sorted(fitted, key=lambda note: (note.start, note.pitch))
 
 def arrange_as_piano(
