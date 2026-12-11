@@ -593,7 +593,6 @@ def select_pianist_core_voices(
     }
 
     candidates: list[NoteEvidence] = []
-    primary_sources = {"yourmt3", "basic_pitch", "transkun"}
     for note in notes:
         if note.role not in {"harmony", "inner_voice"}:
             continue
