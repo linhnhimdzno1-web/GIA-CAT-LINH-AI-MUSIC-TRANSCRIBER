@@ -1247,8 +1247,8 @@ def test_left_hand_rhythm_selector_restores_solo_yourmt3_anchors_and_supported_c
     ))
     # A source event already selected as RH must not be duplicated as LH.
     notes.append(NoteEvidence(
-        61, 0.490, 0.63, confidence=0.90, salience=0.90,
-        provenance=(evidence("yourmt3", 61, 0.490),),
+        61, 0.525, 0.665, confidence=0.90, salience=0.90,
+        provenance=(evidence("yourmt3", 61, 0.525),),
     ))
     right = [NoteEvidence(61, 0.490, 0.63, role="melody")]
 
