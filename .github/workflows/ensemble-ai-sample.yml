@@ -3,7 +3,7 @@ name: Ensemble AI Real Audio Test
 on:
   workflow_dispatch:
   push:
-    branches: [development]
+    branches: [development, "feature/**"]
     paths:
       - "src/gcl_transcriber/transcription.py"
       - "src/gcl_transcriber/diagnostics.py"
