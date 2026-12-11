@@ -9,6 +9,7 @@ def test_long_audio_chunks_overlap_and_restores_global_timestamps(tmp_path):
     source = tmp_path / "long.wav"
     sf.write(source, np.zeros(26 * 8000, dtype=np.float32), 8000)
     calls = []
+    progress = []
 
     def runner(path):
         calls.append(path.name)
@@ -36,8 +37,10 @@ def test_long_audio_chunks_overlap_and_restores_global_timestamps(tmp_path):
         segment_seconds=10,
         overlap_seconds=2,
         chunk_threshold_seconds=5,
+        progress_callback=lambda current, total: progress.append((current, total)),
     )
 
+    assert progress == [(0, 3), (1, 3), (2, 3), (3, 3)]
     assert chunks == 3
     assert len(calls) == 3
     assert backend == "fake-model"
@@ -50,15 +53,20 @@ def test_short_audio_keeps_one_full_mix_call(tmp_path):
     source = tmp_path / "short.wav"
     sf.write(source, np.zeros(2 * 8000, dtype=np.float32), 8000)
     calls = []
+    progress = []
 
     def runner(path):
         calls.append(path)
         return [NoteEvidence(60, 0.1, 0.4)], [], "short-model"
 
     notes, pedals, backend, chunks = run_chunked_audio_model(
-        source, runner, chunk_threshold_seconds=60
+        source,
+        runner,
+        chunk_threshold_seconds=60,
+        progress_callback=lambda current, total: progress.append((current, total)),
     )
 
+    assert progress == [(0, 1), (1, 1)]
     assert len(calls) == 1
     assert calls[0] != source
     assert calls[0].suffix == ".wav"
