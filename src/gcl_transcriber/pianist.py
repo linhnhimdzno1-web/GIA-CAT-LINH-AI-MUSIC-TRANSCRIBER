@@ -772,7 +772,7 @@ def _coalesce_unconfirmed_rearticulations(
                 "melody": 0.45,
                 # Bass accompaniment is more likely to contain model fragments
                 # and resonance. Require stronger physical-attack evidence.
-                "bass": 0.72,
+                "bass": 0.68,
             }.get(role, minimum_attack_confidence)
             supported_attacks = [
                 candidate.time
@@ -1277,8 +1277,9 @@ def _fit_hand_register(
             # only when the one-octave result would still sit below range.
             while pitch < lower_boundary and pitch + 12 <= octave_limit:
                 pitch += 12
-            while pitch > octave_limit and pitch - 12 >= lower_boundary:
-                pitch -= 12
+            if role == "bass":
+                while pitch > octave_limit and pitch - 12 >= lower_boundary:
+                    pitch -= 12
         fitted.append(replace(note, pitch=pitch) if pitch != note.pitch else note)
     return sorted(fitted, key=lambda note: (note.start, note.pitch))
 
