@@ -72,6 +72,44 @@ class TranscriptionCancelled(RuntimeError):
     """Raised when a user requests a safe stop between model tasks."""
 
 
+@dataclass(frozen=True)
+class TranscriptionProgress:
+    """A truthful UI progress event emitted by a completed processing unit."""
+
+    stage: str
+    state: str
+    percent: int
+    detail: str = ""
+    model: str | None = None
+    current: int | None = None
+    total: int | None = None
+
+
+def _emit_progress(
+    callback: Callable[[TranscriptionProgress], None] | None,
+    stage: str,
+    state: str,
+    percent: int,
+    detail: str = "",
+    *,
+    model: str | None = None,
+    current: int | None = None,
+    total: int | None = None,
+) -> None:
+    if callback is not None:
+        callback(TranscriptionProgress(
+            stage=stage,
+            state=state,
+            percent=max(0, min(100, int(percent))),
+            detail=detail,
+            model=model,
+            current=current,
+            total=total,
+        ))
+
+
+
+
 def _check_cancelled(cancel_event: threading.Event | None) -> None:
     if cancel_event is not None and cancel_event.is_set():
         raise TranscriptionCancelled(
@@ -693,7 +731,7 @@ def _should_run_vocal_separation(
 
 def _ensemble_evidence(
     audio_path: Path,
-    progress_callback: Callable[[str, str], None] | None = None,
+    progress_callback: Callable[[TranscriptionProgress], None] | None = None,
     cancel_event: threading.Event | None = None,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, tuple[str, ...]]:
     """Run the three full-mix models and add Demucs only when lead evidence is weak.
@@ -722,11 +760,25 @@ def _ensemble_evidence(
         ("transkun", lambda chunk_path: _transkun_evidence(chunk_path)),
     )
 
+    model_progress = {
+        "yourmt3": (7, 28),
+        "basic_pitch": (28, 45),
+        "transkun": (45, 70),
+    }
+    model_titles = {
+        "yourmt3": "YourMT3+",
+        "basic_pitch": "Basic Pitch",
+        "transkun": "TransKun V2",
+    }
+
     for name, runner in runners:
         _check_cancelled(cancel_event)
         model_status = "failed"
-        if progress_callback is not None:
-            progress_callback(name, "running")
+        range_start, range_end = model_progress[name]
+        _emit_progress(
+            progress_callback, name, "running", range_start,
+            f"Chuẩn bị {model_titles[name]}", model=name,
+        )
         try:
             cached = load_model_output(audio_path, name)
             if cached is not None:
@@ -747,6 +799,18 @@ def _ensemble_evidence(
                 "basic_pitch": 45.0,
                 "transkun": 24.0,
             }[name]
+            def report_chunk(current: int, total: int) -> None:
+                fraction = current / max(1, total)
+                percent = range_start + round((range_end - range_start) * fraction)
+                detail = (
+                    f"Hoàn tất đoạn {current}/{total}"
+                    if current else f"Đã chia audio thành {total} đoạn; chuẩn bị suy luận"
+                )
+                _emit_progress(
+                    progress_callback, name, "running", percent, detail,
+                    model=name, current=current, total=total,
+                )
+
             notes, model_pedals, _backend, chunk_count = run_chunked_audio_model(
                 audio_path,
                 runner,
@@ -754,6 +818,7 @@ def _ensemble_evidence(
                 overlap_seconds=2.5,
                 chunk_threshold_seconds=60.0,
                 cancel_check=cancel_check,
+                progress_callback=report_chunk,
             )
             if not notes:
                 failures.append(f"{name}: mô hình chạy xong nhưng không phát hiện nốt hợp lệ.")
@@ -789,8 +854,16 @@ def _ensemble_evidence(
             failures.append(detail)
         finally:
             _release_ensemble_model_memory(name)
-            if progress_callback is not None:
-                progress_callback(name, model_status)
+            final_percent = range_end if model_status in ("succeeded", "cached") else range_start
+            final_detail = {
+                "succeeded": f"{model_titles[name]} hoàn tất",
+                "cached": f"{model_titles[name]} khôi phục từ cache",
+                "failed": f"{model_titles[name]} thất bại",
+            }[model_status]
+            _emit_progress(
+                progress_callback, name, model_status, final_percent,
+                final_detail, model=name,
+            )
 
     # Run separation after the sequential primary passes have released their
     # checkpoints. This allows the gate to use real model evidence and avoids
@@ -806,22 +879,22 @@ def _ensemble_evidence(
                     "tiếp tục với ensemble gốc. Cài extra separation để bật phân tích vocal."
                 )
                 if progress_callback is not None:
-                    progress_callback("vocal_separation", "skipped")
+                    _emit_progress(progress_callback, "vocal_separation", "skipped", 78, "Bỏ qua tách vocal bổ trợ")
             else:
                 from .vocal_separation import DemucsVocalSeparator
 
                 with tempfile.TemporaryDirectory(prefix="gcl_vocal_ensemble_") as workspace:
                     if progress_callback is not None:
-                        progress_callback("vocal_separation", "running")
+                        _emit_progress(progress_callback, "vocal_separation", "running", 70, "Demucs đang tách vocal / nhạc nền")
                     separated = DemucsVocalSeparator(
                         device="auto", segment_seconds=6, shifts=1
                     ).separate(audio_path, Path(workspace) / "separation")
                     _check_cancelled(cancel_event)
                     if progress_callback is not None:
-                        progress_callback("vocal_separation", "succeeded")
+                        _emit_progress(progress_callback, "vocal_separation", "succeeded", 74, "Tách vocal / nhạc nền hoàn tất")
                     _check_cancelled(cancel_event)
                     if progress_callback is not None:
-                        progress_callback("vocal_lead", "running")
+                        _emit_progress(progress_callback, "vocal_lead", "running", 74, "Basic Pitch phân tích stem vocal")
                     vocal_ok = False
                     try:
                         vocal_notes = _basic_pitch_evidence(separated.vocals_path)
@@ -841,13 +914,15 @@ def _ensemble_evidence(
                         )
                     finally:
                         if progress_callback is not None:
-                            progress_callback(
-                                "vocal_lead", "succeeded" if vocal_ok else "skipped"
+                            _emit_progress(
+                                progress_callback, "vocal_lead",
+                                "succeeded" if vocal_ok else "skipped", 76,
+                                "Đã xử lý stem vocal" if vocal_ok else "Không có nốt vocal bổ trợ",
                             )
 
                     _check_cancelled(cancel_event)
                     if progress_callback is not None:
-                        progress_callback("instrumental_support", "running")
+                        _emit_progress(progress_callback, "instrumental_support", "running", 76, "Basic Pitch phân tích stem nhạc nền")
                     instrumental_ok = False
                     try:
                         instrumental_notes = _basic_pitch_evidence(
@@ -872,12 +947,13 @@ def _ensemble_evidence(
                     finally:
                         _release_ensemble_model_memory("basic_pitch")
                         if progress_callback is not None:
-                            progress_callback(
-                                "instrumental_support",
-                                "succeeded" if instrumental_ok else "skipped",
+                            _emit_progress(
+                                progress_callback, "instrumental_support",
+                                "succeeded" if instrumental_ok else "skipped", 78,
+                                "Đã xử lý stem nhạc nền" if instrumental_ok else "Không có nốt nhạc nền bổ trợ",
                             )
         elif progress_callback is not None:
-            progress_callback("vocal_separation", "skipped")
+            _emit_progress(progress_callback, "vocal_separation", "skipped", 78, "Không cần tách vocal bổ trợ")
     except TranscriptionCancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - optional enhancement must not block baseline
@@ -900,6 +976,7 @@ def _ensemble_evidence(
             "Không tạo MIDI từ kết quả thiếu mô hình. " + details
         )
 
+    _emit_progress(progress_callback, "fusion", "running", 78, "Đối chiếu nốt giữa ba mô hình")
     fused = _ensemble_consensus(outputs)
     if not fused:
         raise RuntimeError(
@@ -910,6 +987,10 @@ def _ensemble_evidence(
     summary = (
         f"Đã chạy đủ 3 mô hình trên full mix — {counts}; "
         f"sau hợp nhất: {len(fused)} nốt."
+    )
+    _emit_progress(
+        progress_callback, "fusion", "succeeded", 80,
+        f"Hợp nhất xong {len(fused):,} nốt từ ba mô hình",
     )
     return fused, pedals, "ensemble_yourmt3_basic_pitch_transkun", (summary, *warnings)
 
@@ -1168,11 +1249,15 @@ def transcribe_audio(
     if backend not in ("auto", "basic_pitch", "spectral", "transkun", "yourmt3", "ensemble"):
         raise ValueError("backend must be ensemble (auto is a strict-ensemble compatibility alias)")
     _check_cancelled(cancel_event)
+    _emit_progress(progress_callback, "audio_decode", "running", 0, "Đang giải mã và chuẩn hóa audio")
     audio = load_audio(audio_path, sample_rate=22050)
     samples = audio.samples
+    _emit_progress(progress_callback, "audio_decode", "succeeded", 3, "Giải mã audio hoàn tất")
     # Rhythm Intelligence provides the shared beat grid used by both the
     # analysis report and conservative onset stabilization.
+    _emit_progress(progress_callback, "rhythm_analysis", "running", 3, "Đang phân tích nhịp và phách")
     rhythm_report = analyze_rhythm(samples, audio.sample_rate)
+    _emit_progress(progress_callback, "rhythm_analysis", "succeeded", 7, "Phân tích nhịp và phách hoàn tất")
     _check_cancelled(cancel_event)
     tempo = rhythm_report.tempo_bpm or 100.0
     beat_times = np.asarray(rhythm_report.beat_times, dtype=np.float64)
@@ -1235,10 +1320,13 @@ def transcribe_audio(
         ]
 
     _check_cancelled(cancel_event)
+    _emit_progress(progress_callback, "note_reduction", "running", 80, "Lọc nốt và giữ lại bằng chứng âm nhạc đáng tin cậy")
     selected, report = reduce_to_musical_essentials(raw_notes, level=level)
+    _emit_progress(progress_callback, "note_reduction", "succeeded", 82, f"Rút gọn còn {len(selected):,} nốt ứng viên")
     # Correct only small onset deviations close to a stable sixteenth-note grid.
     # This reduces model timing jitter without quantizing expressive passages.
     selected = _stabilize_note_onsets(selected, beat_times, tempo)
+    _emit_progress(progress_callback, "rhythm_alignment", "succeeded", 83, "Hiệu chỉnh các onset gần lưới nhịp, giữ lại rubato")
     # Preserve the complete polyphonic note set returned by the transcription
     # backend. A single-line melody selector is useful for lead extraction, but
     # it is destructive for piano transcription: it discards inner voices,
@@ -1246,13 +1334,16 @@ def transcribe_audio(
     # happens in arrange_as_piano without deleting source evidence.
     arrangement_notes = list(selected)
     _check_cancelled(cancel_event)
+    _emit_progress(progress_callback, "music_theory", "running", 83, "Phân tích giọng, hợp âm và quan hệ hòa âm")
     theory_report = analyze_music_theory(
         samples,
         audio.sample_rate,
         note_evidence=arrangement_notes,
         window_seconds=max(0.75, 120.0 / max(tempo, 40.0)),
     )
+    _emit_progress(progress_callback, "music_theory", "succeeded", 87, "Phân tích nhạc lý hoàn tất")
     _check_cancelled(cancel_event)
+    _emit_progress(progress_callback, "vocal_guidance", "running", 87, "Đối chiếu giai điệu với ngữ điệu thanh nhạc")
     vocal_report = analyze_vocal_guidance(
         raw_notes,
         key=theory_report.key,
@@ -1265,18 +1356,27 @@ def transcribe_audio(
     arrangement_notes, vocal_report = _apply_vocal_guidance_suggestions(
         arrangement_notes, vocal_report
     )
+    _emit_progress(progress_callback, "vocal_guidance", "succeeded", 89, "Đối chiếu và hiệu chỉnh gợi ý giai điệu hoàn tất")
+    _emit_progress(progress_callback, "piano_roles", "running", 89, "Phân vai melody, bass, harmony và inner voice")
     arrangement_notes, piano_role_report = assign_piano_roles(arrangement_notes)
     if selected_backend == "ensemble_yourmt3_basic_pitch_transkun":
         # Preserve the coherent lead and bass paths. Promote only a sparse
         # source-supported harmony note; weak inner detections remain in the
         # sidecar evidence rather than crowding the playable piano arrangement.
         arrangement_notes = select_pianist_core_voices(arrangement_notes)
+    _emit_progress(progress_callback, "piano_roles", "succeeded", 91, "Phân vai piano hoàn tất")
     _check_cancelled(cancel_event)
+    _emit_progress(progress_callback, "phrase_analysis", "running", 91, "Tìm câu nhạc và motif lặp")
     phrase_report = analyze_phrases(arrangement_notes)
+    _emit_progress(progress_callback, "phrase_analysis", "succeeded", 93, "Phân tích câu nhạc hoàn tất")
     _check_cancelled(cancel_event)
+    _emit_progress(progress_callback, "section_analysis", "running", 93, "Phân tích cấu trúc các đoạn nhạc")
     section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
+    _emit_progress(progress_callback, "section_analysis", "succeeded", 95, "Phân tích cấu trúc hoàn tất")
     _check_cancelled(cancel_event)
+    _emit_progress(progress_callback, "voice_leading", "running", 95, "Kiểm tra chuyển động các bè piano")
     voice_report = analyze_voice_leading(arrangement_notes)
+    _emit_progress(progress_callback, "voice_leading", "succeeded", 96, "Kiểm tra voice-leading hoàn tất")
     chords = [
         ChordEvidence(
             start=segment.start,
@@ -1287,6 +1387,7 @@ def transcribe_audio(
         )
         for segment in theory_report.chords
     ] if use_chords else []
+    _emit_progress(progress_callback, "piano_arrangement", "running", 96, "Chuyển thể bằng Piano Intelligence và sắp xếp hai tay")
     midi = arrange_as_piano(
         arrangement_notes, chords,
         options=ArrangementOptions(
@@ -1298,6 +1399,7 @@ def transcribe_audio(
         audio_samples=samples,
         sample_rate=audio.sample_rate,
     )
+    _emit_progress(progress_callback, "piano_arrangement", "succeeded", 97, "Bản piano đã được dựng")
     _check_cancelled(cancel_event)
     if pedal_events and midi.instruments:
         pedal_track = midi.instruments[0]
@@ -1307,8 +1409,10 @@ def transcribe_audio(
                 pretty_midi.ControlChange(number=64, value=0, time=event["end"]),
             ))
         pedal_track.control_changes.sort(key=lambda control: control.time)
+    _emit_progress(progress_callback, "midi_validation", "running", 97, "Đang ghi và xác minh MIDI đầu ra")
     destination = save_midi_verified(midi, output_path)
     exported = sum(len(track.notes) for track in midi.instruments)
+    _emit_progress(progress_callback, "midi_validation", "succeeded", 99, f"MIDI đã xác minh: {exported:,} nốt")
     warnings = [
         (
             f"Vai trò piano: {piano_role_report.melody_notes} melody, "
@@ -1364,6 +1468,7 @@ def transcribe_audio(
         )
     except (OSError, TypeError, ValueError) as exc:
         warnings.append(f"Không ghi được báo cáo bằng chứng MIDI: {type(exc).__name__}: {exc}")
+    _emit_progress(progress_callback, "complete", "succeeded", 100, "Hoàn tất toàn bộ pipeline")
     return TranscriptionResult(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
