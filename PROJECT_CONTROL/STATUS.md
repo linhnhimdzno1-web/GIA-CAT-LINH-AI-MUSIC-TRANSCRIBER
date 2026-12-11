@@ -69,3 +69,33 @@ Historical status snapshots are retained below for traceability.
 - [ ] Re-evaluate the global ensemble octave-fit prior. It is opt-in at the arranger API but currently enabled for every ensemble song; avoid locking all songs to a single private reference's octave arrangement without an audio-/phrase-based register decision.
 - [ ] Windows Ensemble run [48800003483](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003483) has installed all model dependencies and verified TransKun resources; PyInstaller build is still running. No Windows package is approved or downloadable until packaged GUI smoke tests and artifact uploads finish.
 - PR #8 remains Draft/open/unmerged. The private reference MIDI has not been uploaded to GitHub. NARAKA MIDI MASTER remains untouched.
+
+
+## Claude piano benchmark and source-aware correction — 2026-12-11
+
+The user confirmed that the uploaded `Du_Thien_Te_Piano_hoanthien(1).mid` is the piano MIDI produced by Claude. Treat it as the current listening-quality benchmark for the Dữ thiên tề sample. Keep the actual MIDI private; do not upload it to the public repository.
+
+### Measured comparison
+
+- Claude benchmark: 445 RH notes / 448 LH notes; median note lengths 0.269 s / 0.245 s; pitch medians 73 / 54; peak polyphony 3 / 4.
+- Latest GCL real-audio artifact before this correction: 708 RH / 288 LH notes; median note lengths 0.152 s / 0.152 s; same-pitch re-attacks inside 120 ms: 225 RH / 134 LH.
+- The GCL sidecar shows 609 notes tagged as melody and only 284 as bass. Most upper-register candidates were accepted from single-model full-mix evidence. The previous Demucs gate counted raw notes in the lead register, so a dense mix could incorrectly skip source separation even when the three models did not agree on the same attacks.
+- These metrics locate structural errors; they do not replace listening or prove that a note-for-note match is musically correct.
+
+### Implemented on `feature/serialized-midi-audit`
+
+- Changed the Demucs decision gate to calculate agreement on aligned pitch/onset events across YourMT3, Basic Pitch and TransKun, rather than count all notes in MIDI 55–88.
+- The real-audio workflow now installs the optional Demucs separation dependencies, so vocal and instrumental stems can be tested in the actual benchmark run.
+- Vocal-stem evidence constrains lead-line selection: isolated full-mix upper peaks are no longer automatically promoted to melody when stem evidence exists.
+- Instrumental-stem evidence allows left-hand foundation notes up through MIDI 64, directly routes supported middle-register accompaniment to LH, and can admit two corroborated support tones at one onset.
+- Rhythm-aware gate recovery now extends only clearly under-length, non-tiny lead/bass notes, capped before the next attack. It does not blindly merge repeated pitches.
+- Fixed Ruff import-order issues in the round-trip serialization tests.
+
+### Validation state
+
+- [ ] Run the final Python 3.10/3.11 + Ruff CI for the new commit.
+- [ ] Re-run the real Dữ thiên tề audio with Demucs enabled, inspect the MIDI and full evidence sidecar, and compare against the Claude benchmark.
+- [ ] Verify that the new two-hand split recovers source-supported middle-register left-hand activity without adding a third default track.
+- [ ] Listen to paired excerpts before calling the change a musical improvement.
+- [ ] Build the Windows Ensemble package from the validated source head.
+- Keep PR #8 Draft/unmerged until these gates pass. NARAKA MIDI MASTER remains untouched.
