@@ -50,8 +50,8 @@ def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
             )
             tick_events: list[tuple[int, int, int]] = []
             for note in ordered:
-                start_tick = max(0, int(round(midi.time_to_tick(note.start))))
-                end_tick = max(start_tick + 1, int(round(midi.time_to_tick(note.end))))
+                start_tick = max(0, round(midi.time_to_tick(note.start)))
+                end_tick = max(start_tick + 1, round(midi.time_to_tick(note.end)))
                 if tick_events and start_tick == tick_events[-1][0]:
                     previous_start, previous_end, previous_velocity = tick_events[-1]
                     tick_events[-1] = (
@@ -65,8 +65,7 @@ def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
             for index, (start_tick, end_tick, velocity) in enumerate(tick_events):
                 if index + 1 < len(tick_events):
                     next_start_tick = tick_events[index + 1][0]
-                    if end_tick > next_start_tick:
-                        end_tick = next_start_tick
+                    end_tick = min(end_tick, next_start_tick)
                 if end_tick <= start_tick:
                     continue
                 start = midi.tick_to_time(start_tick)
@@ -79,6 +78,7 @@ def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
         instrument.notes = sorted(
             normalized, key=lambda note: (note.start, note.pitch, note.end)
         )
+
 
 def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) -> Path:
     """Atomically save and verify MIDI without mutating the caller's arrangement.
