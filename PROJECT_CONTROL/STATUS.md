@@ -1,4 +1,19 @@
-# CURRENT VERIFIED STATUS — 2026-12-10 (20:11 +07)
+# CURRENT DEVELOPMENT STATUS — 2026-12-11
+
+- Active branch: `feature/ai-remake-intelligence`; current code commit for the progress-UI upgrade: `771c60beddd1021567280628d2759679387b7ca1`. The latest branch commit after it adds project-control documentation only.
+- PR [#8](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/pull/8) remains Draft and unmerged against `development`. NARAKA MIDI MASTER is separate and untouched.
+- **Progress UI implementation:** `TranscriptionProgress` structured events; truthful per-chunk callbacks from `audio_chunking.py`; determinate 0–100% weighted overall progress; 20-stage report table with model/chunk counts and cached/skipped/failed/cancelled statuses; current-run MIDI state is cleared before starting so an old on-disk MIDI is not displayed as a new result.
+- **Compatibility:** retained the previous two-argument model-state callback while adding a separate structured event callback for the Qt Studio.
+- **Automated verification:** Python CI run [48765614480](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48765614480) passed on the source commit in both Python 3.10 and 3.11: 221 tests passed in each environment and Ruff reported “All checks passed”.
+- **Windows packaging:** Windows Ensemble Desktop Build [48765614471](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48765614471) was still installing the three model backends at the last check. Do not call the Windows package verified or provide a download until build, GUI smoke test and lightweight patch upload complete.
+- **Real inference boundary:** Python unit/Qt tests do not prove complete three-model inference on the user's Xeon E3-1270 v3 / GTX 1660 Ti 6 GB / 16 GB RAM PC. Full packaged Windows inference remains unverified.
+- **Quality benchmark:** see `PROJECT_CONTROL/DU_THIEN_TE_BENCHMARK.md`. The user-supplied Claude piano MIDI is recorded as an arrangement/style benchmark; the legacy GCL comparator is explicitly a single-YourMT3 output, not the newer strict ensemble. Do not present these as an apples-to-apples model benchmark.
+- **Next engineering priority after progress UI:** improve pianist role selection and two-hand assignment. Legacy YourMT3 placed 1,298/1,576 notes on the right hand and reached 11-note peak polyphony; the Claude arrangement had 445/893 right-hand notes and peak polyphony 3. The new system must improve musical playability without hard-coding note counts or copying the competitor's notes.
+
+No release-ready or professional-accuracy claim is made from these CI results alone.
+
+---
+
 
 - Active branch: `feature/ai-remake-intelligence`; verified application/source head: `4caea49885cce7e3cbbaec5d3519fcb2218a2eaa`.
 - PR [#8](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/pull/8) remains open, Draft, and unmerged against `development`. NARAKA MIDI MASTER remains untouched.
