@@ -155,3 +155,14 @@ These are targeted hypotheses derived from measured reference gaps, not a claime
 - [ ] Inspect the real three-model MIDI and sidecar from [run 48796253238](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796253238); compare RH/LH dynamics and listening quality against the private reference.
 - [ ] Complete Windows Ensemble build, packaged GUI smoke test and portable artifact upload in [run 48796253037](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796253037).
 - [ ] Keep or revise the velocity mapping only after listening/reference evaluation; do not treat matching summary quantiles as proof of expressive musicality.
+
+
+## 2026-12-11 — Ensemble-specific octave-aware pianist voicing
+
+- [x] Add a dedicated octave-only register fitting helper for explicit melody/bass anchors; preserve pitch class, timing, duration and velocity.
+- [x] Make reference register fitting opt-in and enable it only in the required YourMT3 + Basic Pitch + TransKun ensemble path. Other backends preserve original pitch behavior.
+- [x] Add tests for octave lift, non-role preservation, range limits and default-off compatibility.
+- [x] Python 3.10 + 3.11 test suites and Ruff passed on `251fb9738030d641cdb51062a733c42f678505d0`: [run 48800013367](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800013367).
+- [ ] Inspect the real MP3 ensemble MIDI from [run 48800003521](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003521); compare hand register, density, articulation and dynamics against the private reference and listen before accepting.
+- [ ] Complete Windows portable build, packaged GUI smoke test, lightweight update and full application uploads in [run 48800003483](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003483).
+- [ ] If the register pass helps but the RH/LH density remains unbalanced, next investigate stricter melody confidence gates and routing of corroborated mid-register support into the left hand. Do not simply increase note count or invent harmony.
