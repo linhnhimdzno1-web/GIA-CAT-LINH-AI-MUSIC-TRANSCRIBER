@@ -48,4 +48,5 @@ jobs:
           path: |
             artifacts/sample-transcription/Du_Thien_Te_Ensemble.mid
             artifacts/sample-transcription/Du_Thien_Te_Ensemble.json
+            artifacts/sample-transcription/Du_Thien_Te_Ensemble.analysis.json
           if-no-files-found: error
