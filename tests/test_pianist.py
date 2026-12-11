@@ -649,3 +649,136 @@ def test_arrangement_reference_register_fit_is_opt_in():
     }
     assert default_pitches == {37, 61}
     assert fitted_pitches == {49, 73}
+
+
+
+def test_vocal_stem_prevents_single_model_peaks_from_becoming_melody():
+    from gcl_transcriber.pianist import EvidenceContribution, select_melodic_line
+
+    def contribution(source, pitch, start):
+        return EvidenceContribution(
+            source=source,
+            pitch=pitch,
+            start=start,
+            end=start + 0.3,
+            confidence=0.95,
+            salience=0.95,
+            velocity=82,
+        )
+
+    notes = []
+    for pitch, start in ((72, 0.0), (74, 0.5), (76, 1.0)):
+        notes.append(NoteEvidence(
+            pitch, start, start + 0.32, confidence=0.95, salience=0.95,
+            provenance=(contribution("vocal_lead", pitch, start),),
+        ))
+    for pitch, start in ((84, 0.01), (86, 0.51), (85, 1.01)):
+        notes.append(NoteEvidence(
+            pitch, start, start + 0.35, confidence=0.99, salience=0.99,
+            provenance=(contribution("yourmt3", pitch, start),),
+        ))
+
+    melody = select_melodic_line(notes)
+
+    assert [note.pitch for note in melody] == [72, 74, 76]
+
+
+def test_instrumental_stem_supports_left_hand_through_midi_64():
+    from gcl_transcriber.pianist import EvidenceContribution, select_bass_line
+
+    def note(pitch, start):
+        provenance = (
+            EvidenceContribution(
+                "instrumental_support", pitch, start, start + 0.4,
+                0.95, 0.92, 64,
+            ),
+            EvidenceContribution(
+                "basic_pitch", pitch, start + 0.01, start + 0.39,
+                0.82, 0.85, 62,
+            ),
+        )
+        return NoteEvidence(
+            pitch, start, start + 0.4,
+            confidence=0.9, salience=0.9, provenance=provenance,
+        )
+
+    bass = select_bass_line([
+        note(60, 0.0),
+        note(62, 0.5),
+        note(64, 1.0),
+    ])
+
+    assert [item.pitch for item in bass] == [60, 62, 64]
+
+
+def test_instrumental_stem_middle_register_support_routes_to_left_hand():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        assign_two_hand_parts,
+    )
+
+    melody = NoteEvidence(76, 0.0, 0.3, role="melody")
+    source_support = NoteEvidence(
+        60, 0.0, 0.4, role="harmony",
+        provenance=(
+            EvidenceContribution(
+                "instrumental_support", 60, 0.0, 0.4, 0.9, 0.9, 62,
+            ),
+        ),
+    )
+    right, left = assign_two_hand_parts([melody, source_support])
+
+    assert [note.pitch for note in right] == [76]
+    assert [note.pitch for note in left] == [60]
+
+
+def test_instrumental_support_can_preserve_two_inner_tones_at_one_onset():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        select_pianist_core_voices,
+    )
+
+    def support(pitch):
+        return NoteEvidence(
+            pitch, 0.0, 0.35, confidence=0.86, salience=0.84,
+            role="inner_voice",
+            provenance=(
+                EvidenceContribution(
+                    "instrumental_support", pitch, 0.0, 0.35,
+                    0.9, 0.9, 58,
+                ),
+                EvidenceContribution(
+                    "basic_pitch", pitch, 0.01, 0.34,
+                    0.82, 0.83, 56,
+                ),
+            ),
+        )
+
+    result = select_pianist_core_voices(
+        [
+            NoteEvidence(76, 0.0, 0.3, role="melody"),
+            NoteEvidence(43, 0.0, 0.4, role="bass"),
+            support(60),
+            support(64),
+        ],
+        max_support_notes_per_onset=2,
+        onset_tolerance=0.055,
+    )
+
+    assert {note.pitch for note in result} == {43, 60, 64, 76}
+
+
+def test_rhythm_gate_recovers_short_but_valid_notes_without_extending_tiny_notes():
+    from gcl_transcriber.pianist import _prepare_rhythm_aware_gates
+
+    notes = [
+        NoteEvidence(72, 0.0, 0.10, confidence=0.95, role="melody"),
+        NoteEvidence(74, 0.40, 0.62, confidence=0.95, role="melody"),
+        NoteEvidence(76, 1.0, 1.03, confidence=0.95, role="melody"),
+        NoteEvidence(77, 1.4, 1.7, confidence=0.95, role="melody"),
+    ]
+
+    adjusted = _prepare_rhythm_aware_gates(notes, beat_seconds=0.5)
+
+    assert 0.30 <= adjusted[0].end < 0.40
+    assert adjusted[2].end == 1.03
