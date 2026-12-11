@@ -1452,7 +1452,7 @@ def transcribe_audio(
         )
         arrangement_notes = select_pianist_core_voices(
             arrangement_notes,
-            max_support_notes_per_onset=2 if has_instrumental_stem else 1,
+            max_support_notes_per_onset=3 if has_instrumental_stem else 1,
             onset_tolerance=0.055,
         )
     _emit_progress(progress_event_callback, "piano_roles", "succeeded", 91, "Phân vai piano hoàn tất")
