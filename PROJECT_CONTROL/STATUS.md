@@ -1,3 +1,12 @@
+## Latest quality pass — 2026-12-11 (validation pending)
+
+- Source commit `e29b95cdd35af1b70e60b3ec371eda46ddfeb802`: shifted unanchored support-note hand priors from generic centers 69/48 to reference-informed centers 76/54. This is a soft cost, not a hard pitch split or octave transposition.
+- Test commit `1efdc329eada12628a75aa4df3731442603fa668`: added regression coverage for middle-register hand routing and rhythm-aware gate recovery.
+- Added a conservative rhythm-aware gate preparation pass for labelled melody/bass notes. It extends only high-confidence undersized gates toward 88% of the next same-voice onset, with a beat-relative cap; the existing audio-aware articulation pass still runs afterwards and can shorten notes.
+- Current validation: Python CI push run [48791910347](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791910347), PR CI [48791919416](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791919416), and real three-model MP3 run [48791910360](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791910360) are in progress.
+- Windows Ensemble build [48791866715](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791866715) is building the source commit containing the new routing/gate changes. The previous Windows run was cancelled during artifact upload; its completed build and GUI smoke test steps had passed, but the portable application artifact was not fully uploaded.
+- Do not call this a musical-quality improvement until the real MP3 output is inspected and compared with the local reference. Do not distribute an old or incomplete Windows package.
+
 # CURRENT DEVELOPMENT STATUS — 2026-12-11
 
 - Active branch: `feature/ai-remake-intelligence`; current source head before this status update: `745095b08beedd73645f9e35811bf9491a01e20e`.
