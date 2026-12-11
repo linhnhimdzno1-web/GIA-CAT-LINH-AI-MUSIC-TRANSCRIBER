@@ -1069,7 +1069,6 @@ def detect_plucked_reattack_candidates(
     )
     last_candidate_frame = int(np.searchsorted(frame_times, note.end - 0.045))
     candidates: list[RearticulationCandidate] = []
-    last_time = -float("inf")
 
     for frame in range(max(first_candidate_frame, 3), min(last_candidate_frame, len(frame_times) - 3)):
         before = float(np.mean(harmonic_energy[frame - 3:frame]))
@@ -1100,10 +1099,8 @@ def detect_plucked_reattack_candidates(
         if candidates and candidate_time - candidates[-1].time < min_spacing:
             if candidate.confidence > candidates[-1].confidence:
                 candidates[-1] = candidate
-                last_time = candidate_time
             continue
         candidates.append(candidate)
-        last_time = candidate_time
 
     return candidates
 
