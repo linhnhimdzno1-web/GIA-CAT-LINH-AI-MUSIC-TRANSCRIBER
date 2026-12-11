@@ -766,10 +766,18 @@ def _coalesce_unconfirmed_rearticulations(
                 min_spacing=0.055,
                 minimum_attack_level=0.42,
             )
+            role_attack_confidence = {
+                # A lead melody may contain genuine repeated plucks; retain
+                # moderate-but-real attacks rather than flattening the phrase.
+                "melody": 0.45,
+                # Bass accompaniment is more likely to contain model fragments
+                # and resonance. Require stronger physical-attack evidence.
+                "bass": 0.72,
+            }.get(role, minimum_attack_confidence)
             supported_attacks = [
                 candidate.time
                 for candidate in candidates
-                if candidate.confidence >= minimum_attack_confidence
+                if candidate.confidence >= role_attack_confidence
             ]
             used_attacks: set[int] = set()
             current = cluster[0]
@@ -1262,15 +1270,16 @@ def _fit_hand_register(
 
     fitted: list[NoteEvidence] = []
     for note in notes:
-        if (
-            note.role == role
-            and note.pitch < lower_boundary
-            and note.pitch + 12 >= lower_boundary
-            and note.pitch + 12 <= octave_limit
-        ):
-            fitted.append(replace(note, pitch=note.pitch + 12))
-        else:
-            fitted.append(note)
+        pitch = note.pitch
+        if note.role == role:
+            # Iterate by octaves until an explicit melody/bass anchor enters
+            # its hand's practical range. A two-octave correction is allowed
+            # only when the one-octave result would still sit below range.
+            while pitch < lower_boundary and pitch + 12 <= octave_limit:
+                pitch += 12
+            while pitch > octave_limit and pitch - 12 >= lower_boundary:
+                pitch -= 12
+        fitted.append(replace(note, pitch=pitch) if pitch != note.pitch else note)
     return sorted(fitted, key=lambda note: (note.start, note.pitch))
 
 def arrange_as_piano(
