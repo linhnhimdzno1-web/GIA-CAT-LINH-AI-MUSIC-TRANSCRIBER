@@ -13,6 +13,7 @@ import numpy as np
 import pretty_midi
 
 from .pianist import NoteEvidence, ReductionReport
+from .vocal_coverage import summarize_vocal_evidence_retention
 
 
 def _json_default(value: object) -> object:
@@ -235,6 +236,9 @@ def write_quality_sidecar(
             "fused_model_events": _serialize_evidence(raw_evidence),
             "selected_arrangement_events": _serialize_evidence(selected_evidence),
             "exported_midi_events": exported_events,
+            "vocal_evidence_retention": summarize_vocal_evidence_retention(
+                raw_evidence, midi
+            ),
         },
         "warnings": list(warnings),
         "interpretation_notice": (
