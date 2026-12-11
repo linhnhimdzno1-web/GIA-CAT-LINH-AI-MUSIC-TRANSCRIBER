@@ -1274,14 +1274,11 @@ def _apply_vocal_guidance_suggestions(
 
         _, index, source_note = min(matches, key=lambda item: item[0])
         claimed_indices.add(index)
-        updated_notes[index] = NoteEvidence(
+        # Change only the proposed pitch. Preserve role and provenance so
+        # later piano-hand assignment and model audit remain trustworthy.
+        updated_notes[index] = replace(
+            source_note,
             pitch=suggestion.suggested_pitch,
-            start=source_note.start,
-            end=source_note.end,
-            confidence=source_note.confidence,
-            velocity=source_note.velocity,
-            salience=source_note.salience,
-            provenance=source_note.provenance,
         )
         updated_suggestions.append(replace(suggestion, applied=True))
 
