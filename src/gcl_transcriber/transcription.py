@@ -35,6 +35,7 @@ from .pianist import (
     ReductionReport,
     arrange_as_piano,
     assign_piano_roles,
+    assign_two_hand_parts,
     reduce_to_musical_essentials,
     select_left_hand_rhythm_voicing,
     select_pianist_core_voices,
@@ -1329,9 +1330,10 @@ def _select_ensemble_hand_notes(
         max_support_notes_per_onset=2,
         onset_tolerance=0.055,
     )
-    right_hand_notes = [
-        note for note in core_notes if note.role == "melody"
-    ]
+    # Route corroborated inner/harmony notes around the two selected hand
+    # anchors. This restores source-backed mid-register RH support without
+    # forcing those notes through the melody octave-fit pass.
+    right_hand_notes, _core_left_support = assign_two_hand_parts(core_notes)
     left_hand_notes = select_left_hand_rhythm_voicing(
         full_tagged_evidence,
         right_hand_notes=right_hand_notes,
@@ -1496,8 +1498,8 @@ def transcribe_audio(
         piano_role_report = replace(
             piano_role_report,
             bass_notes=len(left_hand_notes),
-            harmony_notes=0,
-            inner_voice_notes=0,
+            harmony_notes=sum(note.role == "harmony" for note in right_hand_notes),
+            inner_voice_notes=sum(note.role == "inner_voice" for note in right_hand_notes),
         )
     _emit_progress(progress_event_callback, "piano_roles", "succeeded", 91, "Phân vai piano hoàn tất")
     _check_cancelled(cancel_event)
@@ -1530,11 +1532,13 @@ def transcribe_audio(
             tempo_bpm=tempo,
             accompaniment="broken",
             articulation="crisp",
-            # Source pitch is authoritative. Blanket octave lifting moves
-            # almost every selected lead note below MIDI 72 upward, which
-            # contradicts the supplied piano benchmark's 59-85 RH range.
-            # Keep register fitting opt-in through ArrangementOptions only.
-            fit_reference_register=False,
+            # Fit only explicit melody/bass anchors. Corroborated harmony
+            # and inner-voice notes routed into the RH retain source pitch.
+            # This lets the piano lead sit in a comfortable register while
+            # preserving lower source-backed RH support tones.
+            fit_reference_register=(
+                selected_backend == "ensemble_yourmt3_basic_pitch_transkun"
+            ),
         ),
         audio_samples=samples,
         sample_rate=audio.sample_rate,
