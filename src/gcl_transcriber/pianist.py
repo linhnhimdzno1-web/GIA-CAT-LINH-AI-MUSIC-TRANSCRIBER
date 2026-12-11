@@ -40,6 +40,26 @@ class NoteEvidence:
     role: str = "unknown"
 
 
+_MODEL_FAMILY_BY_SOURCE = {
+    "yourmt3": "yourmt3",
+    "transkun": "transkun",
+    # Stem-specific passes use Basic Pitch too; they are distinct input views,
+    # not extra independent model families.
+    "basic_pitch": "basic_pitch",
+    "vocal_lead": "basic_pitch",
+    "instrumental_support": "basic_pitch",
+}
+
+
+def _independent_model_families(note: NoteEvidence) -> set[str]:
+    """Return the distinct primary model families supporting one note."""
+    return {
+        _MODEL_FAMILY_BY_SOURCE[item.source]
+        for item in note.provenance
+        if item.source in _MODEL_FAMILY_BY_SOURCE
+    }
+
+
 @dataclass(frozen=True)
 class PianoRoleReport:
     melody_notes: int
@@ -308,7 +328,6 @@ def select_melodic_line(
     # agreement from at least two independent primary models. This creates
     # genuine rests in the lead instead of turning every accompaniment attack
     # into another melody note.
-    primary_sources = {"yourmt3", "basic_pitch", "transkun"}
     vocal_guided = any(
         any(item.source == "vocal_lead" for item in note.provenance)
         for note in notes
@@ -320,11 +339,12 @@ def select_melodic_line(
             and note.end > note.start
             and (
                 not vocal_guided
-                or any(item.source == "vocal_lead" for item in note.provenance)
-                or len({
-                    item.source for item in note.provenance
-                    if item.source in primary_sources
-                }) >= 2
+                or len(_independent_model_families(note)) >= 2
+                or (
+                    any(item.source == "vocal_lead" for item in note.provenance)
+                    and note.confidence >= 0.82
+                    and note.salience >= 0.65
+                )
             )
         ),
         key=lambda note: (note.start, note.pitch),
@@ -422,7 +442,6 @@ def select_bass_line(
     retain notes supported by the accompaniment stem or multiple primary
     models.
     """
-    primary_sources = {"yourmt3", "basic_pitch", "transkun"}
     instrumental_guided = any(
         any(item.source == "instrumental_support" for item in note.provenance)
         for note in notes
@@ -434,11 +453,12 @@ def select_bass_line(
             and note.end > note.start
             and (
                 not instrumental_guided
-                or any(item.source == "instrumental_support" for item in note.provenance)
-                or len({
-                    item.source for item in note.provenance
-                    if item.source in primary_sources
-                }) >= 2
+                or len(_independent_model_families(note)) >= 2
+                or (
+                    any(item.source == "instrumental_support" for item in note.provenance)
+                    and note.confidence >= 0.84
+                    and note.salience >= 0.65
+                )
             )
         ),
         key=lambda note: (note.start, note.pitch),
@@ -574,24 +594,19 @@ def select_pianist_core_voices(
         key = (note.pitch, round(note.start, 4), round(note.end, 4))
         if key in protected_keys:
             continue
-        agreeing_models = {
-            contribution.source
-            for contribution in note.provenance
-            if contribution.source in primary_sources
-        }
-        instrument_stem_support = (
-            "instrumental_support" in {
-                contribution.source for contribution in note.provenance
-            }
-            and (
-                bool(agreeing_models)
-                or note.confidence >= 0.86
+        independent_families = _independent_model_families(note)
+        strong_instrumental_stem = (
+            any(
+                contribution.source == "instrumental_support"
+                for contribution in note.provenance
             )
+            and note.confidence >= 0.86
+            and note.salience >= min_salience
         )
         if (
             (
-                len(agreeing_models) >= min_support_models
-                or instrument_stem_support
+                len(independent_families) >= min_support_models
+                or strong_instrumental_stem
             )
             and note.confidence >= min_confidence
             and note.salience >= min_salience
@@ -666,7 +681,11 @@ def _prepare_rhythm_aware_gates(
     for role, voice in by_role.items():
         ordered = sorted(voice, key=lambda item: (item.start, item.pitch, item.end))
         for index, note in enumerate(ordered):
-            if note.confidence < minimum_confidence or index + 1 >= len(ordered):
+            has_independent_support = len(_independent_model_families(note)) >= 2
+            if (
+                note.confidence < minimum_confidence
+                and not has_independent_support
+            ) or index + 1 >= len(ordered):
                 continue
             next_start = next(
                 (candidate.start for candidate in ordered[index + 1:]
@@ -676,13 +695,19 @@ def _prepare_rhythm_aware_gates(
             if next_start is None:
                 continue
             spacing = next_start - note.start
-            cap = beat_seconds * (0.95 if role == "melody" else 1.20)
-            target = min(cap, spacing * 0.90)
+            release_gap = max(0.006, min(0.010, beat_seconds * 0.02))
+            if role == "melody":
+                # Lead notes remain connected but have a defined piano gate.
+                target = min(beat_seconds * 0.55, spacing * 1.10)
+            else:
+                # The left hand sustains through the next harmonic pulse, with
+                # a short release before its next bass-path attack.
+                target = min(
+                    beat_seconds * 1.50,
+                    max(0.0, spacing - release_gap),
+                )
             current = note.end - note.start
-            # Do not lengthen tiny source events: they may be real ornaments
-            # or short staccato notes. Recover only notes whose model gate is
-            # materially shorter than the next attack interval.
-            if 0.055 <= current < target * 0.90 and target > current:
+            if 0.055 <= current < target * 0.96 and target > current:
                 key = (note.pitch, note.start, note.end)
                 replacements[key] = replace(note, end=note.start + target)
 
@@ -790,7 +815,23 @@ def _coalesce_unconfirmed_rearticulations(
                     ),
                     key=lambda item: item[0],
                 )
-                if matches and matches[0][0] <= onset_tolerance:
+                # Full-mix transients can coincide with a note from another
+                # instrument. Preserve a repeated same-pitch boundary only when
+                # the attack detector and independent model families agree.
+                families = _independent_model_families(following)
+                family_confirmed = (
+                    not following.provenance
+                    or len(families) >= 2
+                    or (
+                        following.confidence >= 0.92
+                        and following.salience >= 0.80
+                    )
+                )
+                if (
+                    matches
+                    and matches[0][0] <= onset_tolerance
+                    and family_confirmed
+                ):
                     used_attacks.add(matches[0][1])
                     result.append(current)
                     current = following
@@ -826,6 +867,7 @@ def refine_note_articulation(
     beat_seconds: float = 0.5,
     audio_samples: np.ndarray | None = None,
     sample_rate: int = 22050,
+    use_audio_release: bool = True,
 ) -> list[NoteEvidence]:
     """Estimate a cleaner MIDI gate without confusing reverb with note sustain.
 
@@ -851,7 +893,7 @@ def refine_note_articulation(
             sample_rate=sample_rate,
         )
         n_fft = 2048
-        if samples.size >= n_fft:
+        if use_audio_release and samples.size >= n_fft:
             spectrum = np.abs(
                 np.fft.rfft(
                     np.lib.stride_tricks.sliding_window_view(samples, n_fft)[::hop_length]
@@ -919,7 +961,12 @@ def refine_note_articulation(
                                     duration = end - note.start
                                 break
             if mode == "crisp":
-                tail = min(0.045, beat_seconds * 0.08, duration * 0.12)
+                # Rhythm-aware lead/bass gates already carry their release gap.
+                # Do not add a second shortening pass to these core voices.
+                tail = (
+                    0.0 if note.role in {"melody", "bass"}
+                    else min(0.008, beat_seconds * 0.02, duration * 0.04)
+                )
             elif mode == "balanced":
                 tail = min(0.022, beat_seconds * 0.04, duration * 0.06)
             else:
@@ -1341,6 +1388,10 @@ def arrange_as_piano(
         beat_seconds=beat,
         audio_samples=audio_samples,
         sample_rate=sample_rate,
+        # Pitch-specific decay in a full mix is not a reliable key-release
+        # signal for plucked/string-like sources. Keep audio for attack checks,
+        # but derive note-offs from phrase timing and the next attack.
+        use_audio_release=False,
     )
     if settings.max_notes_per_onset is not None:
         articulated_melody = _apply_onset_density_budget(
