@@ -133,3 +133,33 @@ Check the new artifact against the private Claude benchmark for:
 5. no extra third track and round-trip MIDI consistency.
 
 Do not accept the experiment merely because test coverage or model count increased. Keep PR #8 Draft/unmerged until the new MIDI and latest Windows package have been inspected. NARAKA MIDI MASTER remains untouched.
+
+
+## 2026-12-11 — Independent model families, role-local release, and benchmark rerun
+
+### Current experiment branch
+
+- Branch: `feature/role-aware-note-release`
+- Latest code commit: `563d57ebaef15bd81c6093a416ff2ead08bffe94`
+- Latest test commit: `96cd20fb4d899b3ec0aae8be82802a8b8173a9a8`
+- The separate branch `feature/reattack-evidence-audit` contains the same three-model family and rhythm-gate work, before the additional role-local release correction.
+
+### Changes in this pass
+
+- Stem outputs are mapped back to the backend family that produced them. YourMT3, TransKun and Basic Pitch count as three independent model families; Basic Pitch full-mix, vocal stem and instrumental stem are one family, not three votes.
+- The melody selector and bass selector now require cross-family support or a high-quality event from the corresponding separated stem. Weak single-model upper peaks and weak low-register leakage are no longer promoted automatically.
+- Same-pitch re-articulation now requires a fresh harmonic attack and spectral-flux peak plus independent model-family support (or an exceptionally strong event). A stem is not treated as an independent second model vote.
+- Rhythm-aware note-off targets are benchmark-informed: melody gates are kept connected to the next phrase attack; left-hand gates can sustain to the next bass attack with a short release gap. Tiny events are not lengthened.
+- Full-mix pitch-energy decay is no longer treated as a reliable MIDI key-release signal in the default piano arrangement. The audio remains available for attack/re-attack analysis.
+- Note-off collision handling is now role-local. Same-pitch RH/melody and LH/bass events are no longer clipped against one another merely because they share a MIDI pitch.
+- Added regression coverage for source-family accounting, strong/weak stem evidence, real vs unconfirmed repeated attacks, reference-shaped note gates, weak bass leakage, and overlapping same-pitch notes in different piano roles.
+
+### Verified baseline and open acceptance
+
+- The earlier GCL artifact from commit `cd3c73e` had 579 RH / 521 LH notes. Its LH median gate was about 0.129 s and it showed 233 same-pitch next attacks inside 120 ms. The supplied Claude MIDI had 445 RH / 448 LH notes, median gates about 0.269 s / 0.245 s, and only 1 such LH re-attack.
+- These are structural diagnostics, not a musical-quality score. The updated model-family and role-local release changes must be evaluated on the actual new MIDI before any improvement claim.
+- Python CI for `feature/reattack-evidence-audit` passed both Python 3.10 and 3.11, with 257 tests and Ruff clean at the validated head `b3a754f1e7382bd3cc54ab7b182e34d8b8c38483`.
+- Python CI for this role-local branch: run [48827345235](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48827345235); Python 3.11 passed, Python 3.10 was still running at the last status check.
+- Real-audio benchmark for this branch: run [48827345560](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48827345560); all dependencies and unit tests passed, full-song MP3 inference was still running.
+- Windows Ensemble package for this branch: run [48827336602](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48827336602); full backend installation was still running. Do not send the older Windows artifact as a build of this source head.
+- Keep PR #8 Draft/open/unmerged until the new MIDI is inspected against the Claude benchmark and the current Windows package passes startup/second-instance smoke tests. Keep NARAKA MIDI MASTER untouched.
