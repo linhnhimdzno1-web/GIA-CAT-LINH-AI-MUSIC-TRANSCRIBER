@@ -782,3 +782,26 @@ def test_rhythm_gate_recovers_short_but_valid_notes_without_extending_tiny_notes
 
     assert 0.30 <= adjusted[0].end < 0.40
     assert adjusted[2].end == 1.03
+
+
+
+def test_high_confidence_instrumental_stem_can_add_independent_inner_voice():
+    from gcl_transcriber.pianist import EvidenceContribution, select_pianist_core_voices
+
+    stem_only = NoteEvidence(
+        64, 0.0, 0.35, confidence=0.91, salience=0.90,
+        role="inner_voice",
+        provenance=(
+            EvidenceContribution(
+                "instrumental_support", 64, 0.0, 0.35, 0.91, 0.90, 62,
+            ),
+        ),
+    )
+
+    result = select_pianist_core_voices(
+        [stem_only],
+        max_support_notes_per_onset=1,
+        onset_tolerance=0.055,
+    )
+
+    assert result == [stem_only]
