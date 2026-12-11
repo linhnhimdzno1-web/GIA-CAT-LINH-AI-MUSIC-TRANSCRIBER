@@ -66,6 +66,7 @@ class TranscriptionResult:
     vocal_guidance: VocalGuidanceReport | None = None
     sidecar_path: Path | None = None
     piano_roles: PianoRoleReport | None = None
+    pre_serialization_notes: int | None = None
 
 
 class TranscriptionCancelled(RuntimeError):
@@ -1475,8 +1476,13 @@ def transcribe_audio(
             ))
         pedal_track.control_changes.sort(key=lambda control: control.time)
     _emit_progress(progress_event_callback, "midi_validation", "running", 97, "Đang ghi và xác minh MIDI đầu ra")
+    pre_serialization_events = sum(len(track.notes) for track in midi.instruments)
     destination = save_midi_verified(midi, output_path)
-    exported = sum(len(track.notes) for track in midi.instruments)
+    # Report the exact note count that survives MIDI serialization and reload.
+    # The serializer intentionally coalesces same-pitch events that quantize to
+    # the same MIDI tick; pre-save and on-disk counts must not be conflated.
+    serialized_midi = pretty_midi.PrettyMIDI(str(destination))
+    exported = sum(len(track.notes) for track in serialized_midi.instruments)
     _emit_progress(progress_event_callback, "midi_validation", "succeeded", 99, f"MIDI đã xác minh: {exported:,} nốt")
     warnings = [
         (
@@ -1489,6 +1495,11 @@ def transcribe_audio(
         "Các nốt đa âm từ mô hình được giữ lại; hãy nghe đối chiếu trước khi dùng làm bản cuối.",
         "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
     ]
+    if pre_serialization_events != exported:
+        warnings.append(
+            "Chuẩn hóa MIDI đã gộp một số sự kiện cùng tick: "
+            f"{pre_serialization_events} trước tuần tự hóa, {exported} sau khi mở lại file."
+        )
     applied_vocal = sum(
         1 for suggestion in vocal_report.suggestions if suggestion.applied
     )
@@ -1523,7 +1534,7 @@ def transcribe_audio(
         sidecar_path = write_quality_sidecar(
             destination,
             audio.source,
-            midi,
+            serialized_midi,
             backend=selected_backend,
             tempo_bpm=tempo,
             raw_evidence=raw_notes,
@@ -1538,5 +1549,5 @@ def transcribe_audio(
         destination, tempo, audio.duration_seconds, len(raw_notes),
         exported, len(chords), report, tuple(warnings), selected_backend,
         theory_report, rhythm_report, phrase_report, section_report, voice_report,
-        vocal_report, sidecar_path, piano_role_report,
+        vocal_report, sidecar_path, piano_role_report, pre_serialization_events,
     )
