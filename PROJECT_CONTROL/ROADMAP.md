@@ -268,3 +268,23 @@ The first Demucs-enabled result improved balance relative to the previous GCL ou
 - [ ] Keep PR #8 Draft and unmerged until the actual MIDI and Windows artifact pass acceptance review.
 
 **Important:** the user's reference MIDI is a private benchmark. Do not upload the reference audio or MIDI to the public repository; record only aggregate measurements and reproducible test logic.
+
+
+## 2026-12-11 — Repeated-note evidence and role-local MIDI release (active experiment)
+
+### Source-fidelity rules
+
+1. Treat YourMT3, TransKun and Basic Pitch as the three independent model families.
+2. A Basic Pitch run on a Demucs vocal/instrumental stem is another view of the same backend, not an extra model vote.
+3. A same-pitch note-on survives only when its physical attack is supported by the audio transient detector and sufficient source evidence. Tight echoes, harmonic rebounds and another instrument's coincident transient must not automatically create piano retriggers.
+4. Note-off/release decisions are role-local. A right-hand melody event and left-hand bass event at the same MIDI pitch are independent voices and must not trim each other's gates.
+5. Do not infer piano key release from the natural decay of a plucked/string-like source in a full mix. Use rhythmic/phrase structure to place a clean MIDI gate, while retaining acoustic attack evidence.
+6. Keep the output as two default piano-hand tracks. Do not create inferred harmony or a third track to compensate for uncertain source evidence.
+
+### Current implementation/validation
+
+- The independent-family mapping, stem-aware lead/bass gates, stricter re-attack checks and rhythm-led gates are implemented on `feature/reattack-evidence-audit`.
+- The voice-local release correction is implemented on `feature/role-aware-note-release`; test coverage checks overlapping same-pitch melody and bass notes remain independent.
+- Python CI and full MP3 benchmark must pass on the exact role-aware branch head. Inspect both the exported MIDI and `.analysis.json`; compare note counts, gates, source-attack gaps, hand balance, phrase contour and stem provenance with the supplied private Claude benchmark.
+- Windows build must be generated from this exact source head and pass packaged GUI startup and single-instance checks.
+- Only after those checks should the validated commit be fast-forwarded into the PR #8 feature branch. Do not merge PR #8 into `development` or call the app release-ready solely from CI success.
