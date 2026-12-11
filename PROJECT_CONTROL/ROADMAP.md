@@ -235,3 +235,19 @@ Do not declare success from unit tests or structural statistics. Require:
 5. Windows Ensemble package and target-PC smoke test.
 
 If the stem-aware experiment does not improve the actual rendered MIDI, revert the corresponding musical changes rather than masking the defect with arbitrary note-count limits.
+
+
+## Phase 2A — Source-faithful phrase coverage (priority after 2026-12-12 clarification)
+
+The original MP3 is the content authority. Competitor MIDI files are optional style/playability references only. In particular, the Claude rendition is acknowledged as musically natural but omits many vocal/melodic phrases; do not reproduce those omissions or copy its note sequence/count/voicing.
+
+- [ ] Build a source timeline from audio energy, vocal activity, phrase boundaries, and section changes (intro/verse/chorus/bridge/instrumental/outro).
+- [ ] Align detected lead notes to source vocal phrases and report phrase-level coverage: complete / partial / uncertain / missing.
+- [ ] Add a coverage penalty for silent gaps in the MIDI where the source contains a clear melodic phrase; distinguish intentional rests from transcription omissions.
+- [ ] Preserve source-derived melody events even when harmony models disagree; use cross-model/stem evidence to attach confidence, not to erase an entire uncertain phrase.
+- [ ] For genuinely ambiguous vocal notes, infer conservatively from local contour, key/chord context, and neighboring phrases; label these as inferred in the evidence report.
+- [ ] Keep phrase recovery separate from piano arrangement: first preserve the musical content, then voice it naturally across two hands.
+- [ ] Compare Claude only on articulation, phrase shaping, playability, and dynamics over shared source sections. Do not use its missing sections as ground truth.
+- [ ] Add regression fixtures where the reference arrangement deliberately omits a source phrase; verify GCL's coverage report flags the omission rather than learning it.
+- [ ] Release gate: no source phrase may be dropped silently; every uncertain/missing region must be surfaced in the report.
+
