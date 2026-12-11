@@ -471,6 +471,30 @@ def test_stabilize_note_onsets_only_snaps_near_stable_sixteenth_grid():
     assert result[1].start == 0.205
 
 
+def test_stabilize_note_onsets_preserves_fused_model_provenance_and_role():
+    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
+    from gcl_transcriber.transcription import _stabilize_note_onsets
+
+    contribution = EvidenceContribution(
+        source="yourmt3", pitch=60, start=0.132, end=0.432,
+        confidence=0.9, salience=0.8, velocity=77,
+    )
+    note = NoteEvidence(
+        60, 0.132, 0.432, confidence=0.9, velocity=77, salience=0.8,
+        provenance=(contribution,), role="melody",
+    )
+
+    result = _stabilize_note_onsets(
+        [note, NoteEvidence(64, 0.8, 1.1)],
+        np.array([0.0, 0.5, 1.0, 1.5]), 120.0,
+    )
+
+    snapped = next(item for item in result if item.pitch == 60)
+    assert snapped.start == pytest.approx(0.125)
+    assert snapped.provenance == (contribution,)
+    assert snapped.role == "melody"
+
+
 def test_stabilize_note_onsets_skips_unstable_beat_tracking():
     from gcl_transcriber.pianist import NoteEvidence
     from gcl_transcriber.transcription import _stabilize_note_onsets
