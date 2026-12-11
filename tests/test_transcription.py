@@ -28,9 +28,19 @@ def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     assert result.tempo_bpm >= 40
     assert result.detected_notes >= 1
     assert result.exported_notes >= 1
+    assert result.pre_serialization_notes is not None
+    assert result.pre_serialization_notes >= result.exported_notes
     assert result.backend == "spectral"
     assert result.sidecar_path == destination.with_suffix(".analysis.json")
     assert result.sidecar_path.is_file()
+    import json
+    import pretty_midi
+    reopened = pretty_midi.PrettyMIDI(str(destination))
+    saved_note_count = sum(len(track.notes) for track in reopened.instruments)
+    assert result.exported_notes == saved_note_count
+    payload = json.loads(result.sidecar_path.read_text(encoding="utf-8"))
+    assert len(payload["note_evidence_ledger"]["exported_midi_events"]) == saved_note_count
+    assert payload["midi_quality"]["note_count"] == saved_note_count
 
 
 def test_pitch_evidence_keeps_simultaneous_chord_tones():
@@ -1224,3 +1234,49 @@ def test_vocal_pitch_correction_preserves_note_role_and_model_provenance():
     assert corrected[0].confidence == source_note.confidence
     assert corrected[0].salience == source_note.salience
     assert updated_report.suggestions[0].applied is True
+
+def test_serialized_note_count_and_sidecar_match_midi_after_tick_coalescing(tmp_path, monkeypatch):
+    import json
+    import pretty_midi
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    sample_rate = 22050
+    source = tmp_path / "count-audit.wav"
+    sf.write(source, np.zeros(sample_rate * 2, dtype=np.float32), sample_rate)
+
+    evidence = [
+        NoteEvidence(60, 0.2, 0.5, confidence=0.9, salience=0.9),
+        NoteEvidence(48, 0.2, 0.7, confidence=0.9, salience=0.9),
+    ]
+    monkeypatch.setattr(transcription, "_pitch_evidence", lambda _samples, _sr: evidence)
+
+    def make_colliding_midi(*_args, **_kwargs):
+        midi = pretty_midi.PrettyMIDI(initial_tempo=120)
+        right = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+        left = pretty_midi.Instrument(program=0, name="Piano - Left Hand / Source")
+        # Same pitch and same tick, with different ends/velocities: serializer
+        # deliberately retains one deterministic event for this collision.
+        right.notes.extend([
+            pretty_midi.Note(55, 60, 0.2, 0.5),
+            pretty_midi.Note(88, 60, 0.2, 0.8),
+        ])
+        left.notes.append(pretty_midi.Note(60, 48, 0.2, 0.7))
+        midi.instruments.extend((right, left))
+        return midi
+
+    monkeypatch.setattr(transcription, "arrange_as_piano", make_colliding_midi)
+    destination = tmp_path / "count-audit.mid"
+    result = transcribe_audio(source, destination, backend="spectral", use_chords=False)
+
+    reopened = pretty_midi.PrettyMIDI(str(destination))
+    actual_count = sum(len(track.notes) for track in reopened.instruments)
+    assert result.pre_serialization_notes == 3
+    assert result.exported_notes == actual_count == 2
+    assert any("3 trước tuần tự hóa, 2 sau" in warning for warning in result.warnings)
+
+    payload = json.loads(result.sidecar_path.read_text(encoding="utf-8"))
+    assert payload["midi_quality"]["note_count"] == 2
+    assert len(payload["note_evidence_ledger"]["exported_midi_events"]) == 2
+
