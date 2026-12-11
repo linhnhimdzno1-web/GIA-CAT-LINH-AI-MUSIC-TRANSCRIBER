@@ -1,4 +1,7 @@
+import json
+
 import numpy as np
+import pretty_midi
 import pytest
 import soundfile as sf
 
@@ -33,8 +36,6 @@ def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     assert result.backend == "spectral"
     assert result.sidecar_path == destination.with_suffix(".analysis.json")
     assert result.sidecar_path.is_file()
-    import json
-    import pretty_midi
     reopened = pretty_midi.PrettyMIDI(str(destination))
     saved_note_count = sum(len(track.notes) for track in reopened.instruments)
     assert result.exported_notes == saved_note_count
@@ -1236,9 +1237,6 @@ def test_vocal_pitch_correction_preserves_note_role_and_model_provenance():
     assert updated_report.suggestions[0].applied is True
 
 def test_serialized_note_count_and_sidecar_match_midi_after_tick_coalescing(tmp_path, monkeypatch):
-    import json
-    import pretty_midi
-
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
@@ -1280,3 +1278,26 @@ def test_serialized_note_count_and_sidecar_match_midi_after_tick_coalescing(tmp_
     assert payload["midi_quality"]["note_count"] == 2
     assert len(payload["note_evidence_ledger"]["exported_midi_events"]) == 2
 
+
+
+
+def test_vocal_separation_gate_uses_cross_model_note_agreement():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _should_run_vocal_separation
+
+    outputs = [
+        ("yourmt3", [
+            NoteEvidence(72, 0.0, 0.3, confidence=0.96, salience=0.94),
+            NoteEvidence(79, 1.0, 1.3, confidence=0.92, salience=0.91),
+        ]),
+        ("basic_pitch", [
+            NoteEvidence(74, 0.5, 0.8, confidence=0.96, salience=0.94),
+            NoteEvidence(81, 1.5, 1.8, confidence=0.92, salience=0.91),
+        ]),
+        ("transkun", [
+            NoteEvidence(76, 1.0, 1.3, confidence=0.96, salience=0.94),
+            NoteEvidence(83, 2.0, 2.3, confidence=0.92, salience=0.91),
+        ]),
+    ]
+
+    assert _should_run_vocal_separation(outputs) is True
