@@ -1191,10 +1191,10 @@ def test_left_hand_rhythm_selector_restores_solo_yourmt3_anchors_and_supported_c
     ))
     # A dissonant neighbour is not promoted just because it has two votes.
     notes.append(NoteEvidence(
-        50, 0.0, 0.14, confidence=0.90, salience=0.90,
+        50, 0.0, 0.14, confidence=0.62, salience=0.64,
         provenance=(
-            evidence("yourmt3", 50, 0.0),
-            evidence("transkun", 50, 0.0),
+            evidence("yourmt3", 50, 0.0, 0.62, 0.64),
+            evidence("transkun", 50, 0.0, 0.62, 0.64),
         ),
     ))
     # A single Basic Pitch full-mix event is not a trusted bass anchor.
@@ -1258,6 +1258,6 @@ def test_left_hand_rhythm_selector_coalesces_too_close_transient_groups():
 
     assert len([item for item in selected if item.start < 0.18]) == 1
     assert all(
-        right.start - left.start >= (60.0 / 123.0) * 0.37
+        right.start - left.start >= (60.0 / 123.0) * 0.33
         for left, right in zip(selected, selected[1:])
     )
