@@ -100,7 +100,7 @@ class _TranscriptionWorker(QObject):
             result = transcribe_audio(
                 self.audio_path, self.output_path,
                 level="balanced", use_chords=False, backend="ensemble",
-                progress_callback=self.progress.emit,
+                progress_event_callback=self.progress.emit,
                 cancel_event=self.cancel_event,
             )
             self.finished.emit(result)
