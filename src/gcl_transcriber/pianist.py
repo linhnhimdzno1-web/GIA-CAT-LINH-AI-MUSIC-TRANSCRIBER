@@ -912,10 +912,49 @@ def detect_plucked_reattack_candidates(
 
     return candidates
 
+def _shape_hand_velocities(
+    notes: Sequence[NoteEvidence], *, hand: str
+) -> list[int]:
+    """Map compressed model velocities to a piano-like hand-specific dynamic range.
+
+    The source models often emit nearly uniform, high velocities. Shape each
+    hand independently so the melody remains present while the accompaniment
+    sits underneath it. Quantile mapping preserves the ordering and relative
+    dynamic contour of the source instead of applying a flat volume reduction.
+    """
+    if hand not in {"right", "left"}:
+        raise ValueError("hand must be right or left")
+    if not notes:
+        return []
+    targets = (60.0, 78.0, 92.0) if hand == "right" else (46.0, 58.0, 66.0)
+    source = np.asarray([note.velocity for note in notes], dtype=np.float64)
+    if np.all(source == source[0]):
+        return [int(round(targets[1]))] * len(notes)
+    source_quantiles = np.quantile(source, [0.10, 0.50, 0.90])
+    target_quantiles = np.asarray(targets, dtype=np.float64)
+    unique_source, inverse, counts = np.unique(
+        source_quantiles, return_inverse=True, return_counts=True
+    )
+    if unique_source.size < source_quantiles.size:
+        target_quantiles = np.asarray([
+            float(np.mean(target_quantiles[inverse == index]))
+            for index in range(unique_source.size)
+        ])
+        source_quantiles = unique_source
+    return [
+        int(round(float(np.clip(
+            np.interp(note.velocity, source_quantiles, target_quantiles),
+            1,
+            127,
+        ))))
+        for note in notes
+    ]
+
+
 def _expressive_velocity(
     velocity: int, start: float, beat_seconds: float, beats_per_bar: int
 ) -> int:
-    """Apply restrained metrical accents while preserving source dynamics."""
+    """Apply restrained metrical accents after hand-specific dynamic shaping."""
     beat_position = start / beat_seconds
     beat_index = round(beat_position)
     phase_error = abs(beat_position - beat_index)
@@ -1077,12 +1116,16 @@ def arrange_as_piano(
     # Route the two source-derived voices first, then place supporting notes
     # by local melody/bass anchors and comfortable hand reach.
     right_notes, left_notes = assign_two_hand_parts(articulated_melody)
-    for source_notes, target in ((right_notes, right), (left_notes, left)):
-        for note in source_notes:
+    for hand, source_notes, target in (
+        ("right", right_notes, right),
+        ("left", left_notes, left),
+    ):
+        shaped_velocities = _shape_hand_velocities(source_notes, hand=hand)
+        for note, shaped_velocity in zip(source_notes, shaped_velocities, strict=True):
             target.notes.append(
                 pretty_midi.Note(
                     velocity=_expressive_velocity(
-                        note.velocity, note.start, beat, settings.beats_per_bar
+                        shaped_velocity, note.start, beat, settings.beats_per_bar
                     ),
                     pitch=note.pitch,
                     start=note.start,
