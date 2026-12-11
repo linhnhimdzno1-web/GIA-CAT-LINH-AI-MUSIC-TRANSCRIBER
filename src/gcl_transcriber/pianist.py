@@ -250,6 +250,35 @@ def _apply_onset_density_budget(
 
 
 
+def _adaptive_onset_tolerance(
+    notes: Sequence[NoteEvidence],
+    maximum: float,
+    *,
+    minimum: float = 0.025,
+    spacing_fraction: float = 0.32,
+) -> float:
+    """Scale simultaneous-onset grouping to the passage's note density.
+
+    A fixed 85–110 ms window can collapse fast sixteenth/ornamental notes into
+    one event. Estimate the local inter-onset spacing from distinct attacks and
+    shrink the grouping window in dense passages, while retaining a generous
+    cap for slower passages where model timing jitter is more noticeable.
+    Very small offsets are treated as chordal onset spread, not note spacing.
+    """
+    if maximum <= 0 or minimum <= 0 or minimum > maximum:
+        raise ValueError("Invalid adaptive onset tolerance bounds")
+    starts = sorted({round(note.start, 4) for note in notes})
+    spacings = [
+        right - left
+        for left, right in zip(starts, starts[1:])
+        if right - left >= 0.035
+    ]
+    if not spacings:
+        return maximum
+    typical_spacing = float(np.median(spacings))
+    return max(minimum, min(maximum, typical_spacing * spacing_fraction))
+
+
 def select_melodic_line(
     notes: Sequence[NoteEvidence],
     *,
@@ -283,9 +312,10 @@ def select_melodic_line(
     if not candidates:
         return []
 
+    effective_tolerance = _adaptive_onset_tolerance(candidates, onset_tolerance)
     groups: list[list[NoteEvidence]] = []
     for note in candidates:
-        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+        if not groups or note.start - groups[-1][0].start > effective_tolerance:
             groups.append([note])
         else:
             groups[-1].append(note)
@@ -375,9 +405,10 @@ def select_bass_line(
     )
     if not candidates:
         return []
+    effective_tolerance = _adaptive_onset_tolerance(candidates, onset_tolerance)
     groups: list[list[NoteEvidence]] = []
     for note in candidates:
-        if not groups or note.start - groups[-1][0].start > onset_tolerance:
+        if not groups or note.start - groups[-1][0].start > effective_tolerance:
             groups.append([note])
         else:
             groups[-1].append(note)
