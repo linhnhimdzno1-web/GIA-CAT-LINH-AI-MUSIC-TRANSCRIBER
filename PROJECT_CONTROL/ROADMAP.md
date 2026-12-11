@@ -1,3 +1,16 @@
+## 2026-12-12 — Source omission diagnostics and next quality gate
+
+- [x] Add coarse sliding-RMS audio/MIDI activity coverage diagnostic; it reports source-active windows without overlapping MIDI activity and does not mutate the MIDI.
+- [x] Add tests for uncovered windows, fully covered windows and invalid sample rates.
+- [x] Integrate coverage into the committed Dữ thiên tề real-audio smoke report.
+- [ ] Inspect the new three-model MIDI + JSON artifact from workflow [48844499634](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48844499634); model inference is still running after dependency installation and unit tests passed.
+- [ ] Finish Windows Ensemble build, packaged GUI smoke test and artifact uploads in [48844464207](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48844464207).
+- [ ] Re-run Python 3.10/3.11 CI: run [48844504565](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48844504565) was cancelled before tests and lint.
+- [ ] Build genuine vocal/phrase-level recall diagnostics using the existing Demucs vocal stem and evidence provenance. Coarse RMS coverage must never be described as vocal phrase accuracy.
+- [ ] Keep MP3 content as the transcription authority; use any pianist MIDI only to assess playability/articulation, never to inherit omissions or exact note choices.
+- [ ] Preserve all phrases/sections and output only two piano-hand tracks. Do not add notes to fill a gap unless evidence plus high-confidence musical context supports the inference; expose unresolved passages.
+- [ ] Accept no quality claim until the new MIDI is heard and compared against the private reference.
+
 # Project Roadmap — GIA CAT LINH AI MUSIC TRANSCRIBER
 
 This is a staged plan, not a claim that every stage is complete. Mark a task complete only after code and test evidence exist.
