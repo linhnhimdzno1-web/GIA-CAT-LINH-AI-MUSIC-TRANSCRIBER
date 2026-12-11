@@ -61,6 +61,7 @@ def test_quality_report_writes_note_level_provenance(tmp_path):
     ledger = payload["note_evidence_ledger"]["fused_model_events"][0]
     assert set(ledger["sources"]) == {"yourmt3", "transkun"}
     assert len(ledger["evidence"]) == 2
+    assert payload["note_evidence_ledger"]["vocal_evidence_retention"]["status"] == "unavailable"
 
 
 def test_quality_summary_handles_empty_midi():
