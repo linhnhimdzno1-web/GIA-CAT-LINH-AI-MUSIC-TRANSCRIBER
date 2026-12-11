@@ -1039,8 +1039,12 @@ def detect_plucked_reattack_candidates(
     )
     if note_frames.size < 10:
         return []
+    # The baseline attack window must stay shorter than a possible fast
+    # re-attack. Otherwise an onset 60–120 ms after the first note is folded
+    # into the initial peak and cannot be distinguished from a single attack.
+    initial_attack_window = min(0.14, max(0.04, min_spacing * 0.80))
     initial_frames = note_frames[
-        frame_times[note_frames] <= note.start + 0.14
+        frame_times[note_frames] <= note.start + initial_attack_window
     ]
     if initial_frames.size == 0:
         initial_frames = note_frames[: min(4, note_frames.size)]
