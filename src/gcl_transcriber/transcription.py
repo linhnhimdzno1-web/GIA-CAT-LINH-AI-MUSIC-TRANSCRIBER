@@ -803,16 +803,24 @@ def _ensemble_evidence(
                 "basic_pitch": 45.0,
                 "transkun": 24.0,
             }[name]
-            def report_chunk(current: int, total: int) -> None:
+            def report_chunk(
+                current: int,
+                total: int,
+                *,
+                model_name: str = name,
+                model_start: int = range_start,
+                model_end: int = range_end,
+                event_callback: Callable[[TranscriptionProgress], None] | None = progress_event_callback,
+            ) -> None:
                 fraction = current / max(1, total)
-                percent = range_start + round((range_end - range_start) * fraction)
+                percent = model_start + round((model_end - model_start) * fraction)
                 detail = (
                     f"Hoàn tất đoạn {current}/{total}"
                     if current else f"Đã chia audio thành {total} đoạn; chuẩn bị suy luận"
                 )
                 _emit_progress(
-                    progress_event_callback, name, "running", percent, detail,
-                    model=name, current=current, total=total,
+                    event_callback, model_name, "running", percent, detail,
+                    model=model_name, current=current, total=total,
                 )
 
             notes, model_pedals, _backend, chunk_count = run_chunked_audio_model(
