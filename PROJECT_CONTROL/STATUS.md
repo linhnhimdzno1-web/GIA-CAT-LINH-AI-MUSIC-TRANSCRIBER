@@ -54,3 +54,18 @@ Historical status snapshots are retained below for traceability.
 - Baseline from the previous candidate (before octave-fit): 705 RH / 305 LH notes, RH median pitch 66, LH median pitch 42, RH/LH median velocity 80/60. Private reference: 445 RH / 448 LH notes, median pitch 73/54, median velocity 78/58. These comparisons motivate register fitting but do not prove that octave correction is musically correct; listening and the new artifact comparison are still required.
 - An earlier test run exposed that global octave fitting broke non-ensemble regression expectations. The option was then made explicitly opt-in and scoped to ensemble output; the latest full Python CI passed after that correction.
 - PR #8 remains unmerged. NARAKA MIDI MASTER remains untouched.
+
+
+## Real three-model MIDI inspection — 2026-12-11
+
+- [x] Real-audio workflow [48800003521](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003521) completed successfully on code commit `251fb9738030d641cdb51062a733c42f678505d0`; all three full-mix backends ran and the MIDI/JSON artifact was uploaded (artifact [16530007551](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003521)).
+- [x] Opened the actual MIDI file locally and re-measured its note events; did not rely only on the workflow JSON.
+- [ ] Do **not** accept the octave-fit experiment as a quality improvement yet. It moved the median registers toward the private reference (candidate RH/LH 75/47; reference 73/54), but the right hand is still substantially over-dense and the left hand under-filled.
+- [ ] Reference comparison (private reference remains local): candidate RH/LH counts 708/288 versus 445/448; median gate lengths 0.1518/0.1518 s versus 0.2694/0.2449 s; same-pitch retriggers within 120 ms 225/134 versus 85/1. Candidate has 11.9%/13.2% sub-80 ms gates versus 0%/0% in the reference. These are diagnostics, not a music-quality score.
+- [ ] Fix output accounting: workflow JSON says `exported_notes=1018`, while reopening the serialized MIDI yields 996 actual events. Determine and report pre-serialization versus post-round-trip counts explicitly; use the reopened MIDI for the final sidecar metrics.
+- [ ] Upload the detailed `.analysis.json` evidence ledger alongside the MIDI and summary JSON in the real-audio workflow; it was created by the pipeline but omitted from the current artifact upload.
+- [ ] Investigate short same-pitch fragments with attack-aware evidence. Never merge repeated notes blindly: preserve a re-attack only when pitch-specific energy and transient evidence support a fresh physical attack; do not treat echo/reverb as a new note-on.
+- [ ] Improve hand balance without adding a third default track: selectively recover corroborated middle-register accompaniment for LH, and suppress false RH events without deleting real melody.
+- [ ] Re-evaluate the global ensemble octave-fit prior. It is opt-in at the arranger API but currently enabled for every ensemble song; avoid locking all songs to a single private reference's octave arrangement without an audio-/phrase-based register decision.
+- [ ] Windows Ensemble run [48800003483](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003483) has installed all model dependencies and verified TransKun resources; PyInstaller build is still running. No Windows package is approved or downloadable until packaged GUI smoke tests and artifact uploads finish.
+- PR #8 remains Draft/open/unmerged. The private reference MIDI has not been uploaded to GitHub. NARAKA MIDI MASTER remains untouched.
