@@ -671,7 +671,10 @@ def test_vocal_stem_prevents_single_model_peaks_from_becoming_melody():
     for pitch, start in ((72, 0.0), (74, 0.5), (76, 1.0)):
         notes.append(NoteEvidence(
             pitch, start, start + 0.32, confidence=0.95, salience=0.95,
-            provenance=(contribution("vocal_lead", pitch, start),),
+            provenance=(
+                contribution("vocal_lead", pitch, start),
+                contribution("transkun", pitch, start),
+            ),
         ))
     for pitch, start in ((84, 0.01), (86, 0.51), (85, 1.01)):
         notes.append(NoteEvidence(
@@ -934,3 +937,203 @@ def test_attack_evidence_threshold_is_role_specific(monkeypatch):
 
     assert len(melody_result) == 2
     assert len(bass_result) == 1
+
+
+
+def test_basic_pitch_full_mix_and_its_stems_count_as_one_model_family():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        NoteEvidence,
+        _independent_model_families,
+        select_melodic_line,
+    )
+
+    def contribution(source):
+        return EvidenceContribution(
+            source=source, pitch=72, start=0.0, end=0.3,
+            confidence=0.9, salience=0.9, velocity=80,
+        )
+
+    same_backend = NoteEvidence(
+        72, 0.0, 0.3, confidence=0.72, salience=0.8,
+        provenance=(
+            contribution("basic_pitch"),
+            contribution("vocal_lead"),
+            contribution("instrumental_support"),
+        ),
+    )
+    assert _independent_model_families(same_backend) == {"basic_pitch"}
+    assert select_melodic_line([same_backend]) == []
+
+
+def test_independent_primary_models_are_counted_separately():
+    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence, _independent_model_families
+
+    note = NoteEvidence(
+        60, 0.0, 0.3,
+        provenance=(
+            EvidenceContribution("yourmt3", 60, 0.0, 0.3, 0.8, 0.8, 80),
+            EvidenceContribution("transkun", 60, 0.0, 0.3, 0.8, 0.8, 80),
+            EvidenceContribution("instrumental_support", 60, 0.0, 0.3, 0.8, 0.8, 80),
+        ),
+    )
+
+    assert _independent_model_families(note) == {"yourmt3", "transkun", "basic_pitch"}
+
+
+def test_stem_attack_without_independent_model_confirmation_is_coalesced():
+    from gcl_transcriber.pianist import EvidenceContribution, _coalesce_unconfirmed_rearticulations
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    envelope = np.zeros_like(time)
+    first = (time >= 0.1) & (time < 0.36)
+    gap = (time >= 0.36) & (time < 0.40)
+    second = (time >= 0.40) & (time < 0.8)
+    envelope[first] = 0.9 * np.exp(-(time[first] - 0.1) * 5.0)
+    envelope[gap] = 0.025
+    envelope[second] = 0.95 * np.exp(-(time[second] - 0.40) * 5.0)
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+
+    def evidence(source, start, end):
+        return EvidenceContribution(
+            source, 69, start, end, 0.9, 0.9, 80
+        )
+
+    fragments = [
+        NoteEvidence(
+            69, 0.1, 0.35, confidence=0.76, salience=0.78, role="bass",
+            provenance=(
+                evidence("basic_pitch", 0.1, 0.35),
+                evidence("instrumental_support", 0.1, 0.35),
+            ),
+        ),
+        NoteEvidence(
+            69, 0.4, 0.7, confidence=0.76, salience=0.78, role="bass",
+            provenance=(
+                evidence("basic_pitch", 0.4, 0.7),
+                evidence("instrumental_support", 0.4, 0.7),
+            ),
+        ),
+    ]
+
+    merged = _coalesce_unconfirmed_rearticulations(fragments, audio, sample_rate=sample_rate)
+
+    assert len(merged) == 1
+    assert merged[0].start == 0.1
+    assert merged[0].end == 0.7
+
+
+def test_real_attack_needs_two_model_families_to_keep_same_pitch_boundary():
+    from gcl_transcriber.pianist import EvidenceContribution, _coalesce_unconfirmed_rearticulations
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    envelope = np.zeros_like(time)
+    first = (time >= 0.1) & (time < 0.36)
+    gap = (time >= 0.36) & (time < 0.40)
+    second = (time >= 0.40) & (time < 0.8)
+    envelope[first] = 0.9 * np.exp(-(time[first] - 0.1) * 5.0)
+    envelope[gap] = 0.025
+    envelope[second] = 0.95 * np.exp(-(time[second] - 0.40) * 5.0)
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+
+    def evidence(source, start, end):
+        return EvidenceContribution(source, 69, start, end, 0.9, 0.9, 80)
+
+    fragments = [
+        NoteEvidence(
+            69, 0.1, 0.35, confidence=0.8, salience=0.8, role="bass",
+            provenance=(
+                evidence("yourmt3", 0.1, 0.35),
+                evidence("basic_pitch", 0.1, 0.35),
+            ),
+        ),
+        NoteEvidence(
+            69, 0.4, 0.7, confidence=0.8, salience=0.8, role="bass",
+            provenance=(
+                evidence("yourmt3", 0.4, 0.7),
+                evidence("basic_pitch", 0.4, 0.7),
+            ),
+        ),
+    ]
+
+    preserved = _coalesce_unconfirmed_rearticulations(fragments, audio, sample_rate=sample_rate)
+
+    assert len(preserved) == 2
+
+
+def test_rhythm_gate_matches_reference_connected_melody_duration():
+    from gcl_transcriber.pianist import _prepare_rhythm_aware_gates
+
+    beat = 60 / 122.5
+    notes = [
+        NoteEvidence(72, 0.0, 0.10, confidence=0.95, role="melody"),
+        NoteEvidence(74, beat / 2, 0.65, confidence=0.95, role="melody"),
+    ]
+
+    prepared = _prepare_rhythm_aware_gates(notes, beat_seconds=beat)
+
+    assert abs(prepared[0].end - beat * 0.55) < 0.01
+
+
+def test_rhythm_gate_gives_left_hand_eighth_note_release_gap():
+    from gcl_transcriber.pianist import _prepare_rhythm_aware_gates
+
+    beat = 60 / 122.5
+    notes = [
+        NoteEvidence(48, 0.0, 0.10, confidence=0.95, role="bass"),
+        NoteEvidence(52, beat, 0.70, confidence=0.95, role="bass"),
+    ]
+
+    prepared = _prepare_rhythm_aware_gates(notes, beat_seconds=beat)
+
+    assert abs(prepared[0].end - (beat - 0.01)) < 0.01
+
+
+def test_mixed_audio_decay_does_not_override_rhythm_note_off_when_disabled():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    tone = np.sin(2 * np.pi * 440.0 * time).astype(np.float32)
+    quick_release = tone.copy()
+    quick_release[int(0.45 * sample_rate):] = 0.0
+    note = [NoteEvidence(69, 0.1, 0.9, confidence=0.9, salience=0.9, role="melody")]
+
+    refined = refine_note_articulation(
+        note, mode="crisp", beat_seconds=0.5,
+        audio_samples=quick_release, sample_rate=sample_rate,
+        use_audio_release=False,
+    )
+
+    assert refined[0].end > 0.88
+
+
+def test_ensemble_role_assignment_does_not_promote_weak_single_model_bass_leaks():
+    from gcl_transcriber.pianist import EvidenceContribution, assign_piano_roles
+
+    weak_low = NoteEvidence(
+        36, 0.0, 0.3, confidence=0.60, salience=0.65,
+        provenance=(EvidenceContribution("yourmt3", 36, 0.0, 0.3, 0.60, 0.65, 75),),
+    )
+    supported_low = NoteEvidence(
+        43, 0.5, 0.8, confidence=0.80, salience=0.85,
+        provenance=(
+            EvidenceContribution("yourmt3", 43, 0.5, 0.8, 0.8, 0.85, 80),
+            EvidenceContribution("transkun", 43, 0.5, 0.8, 0.8, 0.85, 78),
+        ),
+    )
+    # Trigger the source-aware branch with an instrumental support event.
+    stem_event = NoteEvidence(
+        60, 1.0, 1.3, confidence=0.90, salience=0.90,
+        provenance=(EvidenceContribution(
+            "instrumental_support", 60, 1.0, 1.3, 0.9, 0.9, 80,
+        ),),
+    )
+
+    tagged, _report = assign_piano_roles([weak_low, supported_low, stem_event])
+    roles = {(note.pitch, note.start): note.role for note in tagged}
+
+    assert roles[(36, 0.0)] != "bass"
+    assert roles[(43, 0.5)] == "bass"
