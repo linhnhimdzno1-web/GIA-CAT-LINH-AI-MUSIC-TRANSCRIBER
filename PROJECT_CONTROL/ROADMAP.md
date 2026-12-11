@@ -109,3 +109,13 @@ The COME MY WAY MP3 and MIDI are user-provided reference material. They remain o
 - [ ] Listen to a real three-model conversion and compare right/left-hand balance against the current piano reference. The unit tests prove routing invariants, not musical quality.
 
 The routing change is intentionally conservative: it changes only which piano hand receives each already-detected note. It does not generate accompaniment or claim a quality score improvement without listening/reference evidence.
+
+
+## 2026-12-11 — Adaptive fast-note grouping
+
+- [x] Add tempo/density-aware onset grouping to melody and bass path selection; shorten the grouping window in fast passages to avoid collapsing separate attacks.
+- [x] Add tests that distinguish fast sequential notes from chordal onset spread.
+- [ ] Confirm Python 3.10/3.11 CI and Ruff pass on test commit `851ac607f72bcc5ee17d24e2bbaa3ae92329068c`.
+- [ ] Inspect the regenerated Dữ thiên tề MIDI and sidecar for melody-note recall, phrase continuity, note density and two-hand balance.
+- [ ] Compare listening result with the user's reference and retain the change only if it improves the actual piano performance without introducing chord leakage.
+
