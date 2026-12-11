@@ -1308,6 +1308,41 @@ def _apply_vocal_guidance_suggestions(
     )
 
 
+def _select_ensemble_hand_notes(
+    full_fused_evidence: list[NoteEvidence],
+    reduced_tagged_evidence: list[NoteEvidence],
+    *,
+    tempo_bpm: float,
+) -> tuple[list[NoteEvidence], list[NoteEvidence]]:
+    """Keep the reduced melodic path for RH and build LH from tagged full evidence.
+
+    The full fused model ledger is deliberately passed through role assignment
+    before the LH selector. It is not safe to call the core-voice selector on
+    raw events whose role is still "unknown", because that would silently
+    discard the right-hand melody path as well.
+    """
+    full_tagged_evidence, _full_role_report = assign_piano_roles(
+        full_fused_evidence
+    )
+    core_notes = select_pianist_core_voices(
+        reduced_tagged_evidence,
+        max_support_notes_per_onset=2,
+        onset_tolerance=0.055,
+    )
+    right_hand_notes = [
+        note for note in core_notes if note.role == "melody"
+    ]
+    left_hand_notes = select_left_hand_rhythm_voicing(
+        full_tagged_evidence,
+        right_hand_notes=right_hand_notes,
+        beat_seconds=60.0 / max(tempo_bpm, 40.0),
+        onset_tolerance=0.055,
+        minimum_spacing_fraction=0.33,
+        maximum_support_notes_per_onset=1,
+    )
+    return right_hand_notes, left_hand_notes
+
+
 def transcribe_audio(
     audio_path: str | Path,
     output_path: str | Path,
@@ -1452,22 +1487,10 @@ def transcribe_audio(
         # them. Let the LH engine inspect the full fused ledger instead; its
         # model-family gate, rhythmic spacing and consonant-tone filter decide
         # which source-backed bass events belong in the piano part.
-        all_tagged_evidence = raw_notes
-        core_notes = select_pianist_core_voices(
-            all_tagged_evidence,
-            max_support_notes_per_onset=2,
-            onset_tolerance=0.055,
-        )
-        right_hand_notes = [
-            note for note in core_notes if note.role == "melody"
-        ]
-        left_hand_notes = select_left_hand_rhythm_voicing(
-            all_tagged_evidence,
-            right_hand_notes=right_hand_notes,
-            beat_seconds=60.0 / max(tempo, 40.0),
-            onset_tolerance=0.055,
-            minimum_spacing_fraction=0.33,
-            maximum_support_notes_per_onset=1,
+        right_hand_notes, left_hand_notes = _select_ensemble_hand_notes(
+            raw_notes,
+            arrangement_notes,
+            tempo_bpm=tempo,
         )
         arrangement_notes = [*right_hand_notes, *left_hand_notes]
         piano_role_report = replace(
