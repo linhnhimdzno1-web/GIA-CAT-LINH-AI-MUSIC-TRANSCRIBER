@@ -888,6 +888,14 @@ def _ensemble_evidence(
                     progress_event_callback, "vocal_separation", "skipped", 78,
                     "Demucs chưa được cài; bỏ qua tách vocal bổ trợ",
                 )
+                _emit_progress(
+                    progress_event_callback, "vocal_lead", "skipped", 78,
+                    "Không chạy vì Demucs chưa được cài",
+                )
+                _emit_progress(
+                    progress_event_callback, "instrumental_support", "skipped", 78,
+                    "Không chạy vì Demucs chưa được cài",
+                )
                 if progress_callback is not None:
                     progress_callback("vocal_separation", "skipped")
             else:
@@ -976,6 +984,14 @@ def _ensemble_evidence(
             _emit_progress(
                 progress_event_callback, "vocal_separation", "skipped", 78,
                 "Không cần tách vocal bổ trợ",
+            )
+            _emit_progress(
+                progress_event_callback, "vocal_lead", "skipped", 78,
+                "Không cần phân tích stem vocal",
+            )
+            _emit_progress(
+                progress_event_callback, "instrumental_support", "skipped", 78,
+                "Không cần phân tích stem nhạc nền",
             )
             if progress_callback is not None:
                 progress_callback("vocal_separation", "skipped")
@@ -1357,8 +1373,15 @@ def transcribe_audio(
     _emit_progress(progress_event_callback, "note_reduction", "succeeded", 82, f"Rút gọn còn {len(selected):,} nốt ứng viên")
     # Correct only small onset deviations close to a stable sixteenth-note grid.
     # This reduces model timing jitter without quantizing expressive passages.
+    _emit_progress(
+        progress_event_callback, "rhythm_alignment", "running", 82,
+        "Đối chiếu onset với lưới nhịp; không ép các nốt rubato",
+    )
     selected = _stabilize_note_onsets(selected, beat_times, tempo)
-    _emit_progress(progress_event_callback, "rhythm_alignment", "succeeded", 83, "Hiệu chỉnh các onset gần lưới nhịp, giữ lại rubato")
+    _emit_progress(
+        progress_event_callback, "rhythm_alignment", "succeeded", 83,
+        "Hiệu chỉnh các onset gần lưới nhịp, giữ lại rubato",
+    )
     # Preserve the complete polyphonic note set returned by the transcription
     # backend. A single-line melody selector is useful for lead extraction, but
     # it is destructive for piano transcription: it discards inner voices,
