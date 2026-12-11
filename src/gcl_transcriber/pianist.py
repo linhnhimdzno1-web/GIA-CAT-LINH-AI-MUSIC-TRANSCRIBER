@@ -68,6 +68,7 @@ class ArrangementOptions:
     accompaniment_program: int = 0
     articulation: str = "crisp"
     max_notes_per_onset: int | None = None
+    fit_reference_register: bool = False
 
 
 @dataclass(frozen=True)
@@ -1151,12 +1152,13 @@ def arrange_as_piano(
     # raw low-register model path and lifts sub-42 bass anchors into the piano
     # left-hand register. Keep this as octave-only voicing: pitch class and
     # note timing remain intact, and ambiguous/support notes are not shifted.
-    right_notes = _fit_hand_register(
-        right_notes, role="melody", lower_boundary=72, octave_limit=88
-    )
-    left_notes = _fit_hand_register(
-        left_notes, role="bass", lower_boundary=42, octave_limit=64
-    )
+    if settings.fit_reference_register:
+        right_notes = _fit_hand_register(
+            right_notes, role="melody", lower_boundary=72, octave_limit=88
+        )
+        left_notes = _fit_hand_register(
+            left_notes, role="bass", lower_boundary=42, octave_limit=64
+        )
     for hand, source_notes, target in (
         ("right", right_notes, right),
         ("left", left_notes, left),
