@@ -1330,6 +1330,13 @@ def test_ensemble_hand_selector_tags_full_fused_ledger_before_core_selection():
     reduced_tagged = [
         NoteEvidence(75, 0.0, 0.30, confidence=0.90, salience=0.90, role="melody"),
         NoteEvidence(49, 0.0, 0.14, confidence=0.602, salience=0.96, role="bass"),
+        NoteEvidence(
+            68, 0.0, 0.24, confidence=0.90, salience=0.90, role="harmony",
+            provenance=(
+                evidence("yourmt3", 68, 0.0, 0.24),
+                evidence("transkun", 68, 0.0, 0.24),
+            ),
+        ),
     ]
 
     right, left = _select_ensemble_hand_notes(
@@ -1338,7 +1345,8 @@ def test_ensemble_hand_selector_tags_full_fused_ledger_before_core_selection():
         tempo_bpm=123.0,
     )
 
-    assert [note.pitch for note in right] == [75]
+    assert [note.pitch for note in right] == [68, 75]
+    assert [note.role for note in right] == ["harmony", "melody"]
     assert [note.pitch for note in left] == [49, 52]
     assert all(note.role == "bass" for note in left)
 
