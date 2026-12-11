@@ -36,6 +36,7 @@ from .pianist import (
     arrange_as_piano,
     assign_piano_roles,
     reduce_to_musical_essentials,
+    select_left_hand_rhythm_voicing,
     select_pianist_core_voices,
 )
 from .quality_report import write_quality_sidecar
@@ -1442,18 +1443,33 @@ def transcribe_audio(
     _emit_progress(progress_event_callback, "piano_roles", "running", 89, "Phân vai melody, bass, harmony và inner voice")
     arrangement_notes, piano_role_report = assign_piano_roles(arrangement_notes)
     if selected_backend == "ensemble_yourmt3_basic_pitch_transkun":
-        # Preserve the coherent lead and bass paths. If an instrumental stem
-        # contributed evidence, allow two corroborated support tones at a
-        # single onset so the left hand can recover source-backed harmony.
-        has_instrumental_stem = any(
-            contribution.source == "instrumental_support"
-            for note in arrangement_notes
-            for contribution in note.provenance
-        )
-        arrangement_notes = select_pianist_core_voices(
-            arrangement_notes,
-            max_support_notes_per_onset=3 if has_instrumental_stem else 1,
+        # Keep the coherent RH lead path, but rebuild the LH from the complete
+        # fused evidence ledger. Requiring two model votes for every bass note
+        # previously discarded strong solo YourMT3 anchors and left only one
+        # note per sparse onset group.
+        all_tagged_evidence = arrangement_notes
+        core_notes = select_pianist_core_voices(
+            all_tagged_evidence,
+            max_support_notes_per_onset=2,
             onset_tolerance=0.055,
+        )
+        right_hand_notes = [
+            note for note in core_notes if note.role == "melody"
+        ]
+        left_hand_notes = select_left_hand_rhythm_voicing(
+            all_tagged_evidence,
+            right_hand_notes=right_hand_notes,
+            beat_seconds=60.0 / max(tempo, 40.0),
+            onset_tolerance=0.055,
+            minimum_spacing_fraction=0.37,
+            maximum_support_notes_per_onset=1,
+        )
+        arrangement_notes = [*right_hand_notes, *left_hand_notes]
+        piano_role_report = replace(
+            piano_role_report,
+            bass_notes=len(left_hand_notes),
+            harmony_notes=0,
+            inner_voice_notes=0,
         )
     _emit_progress(progress_event_callback, "piano_roles", "succeeded", 91, "Phân vai piano hoàn tất")
     _check_cancelled(cancel_event)
