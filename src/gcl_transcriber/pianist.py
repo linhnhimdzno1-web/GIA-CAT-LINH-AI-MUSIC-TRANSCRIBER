@@ -6,6 +6,7 @@ musically prioritized piano sketch.
 """
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
@@ -270,7 +271,7 @@ def _adaptive_onset_tolerance(
     starts = sorted({round(note.start, 4) for note in notes})
     spacings = [
         right - left
-        for left, right in zip(starts, starts[1:])
+        for left, right in itertools.pairwise(starts)
         if right - left >= 0.035
     ]
     if not spacings:
