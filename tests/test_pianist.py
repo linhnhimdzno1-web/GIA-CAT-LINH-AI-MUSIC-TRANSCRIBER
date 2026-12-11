@@ -484,3 +484,29 @@ def test_dynamic_two_hand_routing_preserves_explicit_roles_across_registers():
 
     assert [note.pitch for note in right] == [52]
     assert [note.pitch for note in left] == [72]
+
+
+def test_melodic_line_adapts_grouping_for_fast_sequential_notes():
+    notes = [
+        NoteEvidence(72, 0.00, 0.055, confidence=0.92, salience=0.9),
+        NoteEvidence(74, 0.06, 0.115, confidence=0.92, salience=0.9),
+        NoteEvidence(76, 0.12, 0.175, confidence=0.92, salience=0.9),
+        NoteEvidence(77, 0.18, 0.235, confidence=0.92, salience=0.9),
+    ]
+
+    melody = select_melodic_line(notes, onset_tolerance=0.085)
+
+    assert [note.pitch for note in melody] == [72, 74, 76, 77]
+
+
+def test_melodic_line_still_groups_chordal_onset_spread():
+    notes = [
+        NoteEvidence(72, 0.00, 0.35, confidence=0.95, salience=0.95),
+        NoteEvidence(64, 0.02, 0.32, confidence=0.90, salience=0.90),
+        NoteEvidence(74, 0.50, 0.85, confidence=0.95, salience=0.95),
+        NoteEvidence(65, 0.52, 0.82, confidence=0.90, salience=0.90),
+    ]
+
+    melody = select_melodic_line(notes, onset_tolerance=0.085)
+
+    assert [note.pitch for note in melody] == [72, 74]
