@@ -1000,9 +1000,21 @@ def _coalesce_unconfirmed_rearticulations(
                 # instrument. Preserve a repeated same-pitch boundary only when
                 # the attack detector and independent model families agree.
                 families = _independent_model_families(following)
+                # One strong event from YourMT3 or TransKun is a legitimate
+                # primary-model observation, even when the other two models
+                # miss it. The audio attack detector is still mandatory, so a
+                # solo primary note cannot create a retrigger from MIDI timing
+                # alone. Basic Pitch stem/full-mix variants remain one family.
+                strong_primary_attack = any(
+                    contribution.source in {"yourmt3", "transkun"}
+                    and contribution.confidence >= 0.68
+                    and contribution.salience >= 0.90
+                    for contribution in following.provenance
+                )
                 family_confirmed = (
                     not following.provenance
                     or len(families) >= 2
+                    or strong_primary_attack
                     or (
                         following.confidence >= 0.92
                         and following.salience >= 0.80
