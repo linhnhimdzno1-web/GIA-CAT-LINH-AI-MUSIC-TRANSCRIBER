@@ -119,3 +119,16 @@ The routing change is intentionally conservative: it changes only which piano ha
 - [ ] Inspect the regenerated Dữ thiên tề MIDI and sidecar for melody-note recall, phrase continuity, note density and two-hand balance.
 - [ ] Compare listening result with the user's reference and retain the change only if it improves the actual piano performance without introducing chord leakage.
 
+
+
+## 2026-12-11 — Reference-led piano quality evaluation
+
+- [x] Recover and inspect the user's supplied piano reference MIDI locally; keep the source file out of the public repository.
+- [x] Compare the adaptive ensemble candidate's two-hand note counts, register, gate durations, velocity profile and polyphony against the reference.
+- [x] Confirm Python 3.10/3.11 CI and Ruff pass on source head `745095b08beedd73645f9e35811bf9491a01e20e` (run [48787861619](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48787861619)).
+- [ ] Finish current full-mix ensemble validation [48787861577](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48787861577) and Windows build/GUI smoke test [48787861624](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48787861624).
+- [ ] Reduce right-hand over-detection and restore left-hand harmonic support without adding extra exported tracks.
+- [ ] Bring note gates and dynamics closer to playable piano articulation; retain short attacks only where the rhythm/audio supports them.
+- [ ] Re-run the reference comparison and only retain changes that improve musical structure, not merely summary statistics.
+
+**Measured gap (reference → current candidate):** RH notes 445 → 711; LH notes 448 → 307; median pitch RH/LH 78/54 → 66/42; median gate RH/LH 0.269/0.245 s → 0.124/0.109 s; median velocity RH/LH 78/58 → 97/98. Treat these as calibration targets, not fixed requirements for every song.
