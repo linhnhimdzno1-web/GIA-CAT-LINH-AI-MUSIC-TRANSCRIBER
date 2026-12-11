@@ -917,13 +917,16 @@ def refine_note_articulation(
                     np.sum(np.square(spectrum[band]), axis=0)
                 )
             del spectrum
-    by_pitch: dict[int, list[NoteEvidence]] = {}
+    # The same MIDI pitch may legitimately occur in both piano hands or
+    # in melody and bass at overlapping times. Release/retrigger logic is
+    # voice-local, so never clip one role against another role's note-off.
+    by_voice: dict[tuple[int, str], list[NoteEvidence]] = {}
     for note in working_notes:
-        by_pitch.setdefault(note.pitch, []).append(note)
+        by_voice.setdefault((note.pitch, note.role), []).append(note)
 
     refined: list[NoteEvidence] = []
-    for pitch_notes in by_pitch.values():
-        ordered = sorted(pitch_notes, key=lambda item: (item.start, item.end))
+    for (pitch, _role), voice_notes in by_voice.items():
+        ordered = sorted(voice_notes, key=lambda item: (item.start, item.end))
         for index, note in enumerate(ordered):
             end = note.end
             if index + 1 < len(ordered):
