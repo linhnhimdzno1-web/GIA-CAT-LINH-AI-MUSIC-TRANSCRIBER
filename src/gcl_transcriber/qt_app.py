@@ -16,7 +16,6 @@ from pathlib import Path
 import numpy as np
 import pretty_midi
 from PySide6.QtCore import (
-    QAbstractItemView,
     QLockFile,
     QObject,
     QPointF,
@@ -28,6 +27,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QAction, QBrush, QColor, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QComboBox,
     QFileDialog,
