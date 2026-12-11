@@ -52,6 +52,20 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Rebuild on current source after meaningful code changes and inspect the exact artifact.
 - [ ] Only then label the build ready for user testing.
 
+## Progress UX upgrade — 2026-12-11
+
+User requirement: the desktop app must show a real processing report and a determinate 0–100% progress bar, not an indeterminate spinner with no explanation.
+
+Implementation committed on `feature/ai-remake-intelligence`:
+- Added structured `TranscriptionProgress` events with stage, state, weighted overall percent, detail and per-model chunk index/count.
+- Added per-chunk progress callbacks to the long-audio runner; the UI is updated only after a chunk has actually completed. Opaque model inference remains honestly reported as “processing current chunk”; no fabricated in-chunk percentage is shown.
+- Added a 20-row processing report: decode, rhythm, YourMT3+, Basic Pitch, TransKun V2, optional Demucs/stems, fusion, reduction, rhythm alignment, music theory, vocal guidance, piano roles, phrase/section analysis, voice-leading, piano arrangement, MIDI validation and final completion.
+- Added explicit cached/skipped/failed/cancelled states and details; the current run clears the in-memory MIDI result at start so an old on-disk MIDI is not presented as this run's new output.
+- Kept the original two-argument model-state callback compatible and introduced a separate structured event callback for the Studio.
+- Added regression tests for per-chunk reporting and Qt display of real model progress.
+
+**Validation gate:** GitHub Python CI (Python 3.10/3.11 + Ruff) and Windows Ensemble packaging/startup smoke test must pass on the final source head before a lightweight update is offered. A successful GUI startup test is not proof of full Windows model inference.
+
 ## Phase 5 — Professional desktop experience
 - [x] Introduce first PySide6/Qt shell behind the existing inference service; preserve the current inference core.
 - [ ] Implement integrated source waveform/timeline, transport and section navigation.
