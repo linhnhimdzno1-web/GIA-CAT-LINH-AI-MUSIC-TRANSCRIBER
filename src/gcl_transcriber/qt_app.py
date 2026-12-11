@@ -984,6 +984,7 @@ class StudioWindow(QMainWindow):
             "voice_leading": "Kiểm tra chuyển động bè",
             "piano_arrangement": "Chuyển thể Piano Intelligence",
             "midi_validation": "Ghi & xác minh MIDI",
+            "complete": "Hoàn tất pipeline / nạp MIDI",
         }
         for key, row in self._progress_stage_rows.items():
             values = (titles[key], "Chờ", "—", "Chưa đến lượt")
