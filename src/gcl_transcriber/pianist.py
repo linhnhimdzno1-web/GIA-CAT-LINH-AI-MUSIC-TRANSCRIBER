@@ -615,11 +615,12 @@ def refine_note_articulation(
                 if following.start < end:
                     release_gap = max(0.012, min(0.025, beat_seconds * 0.04))
                     candidate_end = following.start - release_gap
-                    # Even a very fast repeated attack must release the prior
-                    # same-pitch MIDI note first. Keep a tiny valid gate rather
-                    # than preserving an overlap merely because the old note
-                    # cannot retain the preferred 45 ms minimum duration.
-                    candidate_end = max(note.start + 0.001, candidate_end)
+                    # A retrigger that leaves less than 20 ms for the previous
+                    # note is not a useful piano articulation. Drop that
+                    # clipped fragment instead of serializing a sub-tick MIDI
+                    # gate whose note-off can be paired with a later retrigger.
+                    if candidate_end - note.start < 0.020:
+                        continue
                     end = min(end, candidate_end)
             duration = end - note.start
             envelope = pitch_energy.get(note.pitch)
