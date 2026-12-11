@@ -911,12 +911,14 @@ def assign_two_hand_parts(
             # and favor the nearer conventional hand center, not a hard split.
             right_cost += abs(note.pitch - 69) * 0.035
             left_cost += abs(note.pitch - 48) * 0.035
-        elif melody_anchor is not None and bass_anchor is not None:
+        elif (
+            melody_anchor is not None
+            and bass_anchor is not None
+            and bass_anchor.pitch <= note.pitch <= melody_anchor.pitch
+        ):
             # A support tone between the two lines belongs to the hand with the
             # more economical reach. Small hysteresis avoids arbitrary flips.
-            if bass_anchor.pitch <= note.pitch <= melody_anchor.pitch:
-                right_cost += 0.35
-                left_cost += 0.0
+            right_cost += 0.35
 
         (left if left_cost < right_cost else right).append(note)
 
