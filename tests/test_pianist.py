@@ -1030,6 +1030,47 @@ def test_stem_attack_without_independent_model_confirmation_is_coalesced():
     assert merged[0].end == 0.7
 
 
+def test_strong_primary_model_attack_can_preserve_left_hand_retrigger():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        _coalesce_unconfirmed_rearticulations,
+    )
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    envelope = np.zeros_like(time)
+    first = (time >= 0.1) & (time < 0.36)
+    gap = (time >= 0.36) & (time < 0.40)
+    second = (time >= 0.40) & (time < 0.8)
+    envelope[first] = 0.9 * np.exp(-(time[first] - 0.1) * 5.0)
+    envelope[gap] = 0.025
+    envelope[second] = 0.95 * np.exp(-(time[second] - 0.40) * 5.0)
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+
+    def evidence(start, end):
+        return EvidenceContribution(
+            "yourmt3", 69, start, end, 0.68, 0.96, 100,
+        )
+
+    fragments = [
+        NoteEvidence(
+            69, 0.1, 0.35, confidence=0.602, salience=0.96, role="bass",
+            provenance=(evidence(0.1, 0.35),),
+        ),
+        NoteEvidence(
+            69, 0.4, 0.7, confidence=0.602, salience=0.96, role="bass",
+            provenance=(evidence(0.4, 0.7),),
+        ),
+    ]
+
+    preserved = _coalesce_unconfirmed_rearticulations(
+        fragments, audio, sample_rate=sample_rate
+    )
+
+    assert len(preserved) == 2
+    assert [note.start for note in preserved] == [0.1, 0.4]
+
+
 def test_real_attack_needs_two_model_families_to_keep_same_pitch_boundary():
     from gcl_transcriber.pianist import EvidenceContribution, _coalesce_unconfirmed_rearticulations
 
