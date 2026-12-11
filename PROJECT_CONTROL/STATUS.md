@@ -99,3 +99,23 @@ The user confirmed that the uploaded `Du_Thien_Te_Piano_hoanthien(1).mid` is the
 - [ ] Listen to paired excerpts before calling the change a musical improvement.
 - [ ] Build the Windows Ensemble package from the validated source head.
 - Keep PR #8 Draft/unmerged until these gates pass. NARAKA MIDI MASTER remains untouched.
+
+
+## 2026-12-12 — Source-faithful arrangement is the primary objective
+
+User clarification: Claude's piano rendition is a useful performance-quality example, but it omits many vocal/melodic phrases from the user's original song. **Do not clone Claude's note sequence, note count, omissions, hand split, voicing, or arrangement.** Use it only as an optional reference for natural piano articulation and playability. The source MP3 remains the authority for what musical content must be represented.
+
+### New acceptance priorities
+
+1. Preserve the complete source-song timeline: intro, every vocal/melodic phrase, instrumental responses, transitions, chorus/refrains, bridge, climax, and outro. Do not silently omit a phrase because one model is uncertain.
+2. Measure source coverage by aligned audio sections and phrase activity, not by total MIDI note count. Report each source phrase as represented, partially represented, uncertain, or missing.
+3. Keep source-supported lead notes separate from inferred accompaniment. When vocal pitch evidence is weak, use harmonic context and neighboring phrase contour to propose a conservative reconstruction, mark it inferred, and never present it as directly detected.
+4. Keep creative piano voicing and natural articulation as a separate layer from source fidelity. A playable arrangement may reorganize hands/voicing, but must not delete source phrases or invent fills by default.
+5. Claude benchmark is a style/playability comparator only. Its missing phrases are not acceptable omissions and its MIDI must remain private.
+
+### Validation discovered on 2026-12-12
+
+- Real-audio run [48791910360](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791910360) installed all three model backends but failed during unit tests, so transcription and artifact upload were skipped.
+- Failure: `tests/test_pianist.py::test_no_chord_evidence_does_not_invent_accompaniment` expected the source note in the right-hand track, but the current routing placed it elsewhere/failed that track-specific assertion. The test must assert preservation exactly once across both hands, not force a particular hand for a middle-register note.
+- No new MIDI was produced by this run. Do not report it as a successful audio benchmark or a quality improvement.
+- Next implementation gate: fix the hand-neutral preservation regression; add source-section/phrase coverage diagnostics and tests before further tuning density or matching any competitor arrangement.
