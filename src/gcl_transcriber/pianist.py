@@ -932,7 +932,7 @@ def _shape_hand_velocities(
         return [int(round(targets[1]))] * len(notes)
     source_quantiles = np.quantile(source, [0.10, 0.50, 0.90])
     target_quantiles = np.asarray(targets, dtype=np.float64)
-    unique_source, inverse, counts = np.unique(
+    unique_source, inverse, _counts = np.unique(
         source_quantiles, return_inverse=True, return_counts=True
     )
     if unique_source.size < source_quantiles.size:
