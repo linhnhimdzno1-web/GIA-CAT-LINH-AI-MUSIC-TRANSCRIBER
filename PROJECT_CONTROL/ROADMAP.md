@@ -166,3 +166,37 @@ These are targeted hypotheses derived from measured reference gaps, not a claime
 - [ ] Inspect the real MP3 ensemble MIDI from [run 48800003521](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003521); compare hand register, density, articulation and dynamics against the private reference and listen before accepting.
 - [ ] Complete Windows portable build, packaged GUI smoke test, lightweight update and full application uploads in [run 48800003483](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003483).
 - [ ] If the register pass helps but the RH/LH density remains unbalanced, next investigate stricter melody confidence gates and routing of corroborated mid-register support into the left hand. Do not simply increase note count or invent harmony.
+
+
+## 2026-12-11 — Real ensemble artifact review and next quality experiment
+
+**Run:** [48800003521](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003521)  
+**Code head:** `251fb9738030d641cdb51062a733c42f678505d0`  
+**Artifact:** `GIA-CAT-LINH-Ensemble-AI-Sample`, ID `16530007551`
+
+### Measured outcome
+
+- [x] All three full-mix model runs completed: YourMT3 1,796 events, Basic Pitch 1,273, TransKun 524; fused evidence 1,901 events.
+- [x] MIDI export contains exactly two tracks: right hand/melody and left hand/source.
+- [x] Reopened MIDI metrics were measured independently from the actual binary file.
+- [ ] Octave fitting is **not accepted as a quality win**. Median pitch is now RH/LH 75/47 versus private-reference 73/54, but the hand balance and articulation remain materially different.
+- [ ] Actual comparison: RH/LH notes 708/288 vs 445/448; median durations 0.151/0.152 s vs 0.269/0.245 s; close same-pitch retriggers 225/134 vs 85/1; sub-80 ms note ratios 11.9%/13.2% vs 0%/0%. The private reference is a style benchmark, not a universal fixed template.
+- [ ] Workflow summary currently reports 1,018 exported events but the saved/reopened MIDI contains 996. Correct the count semantics and make sidecar metrics describe the serialized file.
+- [ ] Add the detailed `.analysis.json` evidence ledger to the Actions artifact; current workflow uploads only MIDI + the compact diagnostic JSON.
+
+### Next engineering batch — preserve attacks, rebalance the two hands
+
+1. Add a conservative same-pitch fragment evaluator. Use the existing note-local harmonic-energy plus spectral-flux re-attack detector to decide whether adjacent short events indicate fresh physical attacks. Merge only when evidence supports one sustained source note; keep distinct attacks when both signals support a real retrigger. Echo/reverb alone is not a trigger.
+2. Add a corroborated mid-register support allocator for the left hand. Require independent model evidence, local phrase/bass-anchor compatibility and ergonomic voice-leading; do not simply shift every pitch above a threshold.
+3. Reduce right-hand false events using melodic continuity, independent model/stem support and phrase-level salience, while protecting genuine ornaments and repeated melody notes.
+4. Revisit ensemble octave fitting. Replace universal single-reference octave correction with an adaptive phrase/source-register decision, or disable it when evidence is ambiguous.
+5. Preserve the default two-track export. Chord inference/third track remains opt-in.
+6. Correct post-serialization event counts and upload the full note provenance sidecar. Add regression tests for repeated attacks, smooth sustain, weak echo, event count and two-hand routing.
+7. Rerun Python CI/Ruff, the committed MP3 ensemble benchmark and the Windows Ensemble build before evaluating the new MIDI. Keep the private reference local; publish only aggregate non-sensitive measurements.
+
+### Windows gate
+
+- Windows Ensemble run [48800003483](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003483) has passed dependency installation and model-resource verification; PyInstaller packaging is in progress.
+- Do not provide a package until GUI launch/second-instance smoke test and both artifact uploads pass. A successful package is still not proof of full transcription quality on the Xeon E3-1270 v3 / GTX 1660 Ti / 16 GB target PC.
+
+**Decision:** keep PR #8 Draft and unmerged. The current MIDI is a useful measurable experiment, not the first release-quality conversion.
