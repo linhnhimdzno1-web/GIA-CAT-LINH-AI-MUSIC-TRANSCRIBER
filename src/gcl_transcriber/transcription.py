@@ -1461,7 +1461,7 @@ def transcribe_audio(
             right_hand_notes=right_hand_notes,
             beat_seconds=60.0 / max(tempo, 40.0),
             onset_tolerance=0.055,
-            minimum_spacing_fraction=0.37,
+            minimum_spacing_fraction=0.33,
             maximum_support_notes_per_onset=1,
         )
         arrangement_notes = [*right_hand_notes, *left_hand_notes]
