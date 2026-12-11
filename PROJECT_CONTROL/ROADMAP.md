@@ -1,3 +1,16 @@
+## 2026-12-12 — Real-output review and vocal evidence retention
+
+- [x] Real three-model sample completed; reopened MIDI and detailed sidecar rather than relying on summary JSON.
+- [x] Confirmed all three primary models and both Demucs stem passes contributed evidence.
+- [x] Added vocal-stem evidence retention report: compare fused `vocal_lead` events one-to-one against exported melody notes, allowing octave-only voicing differences and reporting phrases with no retained event.
+- [x] Added tests for octave matching, missing phrases, one-to-one matching and unavailable vocal evidence.
+- [ ] Validate the new report with Python 3.10/3.11 CI and a fresh real-audio benchmark.
+- [ ] Review phrase-level retention findings and manually inspect/listen to uncovered vocal passages; do not interpret model-evidence retention as ground-truth accuracy.
+- [ ] Improve LH source-backed accompaniment density and shorten overlong bass gates without inventing notes. Current real candidate is 419 RH / 151 LH, while the private reference is 445 / 448; RH median gate is 0.268 s, LH median gate 0.479 s versus reference 0.269 / 0.245 s.
+- [ ] Inspect why source-supported harmony/inner-voice evidence is filtered or routed away from LH. Preserve two-track output and keep melody untouched while experimenting with accompaniment.
+- [ ] Build a fresh Windows package from the validated latest branch head. Previous successful Windows artifact was built from older commit `7abca384601cb0dfd90fb0db57a5aebd059fda9f`, before the new vocal-retention diagnostic.
+- [ ] Only accept musical improvements after listening to the new MIDI and checking source phrase preservation; note counts and CI do not equal musical quality.
+
 ## 2026-12-12 — Source omission diagnostics and next quality gate
 
 - [x] Add coarse sliding-RMS audio/MIDI activity coverage diagnostic; it reports source-active windows without overlapping MIDI activity and does not mutate the MIDI.
