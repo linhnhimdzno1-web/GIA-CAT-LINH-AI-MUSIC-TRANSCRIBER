@@ -611,7 +611,6 @@ def _prepare_rhythm_aware_gates(
         if note.role in by_role:
             by_role[note.role].append(note)
 
-    prepared = list(notes)
     replacements: dict[tuple[int, float, float], NoteEvidence] = {}
     for role, voice in by_role.items():
         ordered = sorted(voice, key=lambda item: (item.start, item.pitch, item.end))
@@ -929,7 +928,7 @@ def _shape_hand_velocities(
     targets = (60.0, 78.0, 92.0) if hand == "right" else (46.0, 58.0, 66.0)
     source = np.asarray([note.velocity for note in notes], dtype=np.float64)
     if np.all(source == source[0]):
-        return [int(round(targets[1]))] * len(notes)
+        return [round(targets[1])] * len(notes)
     source_quantiles = np.quantile(source, [0.10, 0.50, 0.90])
     target_quantiles = np.asarray(targets, dtype=np.float64)
     unique_source, inverse, _ = np.unique(
@@ -942,11 +941,11 @@ def _shape_hand_velocities(
         ])
         source_quantiles = unique_source
     return [
-        int(round(float(np.clip(
+        round(float(np.clip(
             np.interp(note.velocity, source_quantiles, target_quantiles),
             1,
             127,
-        ))))
+        )))
         for note in notes
     ]
 
