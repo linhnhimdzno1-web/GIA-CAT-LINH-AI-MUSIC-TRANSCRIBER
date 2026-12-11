@@ -680,7 +680,20 @@ def select_left_hand_rhythm_voicing(
         previous = unique.get(key)
         if previous is None or _left_hand_evidence_strength(note) > _left_hand_evidence_strength(previous):
             unique[key] = note
-    return sorted(unique.values(), key=lambda item: (item.start, item.pitch))
+    # The reference piano part predominantly uses eighth-note key gates,
+    # with quarter/dotted-quarter/half-note holds where source durations are
+    # longer. Quantize each LH source event to the nearest half-beat duration;
+    # preserve genuinely long holds beyond two beats.
+    quantum = beat_seconds * 0.5
+    quantized: list[NoteEvidence] = []
+    for note in sorted(unique.values(), key=lambda item: (item.start, item.pitch)):
+        duration = note.end - note.start
+        if 0.0 < duration <= beat_seconds * 2.1:
+            subdivisions = max(1, min(4, round(duration / quantum)))
+            target_duration = subdivisions * quantum
+            note = replace(note, end=note.start + target_duration)
+        quantized.append(note)
+    return quantized
 
 
 def assign_piano_roles(
