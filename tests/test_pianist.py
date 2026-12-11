@@ -1157,3 +1157,41 @@ def test_articulation_keeps_same_pitch_notes_in_different_piano_roles_independen
     by_role = {note.role: note for note in refined}
     assert by_role["melody"].end == 0.8
     assert by_role["bass"].end == 0.9
+
+
+
+def test_vocal_stem_retains_moderate_events_when_they_form_a_phrase():
+    from gcl_transcriber.pianist import EvidenceContribution, select_melodic_line
+
+    def vocal_note(pitch, start):
+        provenance = (
+            EvidenceContribution(
+                "basic_pitch", pitch, start, start + 0.28, 0.62, 0.58, 78
+            ),
+            EvidenceContribution(
+                "vocal_lead", pitch, start, start + 0.25, 0.38, 0.38, 72
+            ),
+        )
+        return NoteEvidence(
+            pitch, start, start + 0.27, confidence=0.60, salience=0.55,
+            provenance=provenance,
+        )
+
+    phrase = [
+        vocal_note(72, 0.0),
+        vocal_note(74, 0.5),
+        vocal_note(76, 1.0),
+    ]
+    # A loud isolated full-mix peak is not allowed to hijack the lead.
+    isolated_peak = NoteEvidence(
+        86, 0.25, 0.60, confidence=0.99, salience=0.99,
+        provenance=(
+            EvidenceContribution(
+                "yourmt3", 86, 0.25, 0.60, 0.68, 0.96, 100
+            ),
+        ),
+    )
+
+    melody = select_melodic_line([*phrase, isolated_peak])
+
+    assert [note.pitch for note in melody] == [72, 74, 76]
