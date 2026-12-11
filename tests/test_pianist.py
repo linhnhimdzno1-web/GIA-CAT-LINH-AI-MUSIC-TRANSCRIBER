@@ -563,16 +563,17 @@ def test_rhythm_aware_gate_preserves_fast_attacks_and_ignores_unlabelled_notes()
 def test_hand_specific_velocity_shaping_keeps_left_hand_under_melody():
     from gcl_transcriber.pianist import _shape_hand_velocities
 
+    velocities = [78, 78, *([97] * 7), 103, 103]
     source = [
-        NoteEvidence(72, 0.0, 0.3, velocity=78),
-        NoteEvidence(74, 0.5, 0.8, velocity=97),
-        NoteEvidence(76, 1.0, 1.3, velocity=103),
+        NoteEvidence(60 + index, index * 0.1, index * 0.1 + 0.08,
+                     velocity=velocity)
+        for index, velocity in enumerate(velocities)
     ]
     right = _shape_hand_velocities(source, hand="right")
     left = _shape_hand_velocities(source, hand="left")
 
-    assert right == [60, 78, 92]
-    assert left == [46, 58, 66]
+    assert right == [60, 60, *([78] * 7), 92, 92]
+    assert left == [46, 46, *([58] * 7), 66, 66]
     assert all(a > b for a, b in zip(right, left, strict=True))
 
 
