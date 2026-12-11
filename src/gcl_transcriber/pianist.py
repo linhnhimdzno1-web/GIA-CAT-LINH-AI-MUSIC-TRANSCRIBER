@@ -583,7 +583,10 @@ def select_pianist_core_voices(
             "instrumental_support" in {
                 contribution.source for contribution in note.provenance
             }
-            and bool(agreeing_models)
+            and (
+                bool(agreeing_models)
+                or note.confidence >= 0.86
+            )
         )
         if (
             (
