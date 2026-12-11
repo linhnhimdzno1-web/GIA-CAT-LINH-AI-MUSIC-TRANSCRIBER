@@ -645,56 +645,37 @@ class StudioWindow(QMainWindow):
         self.progress_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.progress_table.setMinimumHeight(150)
         self.progress_table.setMaximumHeight(190)
+        progress_stage_titles = {
+            "audio_decode": "Giải mã & chuẩn hóa audio",
+            "rhythm_analysis": "Phân tích nhịp / phách",
+            "yourmt3": "YourMT3+",
+            "basic_pitch": "Basic Pitch",
+            "transkun": "TransKun V2",
+            "vocal_separation": "Tách vocal bổ trợ (Demucs)",
+            "vocal_lead": "Phân tích stem vocal",
+            "instrumental_support": "Phân tích stem nhạc nền",
+            "fusion": "Hợp nhất bằng chứng 3 mô hình",
+            "note_reduction": "Lọc nốt / giảm nhiễu",
+            "rhythm_alignment": "Căn chỉnh nhịp",
+            "music_theory": "Phân tích nhạc lý / hợp âm",
+            "vocal_guidance": "Vocal Intelligence",
+            "piano_roles": "Phân vai hai tay piano",
+            "phrase_analysis": "Phân tích câu nhạc / motif",
+            "section_analysis": "Phân tích cấu trúc bài",
+            "voice_leading": "Kiểm tra chuyển động bè",
+            "piano_arrangement": "Chuyển thể Piano Intelligence",
+            "midi_validation": "Ghi & xác minh MIDI",
+            "complete": "Hoàn tất pipeline / nạp MIDI",
+        }
         self._progress_stage_rows = {
-            key: index for index, (key, _title) in enumerate((
-                ("audio_decode", "Giải mã & chuẩn hóa audio"),
-                ("rhythm_analysis", "Phân tích nhịp / phách"),
-                ("yourmt3", "YourMT3+"),
-                ("basic_pitch", "Basic Pitch"),
-                ("transkun", "TransKun V2"),
-                ("vocal_separation", "Tách vocal bổ trợ (Demucs)"),
-                ("vocal_lead", "Phân tích stem vocal"),
-                ("instrumental_support", "Phân tích stem nhạc nền"),
-                ("fusion", "Hợp nhất bằng chứng 3 mô hình"),
-                ("note_reduction", "Lọc nốt / giảm nhiễu"),
-                ("rhythm_alignment", "Căn chỉnh nhịp"),
-                ("music_theory", "Phân tích nhạc lý / hợp âm"),
-                ("vocal_guidance", "Vocal Intelligence"),
-                ("piano_roles", "Phân vai hai tay piano"),
-                ("phrase_analysis", "Phân tích câu nhạc / motif"),
-                ("section_analysis", "Phân tích cấu trúc bài"),
-                ("voice_leading", "Kiểm tra chuyển động bè"),
-                ("piano_arrangement", "Chuyển thể Piano Intelligence"),
-                ("midi_validation", "Ghi & xác minh MIDI"),
-                ("complete", "Hoàn tất pipeline / nạp MIDI"),
-            ))
+            key: index for index, key in enumerate(progress_stage_titles)
         }
         for key, row in self._progress_stage_rows.items():
-            title = dict((
-                ("audio_decode", "Giải mã & chuẩn hóa audio"),
-                ("rhythm_analysis", "Phân tích nhịp / phách"),
-                ("yourmt3", "YourMT3+"),
-                ("basic_pitch", "Basic Pitch"),
-                ("transkun", "TransKun V2"),
-                ("vocal_separation", "Tách vocal bổ trợ (Demucs)"),
-                ("vocal_lead", "Phân tích stem vocal"),
-                ("instrumental_support", "Phân tích stem nhạc nền"),
-                ("fusion", "Hợp nhất bằng chứng 3 mô hình"),
-                ("note_reduction", "Lọc nốt / giảm nhiễu"),
-                ("rhythm_alignment", "Căn chỉnh nhịp"),
-                ("music_theory", "Phân tích nhạc lý / hợp âm"),
-                ("vocal_guidance", "Vocal Intelligence"),
-                ("piano_roles", "Phân vai hai tay piano"),
-                ("phrase_analysis", "Phân tích câu nhạc / motif"),
-                ("section_analysis", "Phân tích cấu trúc bài"),
-                ("voice_leading", "Kiểm tra chuyển động bè"),
-                ("piano_arrangement", "Chuyển thể Piano Intelligence"),
-                ("midi_validation", "Ghi & xác minh MIDI"),
-                ("complete", "Hoàn tất pipeline / nạp MIDI"),
-            ))[key]
-            values = (title, "Chờ", "—", "Chưa đến lượt")
+            values = (progress_stage_titles[key], "Chờ", "—", "Chưa đến lượt")
             for column, value in enumerate(values):
-                self.progress_table.setItem(row, column, QTableWidgetItem(value))
+                self.progress_table.setItem(
+                    row, column, QTableWidgetItem(value)
+                )
         process_layout.addWidget(self.progress_table)
         outer.addWidget(process_panel)
 
