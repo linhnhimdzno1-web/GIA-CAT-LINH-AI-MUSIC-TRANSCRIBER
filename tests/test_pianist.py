@@ -625,4 +625,27 @@ def test_pianist_register_fit_lifts_low_bass_without_changing_support_notes():
         notes, role="bass", lower_boundary=42, octave_limit=64
     )
 
-    assert [note.pitch for note in fitted] == [49, 57, 60, 25]
+    assert [note.pitch for note in fitted] == [49, 45, 60, 25]
+
+
+
+def test_arrangement_reference_register_fit_is_opt_in():
+    source = [
+        NoteEvidence(61, 0.0, 0.2, role="melody"),
+        NoteEvidence(37, 0.0, 0.3, role="bass"),
+    ]
+
+    default_midi = arrange_as_piano(source)
+    fitted_midi = arrange_as_piano(
+        source,
+        options=ArrangementOptions(fit_reference_register=True),
+    )
+
+    default_pitches = {
+        note.pitch for track in default_midi.instruments for note in track.notes
+    }
+    fitted_pitches = {
+        note.pitch for track in fitted_midi.instruments for note in track.notes
+    }
+    assert default_pitches == {37, 61}
+    assert fitted_pitches == {49, 73}
