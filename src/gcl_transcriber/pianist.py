@@ -569,7 +569,7 @@ def select_left_hand_rhythm_voicing(
     right_hand_notes: Sequence[NoteEvidence] = (),
     beat_seconds: float,
     onset_tolerance: float = 0.055,
-    minimum_spacing_fraction: float = 0.37,
+    minimum_spacing_fraction: float = 0.33,
     maximum_support_notes_per_onset: int = 1,
 ) -> list[NoteEvidence]:
     """Reconstruct a source-backed, rhythmically active left-hand piano part.
@@ -617,64 +617,60 @@ def select_left_hand_rhythm_voicing(
             onset_groups[-1].append(note)
 
     # The source benchmark's left hand uses a regular eighth-note pulse.
-    # Coalesce transient groups that are too close to represent a new LH beat,
-    # while preserving real simultaneous/chord tones inside each group.
+    # Coalesce transient groups that are too close to represent a new LH pulse.
+    # Keep one evidence-backed anchor from each rhythmic window, and allow a
+    # second consonant tone only from the same detected onset group.
     minimum_spacing = beat_seconds * minimum_spacing_fraction
-    rhythmic_clusters: list[list[list[NoteEvidence]]] = []
-    for group in onset_groups:
-        if (
-            not rhythmic_clusters
-            or group[0].start - rhythmic_clusters[-1][0][0].start
-            >= minimum_spacing
-        ):
-            rhythmic_clusters.append([group])
-        else:
-            rhythmic_clusters[-1].append(group)
-
     consonant_intervals = {3, 4, 5, 7, 8, 9, 0}
-    selected: list[NoteEvidence] = []
-    for cluster in rhythmic_clusters:
-        cluster_notes = [note for group in cluster for note in group]
-        anchor = max(cluster_notes, key=_left_hand_evidence_strength)
-        selected.append(replace(anchor, role="bass"))
-
-        if maximum_support_notes_per_onset == 0:
-            continue
+    grouped_choices: list[tuple[NoteEvidence, list[NoteEvidence]]] = []
+    for group in onset_groups:
+        anchor = max(group, key=_left_hand_evidence_strength)
         support_candidates: list[NoteEvidence] = []
-        for note in cluster_notes:
-            if note is anchor or note.pitch == anchor.pitch:
-                continue
-            if abs(note.start - anchor.start) > onset_tolerance:
-                continue
-            interval = abs(note.pitch - anchor.pitch) % 12
-            if interval not in consonant_intervals:
-                continue
-
-            independently_supported = (
-                len(_independent_model_families(note)) >= 2
-                and note.confidence >= 0.60
-            )
-            stem_supported = any(
-                item.source == "instrumental_support"
-                and item.confidence >= 0.55
-                and item.salience >= 0.55
-                for item in note.provenance
-            )
-            if independently_supported or stem_supported:
-                support_candidates.append(note)
-
+        if maximum_support_notes_per_onset:
+            for note in group:
+                if note is anchor or note.pitch == anchor.pitch:
+                    continue
+                interval = abs(note.pitch - anchor.pitch) % 12
+                if interval not in consonant_intervals:
+                    continue
+                independently_supported = (
+                    len(_independent_model_families(note)) >= 2
+                    and note.confidence >= 0.60
+                )
+                stem_supported = any(
+                    item.source == "instrumental_support"
+                    and item.confidence >= 0.55
+                    and item.salience >= 0.55
+                    for item in note.provenance
+                )
+                if independently_supported or stem_supported:
+                    support_candidates.append(note)
         support_candidates.sort(
             key=_left_hand_evidence_strength,
             reverse=True,
         )
-        used_pitches = {anchor.pitch}
-        for support in support_candidates:
-            if support.pitch in used_pitches:
-                continue
-            selected.append(replace(support, role="bass"))
-            used_pitches.add(support.pitch)
-            if len(used_pitches) >= 1 + maximum_support_notes_per_onset:
-                break
+        grouped_choices.append(
+            (anchor, support_candidates[:maximum_support_notes_per_onset])
+        )
+
+    rhythmic_choices: list[tuple[NoteEvidence, list[NoteEvidence]]] = []
+    for choice in grouped_choices:
+        anchor = choice[0]
+        if (
+            rhythmic_choices
+            and anchor.start - rhythmic_choices[-1][0].start < minimum_spacing
+        ):
+            if _left_hand_evidence_strength(anchor) > _left_hand_evidence_strength(
+                rhythmic_choices[-1][0]
+            ):
+                rhythmic_choices[-1] = choice
+        else:
+            rhythmic_choices.append(choice)
+
+    selected: list[NoteEvidence] = []
+    for anchor, support_candidates in rhythmic_choices:
+        selected.append(replace(anchor, role="bass"))
+        selected.extend(replace(note, role="bass") for note in support_candidates)
 
     # Preserve separate note-ons in the part, but never serialize two events
     # at an identical pitch/start pair.
@@ -867,9 +863,14 @@ def _prepare_rhythm_aware_gates(
                 and not has_independent_support
             ) or index + 1 >= len(ordered):
                 continue
+            minimum_attack_spacing = (
+                max(0.035, min(0.08, beat_seconds * 0.14))
+                if role == "bass"
+                else 0.035
+            )
             next_start = next(
                 (candidate.start for candidate in ordered[index + 1:]
-                 if candidate.start - note.start >= 0.035),
+                 if candidate.start - note.start >= minimum_attack_spacing),
                 None,
             )
             if next_start is None:
