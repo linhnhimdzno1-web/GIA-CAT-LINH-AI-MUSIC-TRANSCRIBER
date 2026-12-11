@@ -57,8 +57,12 @@ def test_arrangement_creates_melody_and_intentional_accompaniment():
 
 def test_no_chord_evidence_does_not_invent_accompaniment():
     midi = arrange_as_piano([NoteEvidence(60, 0.0, 0.5)])
-    assert len(midi.instruments[0].notes) == 1
-    assert len(midi.instruments[1].notes) == 0
+    # Register-aware routing may place this middle-C note in either hand;
+    # the invariant is that the source note survives exactly once and no
+    # inferred harmony is fabricated.
+    assert sum(len(track.notes) for track in midi.instruments) == 1
+    assert len(midi.instruments) == 2
+    assert all(track.name != "Piano - Inferred Harmony" for track in midi.instruments)
 
 
 def test_invalid_confidence_is_rejected():
