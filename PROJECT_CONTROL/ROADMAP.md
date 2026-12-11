@@ -104,7 +104,8 @@ The COME MY WAY MP3 and MIDI are user-provided reference material. They remain o
 - [x] Preserve explicit melody-to-right-hand and bass-to-left-hand roles, even when the source register crosses conventional boundaries.
 - [x] Route harmony/inner-voice notes using nearby melody and bass anchors plus soft ergonomic register costs; no pitches, timings, velocities or source notes are rewritten or discarded.
 - [x] Add regression tests for anchor-aware routing and explicit-role preservation.
-- [ ] Require final-head Python CI/Ruff and the Windows Ensemble package smoke test to pass before considering this batch validated.
+- [x] Final-head Python CI/Ruff passed on source commit `afce912bd37e702e5bbcc8d586783a87c61a1c6f` (run [48768163712](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48768163712)); Python 3.10 and 3.11 jobs succeeded.
+- [ ] Windows Ensemble package smoke test remains pending in run [48768163709](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48768163709); do not distribute until build, GUI smoke test and lightweight patch upload pass.
 - [ ] Listen to a real three-model conversion and compare right/left-hand balance against the current piano reference. The unit tests prove routing invariants, not musical quality.
 
 The routing change is intentionally conservative: it changes only which piano hand receives each already-detected note. It does not generate accompaniment or claim a quality score improvement without listening/reference evidence.
