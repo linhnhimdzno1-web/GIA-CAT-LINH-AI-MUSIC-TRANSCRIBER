@@ -207,3 +207,43 @@ def test_transcription_worker_emits_cancelled_without_failed_dialog(monkeypatch,
 
     assert cancelled == [True]
     assert failed == []
+
+
+
+def test_studio_processing_report_tracks_real_model_chunk_progress():
+    from gcl_transcriber.qt_app import StudioWindow
+    from gcl_transcriber.transcription import TranscriptionProgress
+
+    app = QApplication.instance() or QApplication([])
+    window = StudioWindow()
+
+    window._update_analysis_progress(TranscriptionProgress(
+        stage="yourmt3",
+        state="running",
+        percent=15,
+        detail="Hoàn tất đoạn 2/5",
+        model="yourmt3",
+        current=2,
+        total=5,
+    ))
+
+    assert window.progress.minimum() == 0
+    assert window.progress.maximum() == 100
+    assert window.progress.value() == 15
+    row = window._progress_stage_rows["yourmt3"]
+    assert window.progress_table.item(row, 1).text() == "Đang chạy"
+    assert window.progress_table.item(row, 2).text() == "2/5"
+    assert window.progress_table.item(row, 3).text() == "Hoàn tất đoạn 2/5"
+
+    window._update_analysis_progress(TranscriptionProgress(
+        stage="yourmt3",
+        state="succeeded",
+        percent=28,
+        detail="YourMT3+ hoàn tất",
+        model="yourmt3",
+    ))
+    assert window.progress.value() == 28
+    assert window.progress_table.item(row, 1).text() == "Hoàn tất ✓"
+
+    window.close()
+    app.processEvents()
