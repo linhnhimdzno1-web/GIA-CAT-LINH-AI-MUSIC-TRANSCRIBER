@@ -96,3 +96,15 @@ A release candidate is acceptable only when:
 
 ## Reference-data privacy
 The COME MY WAY MP3 and MIDI are user-provided reference material. They remain outside the public repository unless the user explicitly authorizes uploading them. Store only non-sensitive benchmark findings and evaluator code in GitHub.
+
+
+## 2026-12-11 — Anchor-aware two-hand routing
+
+- [x] Replace the global pitch-60 split for supporting notes with a local hand-assignment pass.
+- [x] Preserve explicit melody-to-right-hand and bass-to-left-hand roles, even when the source register crosses conventional boundaries.
+- [x] Route harmony/inner-voice notes using nearby melody and bass anchors plus soft ergonomic register costs; no pitches, timings, velocities or source notes are rewritten or discarded.
+- [x] Add regression tests for anchor-aware routing and explicit-role preservation.
+- [ ] Require final-head Python CI/Ruff and the Windows Ensemble package smoke test to pass before considering this batch validated.
+- [ ] Listen to a real three-model conversion and compare right/left-hand balance against the current piano reference. The unit tests prove routing invariants, not musical quality.
+
+The routing change is intentionally conservative: it changes only which piano hand receives each already-detected note. It does not generate accompaniment or claim a quality score improvement without listening/reference evidence.
