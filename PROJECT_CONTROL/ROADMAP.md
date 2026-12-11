@@ -132,3 +132,16 @@ The routing change is intentionally conservative: it changes only which piano ha
 - [ ] Re-run the reference comparison and only retain changes that improve musical structure, not merely summary statistics.
 
 **Measured gap (reference → current candidate):** RH notes 445 → 711; LH notes 448 → 307; median pitch RH/LH 78/54 → 66/42; median gate RH/LH 0.269/0.245 s → 0.124/0.109 s; median velocity RH/LH 78/58 → 97/98. Treat these as calibration targets, not fixed requirements for every song.
+
+
+## 2026-12-11 — Reference-led hand balance and rhythmic note gates
+
+- [x] Shift soft unanchored hand priors toward reference-informed RH/LH centers (76/54), without a hard register split or global octave shift.
+- [x] Add conservative confidence-gated note-gate recovery for labelled melody/bass voices, bounded by the next same-voice attack and tempo.
+- [x] Add unit tests for middle-register routing, quarter-note gate recovery, fast attacks and unlabelled-note preservation.
+- [ ] Pass Python 3.10/3.11 CI and Ruff on commit `1efdc329eada12628a75aa4df3731442603fa668`.
+- [ ] Inspect the real three-model Dữ thiên tề MIDI and compare two-hand balance, note gates and musical phrasing against the user's local reference.
+- [ ] Complete the current Windows Ensemble build and verify its portable artifact; the prior run's GUI smoke test passed but the portable folder upload was cancelled.
+- [ ] Retain these changes only if the real-audio result improves the arrangement without making it artificially legato or overfilling the accompaniment.
+
+These are targeted hypotheses derived from measured reference gaps, not a claimed score increase. Audio-aware release detection remains downstream of gate recovery and can shorten notes where the source supports an earlier release.
