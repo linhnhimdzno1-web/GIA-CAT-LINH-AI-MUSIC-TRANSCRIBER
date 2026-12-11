@@ -873,8 +873,7 @@ def _ensemble_evidence(
                 progress_callback(name, model_status)
 
     # Run separation after the sequential primary passes have released their
-    # checkpoints. This allows the gate to use real model evidence and avoids
-    # spending GPU time on songs whose lead is already well corroborated.
+    # checkpoints. This auxiliary pass is intentionally optional.
     try:
         import importlib.util
 
@@ -885,25 +884,37 @@ def _ensemble_evidence(
                     "Bằng chứng giai điệu full-mix còn yếu nhưng Demucs chưa được cài; "
                     "tiếp tục với ensemble gốc. Cài extra separation để bật phân tích vocal."
                 )
+                _emit_progress(
+                    progress_event_callback, "vocal_separation", "skipped", 78,
+                    "Demucs chưa được cài; bỏ qua tách vocal bổ trợ",
+                )
                 if progress_callback is not None:
-                    _emit_progress(progress_event_callback, "vocal_separation", "skipped", 78, "Bỏ qua tách vocal bổ trợ")
-            if progress_callback is not None:
-                progress_callback("vocal_separation", "skipped")
+                    progress_callback("vocal_separation", "skipped")
             else:
                 from .vocal_separation import DemucsVocalSeparator
 
+                _emit_progress(
+                    progress_event_callback, "vocal_separation", "running", 70,
+                    "Demucs đang tách vocal / nhạc nền",
+                )
+                if progress_callback is not None:
+                    progress_callback("vocal_separation", "running")
                 with tempfile.TemporaryDirectory(prefix="gcl_vocal_ensemble_") as workspace:
-                    if progress_callback is not None:
-                        _emit_progress(progress_event_callback, "vocal_separation", "running", 70, "Demucs đang tách vocal / nhạc nền")
                     separated = DemucsVocalSeparator(
                         device="auto", segment_seconds=6, shifts=1
                     ).separate(audio_path, Path(workspace) / "separation")
                     _check_cancelled(cancel_event)
+                    _emit_progress(
+                        progress_event_callback, "vocal_separation", "succeeded", 74,
+                        "Tách vocal / nhạc nền hoàn tất",
+                    )
                     if progress_callback is not None:
-                        _emit_progress(progress_event_callback, "vocal_separation", "succeeded", 74, "Tách vocal / nhạc nền hoàn tất")
-                    _check_cancelled(cancel_event)
-                    if progress_callback is not None:
-                        _emit_progress(progress_event_callback, "vocal_lead", "running", 74, "Basic Pitch phân tích stem vocal")
+                        progress_callback("vocal_separation", "succeeded")
+
+                    _emit_progress(
+                        progress_event_callback, "vocal_lead", "running", 74,
+                        "Basic Pitch phân tích stem vocal",
+                    )
                     vocal_ok = False
                     try:
                         vocal_notes = _basic_pitch_evidence(separated.vocals_path)
@@ -922,16 +933,17 @@ def _ensemble_evidence(
                             f"Basic Pitch không đọc được vocal stem: {type(exc).__name__}: {exc}"
                         )
                     finally:
-                        if progress_callback is not None:
-                            _emit_progress(
-                                progress_event_callback, "vocal_lead",
-                                "succeeded" if vocal_ok else "skipped", 76,
-                                "Đã xử lý stem vocal" if vocal_ok else "Không có nốt vocal bổ trợ",
-                            )
+                        vocal_state = "succeeded" if vocal_ok else "skipped"
+                        _emit_progress(
+                            progress_event_callback, "vocal_lead", vocal_state, 76,
+                            "Đã xử lý stem vocal" if vocal_ok else "Không có nốt vocal bổ trợ",
+                        )
 
                     _check_cancelled(cancel_event)
-                    if progress_callback is not None:
-                        _emit_progress(progress_event_callback, "instrumental_support", "running", 76, "Basic Pitch phân tích stem nhạc nền")
+                    _emit_progress(
+                        progress_event_callback, "instrumental_support", "running", 76,
+                        "Basic Pitch phân tích stem nhạc nền",
+                    )
                     instrumental_ok = False
                     try:
                         instrumental_notes = _basic_pitch_evidence(
@@ -955,16 +967,18 @@ def _ensemble_evidence(
                         )
                     finally:
                         _release_ensemble_model_memory("basic_pitch")
-                        if progress_callback is not None:
-                            _emit_progress(
-                                progress_event_callback, "instrumental_support",
-                                "succeeded" if instrumental_ok else "skipped", 78,
-                                "Đã xử lý stem nhạc nền" if instrumental_ok else "Không có nốt nhạc nền bổ trợ",
-                            )
-        elif progress_callback is not None:
-            _emit_progress(progress_event_callback, "vocal_separation", "skipped", 78, "Không cần tách vocal bổ trợ")
-        if progress_callback is not None:
-            progress_callback("vocal_separation", "skipped")
+                        support_state = "succeeded" if instrumental_ok else "skipped"
+                        _emit_progress(
+                            progress_event_callback, "instrumental_support", support_state, 78,
+                            "Đã xử lý stem nhạc nền" if instrumental_ok else "Không có nốt nhạc nền bổ trợ",
+                        )
+        else:
+            _emit_progress(
+                progress_event_callback, "vocal_separation", "skipped", 78,
+                "Không cần tách vocal bổ trợ",
+            )
+            if progress_callback is not None:
+                progress_callback("vocal_separation", "skipped")
     except TranscriptionCancelled:
         raise
     except Exception as exc:  # noqa: BLE001 - optional enhancement must not block baseline
@@ -1004,7 +1018,7 @@ def _ensemble_evidence(
         f"sau hợp nhất: {len(fused)} nốt."
     )
     _emit_progress(
-        progress_callback, "fusion", "succeeded", 80,
+        progress_event_callback, "fusion", "succeeded", 80,
         f"Hợp nhất xong {len(fused):,} nốt từ ba mô hình",
     )
     return fused, pedals, "ensemble_yourmt3_basic_pitch_transkun", (summary, *warnings)
