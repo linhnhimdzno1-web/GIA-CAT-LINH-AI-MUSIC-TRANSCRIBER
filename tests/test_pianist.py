@@ -805,3 +805,101 @@ def test_high_confidence_instrumental_stem_can_add_independent_inner_voice():
     )
 
     assert result == [stem_only]
+
+
+
+def test_false_same_pitch_fragments_merge_when_audio_has_no_new_attack():
+    from gcl_transcriber.pianist import _coalesce_unconfirmed_rearticulations
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    envelope = np.zeros_like(time)
+    active = (time >= 0.1) & (time < 0.8)
+    envelope[active] = 0.9 * np.exp(-(time[active] - 0.1) * 2.0)
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+    fragments = [
+        NoteEvidence(69, 0.1, 0.4, confidence=0.8, salience=0.8, role="bass"),
+        NoteEvidence(69, 0.4, 0.7, confidence=0.82, salience=0.82, role="bass"),
+    ]
+
+    merged = _coalesce_unconfirmed_rearticulations(
+        fragments, audio, sample_rate=sample_rate
+    )
+
+    assert len(merged) == 1
+    assert merged[0].start == 0.1
+    assert merged[0].end == 0.7
+    assert merged[0].role == "bass"
+
+
+def test_real_same_pitch_attack_is_preserved_by_audio_gated_coalescer():
+    from gcl_transcriber.pianist import (
+        _coalesce_unconfirmed_rearticulations,
+        detect_plucked_reattack_candidates,
+    )
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    envelope = np.zeros_like(time)
+    first = (time >= 0.1) & (time < 0.36)
+    gap = (time >= 0.36) & (time < 0.40)
+    second = (time >= 0.40) & (time < 0.8)
+    envelope[first] = 0.9 * np.exp(-(time[first] - 0.1) * 5.0)
+    envelope[gap] = 0.025
+    envelope[second] = 0.95 * np.exp(-(time[second] - 0.40) * 5.0)
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+    fragments = [
+        NoteEvidence(69, 0.1, 0.35, confidence=0.8, salience=0.8, role="bass"),
+        NoteEvidence(69, 0.4, 0.7, confidence=0.82, salience=0.82, role="bass"),
+    ]
+    combined = NoteEvidence(69, 0.1, 0.7, confidence=0.82, salience=0.82, role="bass")
+    candidates = detect_plucked_reattack_candidates(
+        combined, audio, sample_rate=sample_rate, min_spacing=0.055
+    )
+    assert any(abs(candidate.time - 0.4) <= 0.045 for candidate in candidates)
+
+    preserved = _coalesce_unconfirmed_rearticulations(
+        fragments, audio, sample_rate=sample_rate
+    )
+
+    assert len(preserved) == 2
+    assert [note.start for note in preserved] == [0.1, 0.4]
+
+
+def test_audio_gated_coalescer_keeps_different_piano_roles_separate():
+    from gcl_transcriber.pianist import _coalesce_unconfirmed_rearticulations
+
+    audio = np.sin(
+        2 * np.pi * 440.0 * np.arange(22050) / 22050
+    ).astype(np.float32)
+    notes = [
+        NoteEvidence(69, 0.1, 0.3, role="melody"),
+        NoteEvidence(69, 0.3, 0.5, role="bass"),
+    ]
+
+    result = _coalesce_unconfirmed_rearticulations(notes, audio)
+
+    assert len(result) == 2
+    assert {note.role for note in result} == {"melody", "bass"}
+
+
+def test_refine_articulation_coalesces_unconfirmed_same_pitch_events():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    envelope = np.zeros_like(time)
+    active = (time >= 0.1) & (time < 0.8)
+    envelope[active] = 0.9 * np.exp(-(time[active] - 0.1) * 2.0)
+    audio = (envelope * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+    fragments = [
+        NoteEvidence(69, 0.1, 0.4, confidence=0.8, salience=0.8, role="bass"),
+        NoteEvidence(69, 0.4, 0.7, confidence=0.82, salience=0.82, role="bass"),
+    ]
+
+    result = refine_note_articulation(
+        fragments, mode="legato", audio_samples=audio, sample_rate=sample_rate
+    )
+
+    assert len(result) == 1
+    assert result[0].end >= 0.69
