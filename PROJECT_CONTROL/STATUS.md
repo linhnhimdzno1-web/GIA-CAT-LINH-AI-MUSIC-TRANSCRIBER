@@ -182,3 +182,13 @@ User clarification: Claude's piano arrangement sounds natural but omits many voc
 The previous real-audio run [48791910360](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791910360) failed during unit tests (230 passed, one failed); inference and artifact upload were skipped. The failing test asserted a particular track for a middle-register source note. Correct invariant: every source note survives exactly once across the two hands; do not force a single hand for overlapping-register notes. No new MIDI was produced by that run.
 
 Next gate: validate note-preservation and phrase-coverage reporting before further density/style tuning. Do not call CI success a musical improvement.
+
+
+## 2026-12-12 — First source-activity omission alarm implemented
+
+- Added `gcl_transcriber.source_coverage.summarize_source_activity_coverage`: sliding RMS windows compare active source-audio intervals with any overlapping exported MIDI note.
+- The real-audio benchmark now decodes the original MP3 and writes `source_activity_coverage` into its JSON report. The ensemble workflow watches the new module and tests.
+- This is explicitly a coarse omission alarm only. It cannot distinguish vocal from instrumental/percussion energy and does not claim phrase-level melody accuracy. It must never auto-fill notes or change MIDI.
+- Added synthetic tests for uncovered active-audio intervals, complete coverage, and invalid sample-rate rejection.
+- Latest run at time of update: Python CI run 48844504565 is running on the current branch head; real-audio benchmark run 48844499634 is in progress (dependencies/setup phase). No fresh MIDI artifact or musical-quality result is available yet. Windows package run 48844464207 is also still in progress.
+- Previous stable Python CI run 48843877097 passed on the immediately preceding docs/test state; it does not validate the newly added source-coverage module. Wait for the current-head run before claiming validation.
