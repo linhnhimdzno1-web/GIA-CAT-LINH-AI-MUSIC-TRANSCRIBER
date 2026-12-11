@@ -30,44 +30,55 @@ def build_midi(notes: Iterable[tuple[int, float, float, int]], *, instrument_nam
 
 
 def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
-    """Make repeated same-pitch events unambiguous to standard MIDI readers.
+    """Normalize repeated pitches on the MIDI tick grid before serialization.
 
-    MIDI readers commonly pair note-off events with the oldest active note of
-    the same pitch. Nested notes can therefore swap end times on reload.
-    Preserve retriggers by ending the previous note at the next onset, and
-    collapse exact-onset duplicates into one event.
+    A sub-tick note can have its note-on and note-off rounded to the same tick.
+    Some readers then pair that note-off with a later retrigger, producing a
+    dramatically longer note on reload. Quantize first, guarantee a one-tick
+    gate where representable, and keep same-pitch retriggers non-overlapping.
     """
     for instrument in midi.instruments:
         by_pitch: dict[int, list[pretty_midi.Note]] = {}
         for note in instrument.notes:
             by_pitch.setdefault(note.pitch, []).append(note)
+
         normalized: list[pretty_midi.Note] = []
         for pitch_notes in by_pitch.values():
-            ordered = sorted(pitch_notes, key=lambda n: (n.start, n.end, n.velocity))
-            collapsed: list[pretty_midi.Note] = []
+            ordered = sorted(
+                pitch_notes,
+                key=lambda note: (midi.time_to_tick(note.start), note.start, note.end),
+            )
+            tick_events: list[tuple[int, int, int]] = []
             for note in ordered:
-                if collapsed and abs(note.start - collapsed[-1].start) <= 1e-9:
-                    previous = collapsed[-1]
-                    collapsed[-1] = pretty_midi.Note(
-                        velocity=max(previous.velocity, note.velocity),
-                        pitch=previous.pitch, start=previous.start,
-                        end=max(previous.end, note.end),
+                start_tick = max(0, int(round(midi.time_to_tick(note.start))))
+                end_tick = max(start_tick + 1, int(round(midi.time_to_tick(note.end))))
+                if tick_events and start_tick == tick_events[-1][0]:
+                    previous_start, previous_end, previous_velocity = tick_events[-1]
+                    tick_events[-1] = (
+                        previous_start,
+                        max(previous_end, end_tick),
+                        max(previous_velocity, note.velocity),
                     )
                 else:
-                    collapsed.append(pretty_midi.Note(
-                        velocity=note.velocity, pitch=note.pitch,
-                        start=note.start, end=note.end,
-                    ))
-            for index, note in enumerate(collapsed):
-                end = note.end
-                if index + 1 < len(collapsed) and end > collapsed[index + 1].start:
-                    end = collapsed[index + 1].start
-                if end > note.start:
+                    tick_events.append((start_tick, end_tick, note.velocity))
+
+            for index, (start_tick, end_tick, velocity) in enumerate(tick_events):
+                if index + 1 < len(tick_events):
+                    next_start_tick = tick_events[index + 1][0]
+                    if end_tick > next_start_tick:
+                        end_tick = next_start_tick
+                if end_tick <= start_tick:
+                    continue
+                start = midi.tick_to_time(start_tick)
+                end = midi.tick_to_time(end_tick)
+                if end > start:
                     normalized.append(pretty_midi.Note(
-                        velocity=note.velocity, pitch=note.pitch,
-                        start=note.start, end=end,
+                        velocity=velocity, pitch=pitch, start=start, end=end,
                     ))
-        instrument.notes = sorted(normalized, key=lambda n: (n.start, n.pitch, n.end))
+
+        instrument.notes = sorted(
+            normalized, key=lambda note: (note.start, note.pitch, note.end)
+        )
 
 def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) -> Path:
     """Atomically save and verify MIDI without mutating the caller's arrangement.
