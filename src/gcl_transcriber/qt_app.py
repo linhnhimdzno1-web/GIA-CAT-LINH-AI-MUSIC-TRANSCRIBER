@@ -1017,6 +1017,11 @@ class StudioWindow(QMainWindow):
 
         if event.state == "running":
             self._active_progress_stage = event.stage
+        elif (
+            event.state in ("succeeded", "cached", "failed", "skipped")
+            and self._active_progress_stage == event.stage
+        ):
+            self._active_progress_stage = None
         if event.percent >= self._progress_value:
             self._progress_value = event.percent
             self.progress.setValue(self._progress_value)
