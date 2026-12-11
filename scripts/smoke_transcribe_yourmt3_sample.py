@@ -93,6 +93,7 @@ def main() -> None:
         "transcription_elapsed_seconds": round(elapsed_seconds, 2),
         "tempo_bpm": round(result.tempo_bpm, 2),
         "detected_notes": result.detected_notes,
+        "pre_serialization_note_events": result.pre_serialization_notes,
         "exported_notes": result.exported_notes,
         "midi_note_events": len(notes),
         "notes_per_audio_second": round(
