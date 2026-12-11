@@ -589,16 +589,33 @@ def select_left_hand_rhythm_voicing(
     if maximum_support_notes_per_onset < 0:
         raise ValueError("maximum_support_notes_per_onset must not be negative")
 
-    right_keys = {
-        (note.pitch, round(note.start, 4), round(note.end, 4))
-        for note in right_hand_notes
-    }
+    right_hand_by_pitch: dict[int, list[NoteEvidence]] = {}
+    for note in right_hand_notes:
+        right_hand_by_pitch.setdefault(note.pitch, []).append(note)
+
+    def duplicates_right_hand(note: NoteEvidence) -> bool:
+        for right_note in right_hand_by_pitch.get(note.pitch, ()):
+            onset_delta = abs(note.start - right_note.start)
+            overlap = max(
+                0.0,
+                min(note.end, right_note.end) - max(note.start, right_note.start),
+            )
+            shorter = max(
+                0.04,
+                min(note.end - note.start, right_note.end - right_note.start),
+            )
+            if onset_delta <= onset_tolerance + 0.035 and (
+                onset_delta <= 0.045 or overlap / shorter >= 0.20
+            ):
+                return True
+        return False
+
     candidates = [
         note
         for note in notes
         if 42 <= note.pitch <= 64
         and note.end > note.start
-        and (note.pitch, round(note.start, 4), round(note.end, 4)) not in right_keys
+        and not duplicates_right_hand(note)
         and _is_source_supported_left_hand_note(note)
     ]
     if not candidates:
