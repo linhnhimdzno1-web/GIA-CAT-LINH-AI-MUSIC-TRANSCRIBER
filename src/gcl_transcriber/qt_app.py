@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QGraphicsScene,
     QGraphicsView,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -45,7 +46,6 @@ from PySide6.QtWidgets import (
     QStatusBar,
     QTableWidget,
     QTableWidgetItem,
-    QHeaderView,
     QVBoxLayout,
     QWidget,
 )
@@ -631,7 +631,7 @@ class StudioWindow(QMainWindow):
         self.progress_table.setHorizontalHeaderLabels(
             ["Công đoạn", "Trạng thái", "Tiến độ", "Chi tiết thực tế"]
         )
-        self.progress_table.setRowCount(19)
+        self.progress_table.setRowCount(20)
         self.progress_table.verticalHeader().setVisible(False)
         self.progress_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.progress_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -666,6 +666,7 @@ class StudioWindow(QMainWindow):
                 ("voice_leading", "Kiểm tra chuyển động bè"),
                 ("piano_arrangement", "Chuyển thể Piano Intelligence"),
                 ("midi_validation", "Ghi & xác minh MIDI"),
+                ("complete", "Hoàn tất pipeline / nạp MIDI"),
             ))
         }
         for key, row in self._progress_stage_rows.items():
@@ -689,6 +690,7 @@ class StudioWindow(QMainWindow):
                 ("voice_leading", "Kiểm tra chuyển động bè"),
                 ("piano_arrangement", "Chuyển thể Piano Intelligence"),
                 ("midi_validation", "Ghi & xác minh MIDI"),
+                ("complete", "Hoàn tất pipeline / nạp MIDI"),
             ))[key]
             values = (title, "Chờ", "—", "Chưa đến lượt")
             for column, value in enumerate(values):
