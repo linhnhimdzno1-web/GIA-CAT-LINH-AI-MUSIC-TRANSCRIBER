@@ -1074,6 +1074,7 @@ def _fit_hand_register(
         if (
             note.role == role
             and note.pitch < lower_boundary
+            and note.pitch + 12 >= lower_boundary
             and note.pitch + 12 <= octave_limit
         ):
             fitted.append(replace(note, pitch=note.pitch + 12))
