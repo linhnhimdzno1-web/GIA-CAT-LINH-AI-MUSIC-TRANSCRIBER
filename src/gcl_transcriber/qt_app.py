@@ -1067,7 +1067,12 @@ class StudioWindow(QMainWindow):
 
     def _analysis_cancelled(self) -> None:
         for label in self.model_status_labels.values():
-            if "Đang phân tích" in label.text() or "checkpoint" in label.text().lower():
+            if (
+                "Đang phân tích" in label.text()
+                or "Đang xử lý đoạn" in label.text()
+                or "Đang khởi chạy" in label.text()
+                or "checkpoint" in label.text().lower()
+            ):
                 label.setText(label.text().splitlines()[0] + "\nĐã hủy")
                 label.setStyleSheet(f"color:{MUTED};")
         self.progress.setRange(0, 100)
