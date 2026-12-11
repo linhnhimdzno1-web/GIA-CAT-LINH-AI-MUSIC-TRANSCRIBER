@@ -9,9 +9,17 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
+import numpy as np
 import pretty_midi
 
 from .pianist import NoteEvidence, ReductionReport
+
+
+def _json_default(value: object) -> object:
+    """Convert NumPy scalar values from model evidence into JSON primitives."""
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def _sha256(path: Path) -> str:
@@ -238,7 +246,7 @@ def write_quality_sidecar(
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".tmp")
     temporary.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, indent=2, default=_json_default), encoding="utf-8"
     )
     temporary.replace(destination)
     return destination
