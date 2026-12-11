@@ -449,3 +449,35 @@ def test_plucked_reattack_detector_analyzes_only_note_local_audio(monkeypatch):
     # A 30-second recording should not produce a 30-second STFT per note.
     assert transformed_frame_counts
     assert max(transformed_frame_counts) < 120
+
+
+
+def test_dynamic_two_hand_routing_uses_melody_and_bass_anchors():
+    from gcl_transcriber.pianist import assign_two_hand_parts
+
+    notes = [
+        NoteEvidence(79, 0.0, 0.32, role="melody"),
+        NoteEvidence(55, 0.0, 0.38, role="bass"),
+        NoteEvidence(62, 0.0, 0.24, role="inner_voice"),
+        NoteEvidence(74, 0.0, 0.22, role="harmony"),
+        NoteEvidence(58, 0.5, 0.8, role="melody"),
+        NoteEvidence(60, 0.5, 0.9, role="bass"),
+    ]
+
+    right, left = assign_two_hand_parts(notes)
+
+    assert [(note.pitch, note.start) for note in right] == [(74, 0.0), (79, 0.0), (58, 0.5)]
+    assert [(note.pitch, note.start) for note in left] == [(55, 0.0), (62, 0.0), (60, 0.5)]
+    assert sorted(note.pitch for note in (*right, *left)) == sorted(note.pitch for note in notes)
+
+
+def test_dynamic_two_hand_routing_preserves_explicit_roles_across_registers():
+    from gcl_transcriber.pianist import assign_two_hand_parts
+
+    right, left = assign_two_hand_parts([
+        NoteEvidence(52, 0.0, 0.3, role="melody"),
+        NoteEvidence(72, 0.0, 0.3, role="bass"),
+    ])
+
+    assert [note.pitch for note in right] == [52]
+    assert [note.pitch for note in left] == [72]
