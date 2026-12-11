@@ -1259,5 +1259,5 @@ def test_left_hand_rhythm_selector_coalesces_too_close_transient_groups():
     assert len([item for item in selected if item.start < 0.18]) == 1
     assert all(
         right.start - left.start >= (60.0 / 123.0) * 0.33
-        for left, right in zip(selected, selected[1:])
+        for left, right in __import__("itertools").pairwise(selected)
     )
