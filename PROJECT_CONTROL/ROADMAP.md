@@ -235,3 +235,36 @@ Do not declare success from unit tests or structural statistics. Require:
 5. Windows Ensemble package and target-PC smoke test.
 
 If the stem-aware experiment does not improve the actual rendered MIDI, revert the corresponding musical changes rather than masking the defect with arbitrary note-count limits.
+
+
+## 2026-12-11 — Listening benchmark and attack-aware fragment handling
+
+### Evidence from the first Demucs-enabled piano candidate
+
+The user-supplied Claude MIDI is the current song-specific benchmark and remains private. Measurements from the Claude MIDI and GCL candidate were performed on the reopened MIDI files:
+
+| Metric | Claude | GCL before attack-aware correction |
+|---|---:|---:|
+| Right-hand notes | 445 | 579 |
+| Left-hand notes | 448 | 521 |
+| Median RH gate | 269 ms | 144 ms |
+| Median LH gate | 245 ms | 129 ms |
+| Rapid same-pitch repeats RH / LH | 85 / 1 | 149 / 233 |
+| RH / LH median pitch | 73 / 54 | 74 / 47 |
+
+The first Demucs-enabled result improved balance relative to the previous GCL output, but repeated-note fragmentation and the low left-hand register remained unacceptable. Stem note counts alone are not the goal.
+
+### Attack-aware correction
+
+- [x] Add local pitch-harmonic + spectral-flux attack detector as the only evidence that can preserve a short same-pitch boundary during coalescing.
+- [x] Adapt the initial attack baseline window so fast repeated attacks are not absorbed into the original attack envelope.
+- [x] Integrate evidence-gated merging for same-pitch fragments separated by at most 120 ms; preserve a genuine new attack, preserve distinct role paths, and preserve model provenance.
+- [x] Add regression tests for smooth sustain, strong repeated pluck, role separation and integration into the default articulation pass.
+- [x] Python CI passes 248 tests on Python 3.10 and 3.11, with Ruff clean.
+- [ ] Inspect the latest full-song artifact generated after attack-aware integration; compare actual same-pitch repeat counts and gate durations to the Claude MIDI.
+- [ ] Reject/relax coalescing if the audio A/B proves that real repeated notes are being deleted.
+- [ ] Improve left-hand register/voicing only after the attack-aware MIDI is reviewed; do not shift the entire bass voice by a fixed octave without evidence.
+- [ ] Complete the latest Windows Ensemble package and packaged startup/single-instance smoke test.
+- [ ] Keep PR #8 Draft and unmerged until the actual MIDI and Windows artifact pass acceptance review.
+
+**Important:** the user's reference MIDI is a private benchmark. Do not upload the reference audio or MIDI to the public repository; record only aggregate measurements and reproducible test logic.
