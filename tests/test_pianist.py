@@ -365,8 +365,11 @@ def test_crisp_articulation_releases_same_pitch_before_very_fast_retrigger():
 
     refined = refine_note_articulation(notes, mode="crisp", beat_seconds=0.5)
 
-    assert len(refined) == 2
-    assert refined[0].end <= refined[1].start
+    # The first event would be clipped to a 5 ms gate by the 25 ms release
+    # gap. Discard it and keep the clean, later retrigger.
+    assert len(refined) == 1
+    assert refined[0].pitch == 72
+    assert refined[0].start == 0.03
     assert refined[0].end > refined[0].start
 
 
