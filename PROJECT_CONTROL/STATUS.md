@@ -41,3 +41,16 @@ Historical status snapshots are retained below for traceability.
 - New pianist dynamics pass maps compressed model velocity quantiles independently for RH and LH, then adds restrained metrical accents. This is reference-informed calibration, not yet accepted as an improvement: validate the regenerated MIDI's actual dynamic contour and listening quality before retaining it.
 - The earlier Windows build [run 48791866715](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48791866715) built successfully and passed packaged GUI startup smoke test, but the portable-folder upload was cancelled. Its package is not a release artifact.
 - PR #8 remains open and unmerged. Do not touch the separate NARAKA MIDI MASTER repository.
+
+
+## 2026-12-11 — Ensemble register-fit experiment (validation running)
+
+- Latest source head: `251fb9738030d641cdb51062a733c42f678505d0` on `feature/ai-remake-intelligence`.
+- Added opt-in octave-only register fitting for ensemble output: explicit melody anchors below MIDI 72 may be lifted one octave when the result is within MIDI 88; explicit bass anchors below MIDI 42 may be lifted one octave only when the result enters MIDI 42–64. Pitch class, onset, duration and velocity are preserved. Ambiguous/support notes are not octave-shifted.
+- Crucial compatibility guard: `fit_reference_register` defaults to false. Only the three-model ensemble path enables it; specialist/TransKun-only paths retain their original pitches. Regression tests cover both opt-in behavior and unchanged default behavior.
+- Python CI passed on the exact latest source commit in Python 3.10 and 3.11, including Ruff: [run 48800013367](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800013367).
+- Real MP3 validation on the exact latest commit passed dependency installation and all unit tests; the three-model transcription is running: [run 48800003521](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003521). Do not judge the register experiment until the resulting MIDI and diagnostics are downloaded and compared.
+- Windows build on the exact latest source commit is installing the full model stack: [run 48800003483](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48800003483). Build, packaged GUI smoke test and artifact uploads remain pending.
+- Baseline from the previous candidate (before octave-fit): 705 RH / 305 LH notes, RH median pitch 66, LH median pitch 42, RH/LH median velocity 80/60. Private reference: 445 RH / 448 LH notes, median pitch 73/54, median velocity 78/58. These comparisons motivate register fitting but do not prove that octave correction is musically correct; listening and the new artifact comparison are still required.
+- An earlier test run exposed that global octave fitting broke non-ensemble regression expectations. The option was then made explicitly opt-in and scoped to ensemble output; the latest full Python CI passed after that correction.
+- PR #8 remains unmerged. NARAKA MIDI MASTER remains untouched.
