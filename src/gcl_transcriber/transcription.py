@@ -707,10 +707,13 @@ def _configure_torch_cpu_threads(torch_module, cpu_threads: int | None = None) -
 def _should_run_vocal_separation(
     outputs: list[tuple[str, list[NoteEvidence]]],
 ) -> bool:
-    """Run Demucs only when the full-mix evidence has a weak lead-voice picture.
+    """Use inter-model agreement, not raw upper-register note counts, to gate Demucs.
 
-    This is a conservative resource gate, not a vocal classifier. Strong,
-    corroborated upper-register evidence avoids an unnecessary separation pass.
+    A dense arrangement can make every model appear to contain a strong lead
+    simply because the full mix has many notes between MIDI 55 and 88. What
+    matters is whether those models agree on the same pitch and attack. When
+    the aligned full-mix lead candidates are mostly single-model events, source
+    separation is the next useful experiment.
     """
     required_sources = {"yourmt3", "basic_pitch", "transkun"}
     by_source = {name: notes for name, notes in outputs if name in required_sources}
@@ -718,16 +721,32 @@ def _should_run_vocal_separation(
         # The primary ensemble will fail closed; an optional stem pass cannot
         # repair a missing mandatory backend result.
         return False
-    all_notes = [note for notes in by_source.values() for note in notes]
-    if not all_notes:
+    if not any(by_source.values()):
         return True
-    lead_notes = [note for note in all_notes if 55 <= note.pitch <= 88]
-    lead_ratio = len(lead_notes) / len(all_notes)
-    sources_with_lead = sum(
-        any(55 <= note.pitch <= 88 and note.confidence >= 0.65 for note in notes)
-        for notes in by_source.values()
+
+    primary_outputs = [
+        (name, by_source[name])
+        for name in ("yourmt3", "basic_pitch", "transkun")
+    ]
+    aligned = _ensemble_consensus(primary_outputs)
+    lead_candidates = [
+        note for note in aligned if 55 <= note.pitch <= 88
+    ]
+    if not lead_candidates:
+        return True
+
+    primary_support = [
+        len({
+            contribution.source
+            for contribution in note.provenance
+            if contribution.source in required_sources
+        })
+        for note in lead_candidates
+    ]
+    corroborated_ratio = sum(count >= 2 for count in primary_support) / len(
+        primary_support
     )
-    return lead_ratio < 0.38 or sources_with_lead < 2
+    return corroborated_ratio < 0.52
 
 
 def _ensemble_evidence(
@@ -1423,10 +1442,19 @@ def transcribe_audio(
     _emit_progress(progress_event_callback, "piano_roles", "running", 89, "Phân vai melody, bass, harmony và inner voice")
     arrangement_notes, piano_role_report = assign_piano_roles(arrangement_notes)
     if selected_backend == "ensemble_yourmt3_basic_pitch_transkun":
-        # Preserve the coherent lead and bass paths. Promote only a sparse
-        # source-supported harmony note; weak inner detections remain in the
-        # sidecar evidence rather than crowding the playable piano arrangement.
-        arrangement_notes = select_pianist_core_voices(arrangement_notes)
+        # Preserve the coherent lead and bass paths. If an instrumental stem
+        # contributed evidence, allow two corroborated support tones at a
+        # single onset so the left hand can recover source-backed harmony.
+        has_instrumental_stem = any(
+            contribution.source == "instrumental_support"
+            for note in arrangement_notes
+            for contribution in note.provenance
+        )
+        arrangement_notes = select_pianist_core_voices(
+            arrangement_notes,
+            max_support_notes_per_onset=2 if has_instrumental_stem else 1,
+            onset_tolerance=0.055,
+        )
     _emit_progress(progress_event_callback, "piano_roles", "succeeded", 91, "Phân vai piano hoàn tất")
     _check_cancelled(cancel_event)
     _emit_progress(progress_event_callback, "phrase_analysis", "running", 91, "Tìm câu nhạc và motif lặp")
