@@ -612,7 +612,7 @@ def test_pianist_register_fit_lifts_only_low_role_anchors_by_octave():
     assert fitted[0].velocity == melody[0].velocity
 
 
-def test_pianist_register_fit_lifts_low_bass_without_changing_support_notes():
+def test_pianist_register_fit_iteratively_lifts_low_bass_and_folds_high_bass():
     from gcl_transcriber.pianist import _fit_hand_register
 
     notes = [
@@ -620,12 +620,13 @@ def test_pianist_register_fit_lifts_low_bass_without_changing_support_notes():
         NoteEvidence(45, 0.5, 0.8, role="bass"),
         NoteEvidence(60, 1.0, 1.3, role="harmony"),
         NoteEvidence(25, 1.5, 1.8, role="bass"),
+        NoteEvidence(68, 2.0, 2.3, role="bass"),
     ]
     fitted = _fit_hand_register(
         notes, role="bass", lower_boundary=42, octave_limit=64
     )
 
-    assert [note.pitch for note in fitted] == [49, 45, 60, 25]
+    assert [note.pitch for note in fitted] == [49, 45, 60, 49, 56]
 
 
 
@@ -732,7 +733,7 @@ def test_instrumental_stem_middle_register_support_routes_to_left_hand():
     assert [note.pitch for note in left] == [60]
 
 
-def test_instrumental_support_can_preserve_two_inner_tones_at_one_onset():
+def test_instrumental_support_can_preserve_multiple_inner_tones_at_one_onset():
     from gcl_transcriber.pianist import (
         EvidenceContribution,
         select_pianist_core_voices,
@@ -759,13 +760,14 @@ def test_instrumental_support_can_preserve_two_inner_tones_at_one_onset():
             NoteEvidence(76, 0.0, 0.3, role="melody"),
             NoteEvidence(43, 0.0, 0.4, role="bass"),
             support(60),
+            support(62),
             support(64),
         ],
-        max_support_notes_per_onset=2,
+        max_support_notes_per_onset=3,
         onset_tolerance=0.055,
     )
 
-    assert {note.pitch for note in result} == {43, 60, 64, 76}
+    assert {note.pitch for note in result} == {43, 60, 62, 64, 76}
 
 
 def test_rhythm_gate_recovers_short_but_valid_notes_without_extending_tiny_notes():
@@ -903,3 +905,32 @@ def test_refine_articulation_coalesces_unconfirmed_same_pitch_events():
 
     assert len(result) == 1
     assert result[0].end >= 0.69
+
+
+
+def test_attack_evidence_threshold_is_role_specific(monkeypatch):
+    import gcl_transcriber.pianist as pianist
+
+    def candidate(note, _audio, **_kwargs):
+        return [
+            pianist.RearticulationCandidate(
+                time=0.4, confidence=0.5, harmonic_rise=2.1, spectral_flux=0.5
+            )
+        ]
+
+    monkeypatch.setattr(pianist, "detect_plucked_reattack_candidates", candidate)
+    audio = np.sin(2 * np.pi * 440.0 * np.arange(22050) / 22050).astype(np.float32)
+    melody = [
+        NoteEvidence(69, 0.1, 0.35, role="melody"),
+        NoteEvidence(69, 0.4, 0.7, role="melody"),
+    ]
+    bass = [
+        NoteEvidence(69, 0.1, 0.35, role="bass"),
+        NoteEvidence(69, 0.4, 0.7, role="bass"),
+    ]
+
+    melody_result = pianist._coalesce_unconfirmed_rearticulations(melody, audio)
+    bass_result = pianist._coalesce_unconfirmed_rearticulations(bass, audio)
+
+    assert len(melody_result) == 2
+    assert len(bass_result) == 1
