@@ -590,3 +590,39 @@ def test_arrangement_shapes_left_hand_quieter_than_right_hand():
     right = [note.velocity for note in midi.instruments[0].notes]
     left = [note.velocity for note in midi.instruments[1].notes]
     assert np.median(right) > np.median(left) + 12
+
+
+
+def test_pianist_register_fit_lifts_only_low_role_anchors_by_octave():
+    from gcl_transcriber.pianist import _fit_hand_register
+
+    melody = [
+        NoteEvidence(61, 0.0, 0.2, velocity=77, role="melody"),
+        NoteEvidence(76, 0.3, 0.5, velocity=81, role="melody"),
+        NoteEvidence(60, 0.6, 0.8, role="harmony"),
+        NoteEvidence(90, 0.9, 1.1, role="melody"),
+    ]
+    fitted = _fit_hand_register(
+        melody, role="melody", lower_boundary=72, octave_limit=88
+    )
+
+    assert [note.pitch for note in fitted] == [73, 76, 60, 90]
+    assert fitted[0].start == melody[0].start
+    assert fitted[0].end == melody[0].end
+    assert fitted[0].velocity == melody[0].velocity
+
+
+def test_pianist_register_fit_lifts_low_bass_without_changing_support_notes():
+    from gcl_transcriber.pianist import _fit_hand_register
+
+    notes = [
+        NoteEvidence(37, 0.0, 0.3, role="bass"),
+        NoteEvidence(45, 0.5, 0.8, role="bass"),
+        NoteEvidence(60, 1.0, 1.3, role="harmony"),
+        NoteEvidence(25, 1.5, 1.8, role="bass"),
+    ]
+    fitted = _fit_hand_register(
+        notes, role="bass", lower_boundary=42, octave_limit=64
+    )
+
+    assert [note.pitch for note in fitted] == [49, 57, 60, 25]
