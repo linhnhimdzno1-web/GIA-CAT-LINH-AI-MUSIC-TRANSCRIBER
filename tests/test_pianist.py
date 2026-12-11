@@ -1157,3 +1157,107 @@ def test_articulation_keeps_same_pitch_notes_in_different_piano_roles_independen
     by_role = {note.role: note for note in refined}
     assert by_role["melody"].end == 0.8
     assert by_role["bass"].end == 0.9
+
+
+
+def test_left_hand_rhythm_selector_restores_solo_yourmt3_anchors_and_supported_chord_tones():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        _prepare_rhythm_aware_gates,
+        select_left_hand_rhythm_voicing,
+    )
+
+    def evidence(source, pitch, start, confidence=0.68, salience=0.96):
+        return EvidenceContribution(
+            source, pitch, start, start + 0.14,
+            confidence, salience, 80,
+        )
+
+    notes = []
+    for pitch, start in ((49, 0.0), (56, 0.245), (52, 0.490), (57, 0.735)):
+        notes.append(NoteEvidence(
+            pitch, start, start + 0.12,
+            confidence=0.602, salience=0.96,
+            provenance=(evidence("yourmt3", pitch, start),),
+        ))
+
+    # A supported fifth can join the same left-hand attack.
+    notes.append(NoteEvidence(
+        56, 0.0, 0.14, confidence=0.65, salience=0.72,
+        provenance=(
+            evidence("yourmt3", 56, 0.0),
+            evidence("transkun", 56, 0.0),
+        ),
+    ))
+    # A dissonant neighbour is not promoted just because it has two votes.
+    notes.append(NoteEvidence(
+        50, 0.0, 0.14, confidence=0.90, salience=0.90,
+        provenance=(
+            evidence("yourmt3", 50, 0.0),
+            evidence("transkun", 50, 0.0),
+        ),
+    ))
+    # A single Basic Pitch full-mix event is not a trusted bass anchor.
+    notes.append(NoteEvidence(
+        54, 0.245, 0.38, confidence=0.92, salience=0.92,
+        provenance=(evidence("basic_pitch", 54, 0.245, 0.92, 0.92),),
+    ))
+    # A source event already selected as RH must not be duplicated as LH.
+    notes.append(NoteEvidence(
+        61, 0.490, 0.63, confidence=0.90, salience=0.90,
+        provenance=(evidence("yourmt3", 61, 0.490),),
+    ))
+    right = [NoteEvidence(61, 0.490, 0.63, role="melody")]
+
+    beat = 60.0 / 123.0
+    left = select_left_hand_rhythm_voicing(
+        notes,
+        right_hand_notes=right,
+        beat_seconds=beat,
+    )
+
+    assert [(note.pitch, round(note.start, 3)) for note in left] == [
+        (49, 0.0),
+        (56, 0.0),
+        (56, 0.245),
+        (52, 0.49),
+        (57, 0.735),
+    ]
+    assert all(note.role == "bass" for note in left)
+
+    gated = _prepare_rhythm_aware_gates(left, beat_seconds=beat)
+    first_onset = [note for note in gated if note.start == 0.0]
+    assert len(first_onset) == 2
+    assert all(0.22 <= note.end <= 0.24 for note in first_onset)
+
+
+def test_left_hand_rhythm_selector_coalesces_too_close_transient_groups():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        select_left_hand_rhythm_voicing,
+    )
+
+    def note(pitch, start, confidence):
+        evidence = EvidenceContribution(
+            "yourmt3", pitch, start, start + 0.12, 0.68, 0.96, 80,
+        )
+        return NoteEvidence(
+            pitch, start, start + 0.12,
+            confidence=confidence, salience=0.96,
+            provenance=(evidence,),
+        )
+
+    selected = select_left_hand_rhythm_voicing(
+        [
+            note(49, 0.0, 0.62),
+            note(52, 0.08, 0.78),
+            note(56, 0.245, 0.62),
+        ],
+        beat_seconds=60.0 / 123.0,
+    )
+
+    assert len([item for item in selected if item.start < 0.18]) == 1
+    assert all(
+        right.start - left.start >= (60.0 / 123.0) * 0.37
+        for left, right in zip(selected, selected[1:])
+    )
