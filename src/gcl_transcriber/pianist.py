@@ -303,11 +303,29 @@ def select_melodic_line(
     if onset_tolerance < 0:
         raise ValueError("onset_tolerance must not be negative")
 
+    # When a separated vocal stem is available, do not force every full-mix
+    # upper-register event into the melody. Prefer explicit vocal evidence or
+    # agreement from at least two independent primary models. This creates
+    # genuine rests in the lead instead of turning every accompaniment attack
+    # into another melody note.
+    primary_sources = {"yourmt3", "basic_pitch", "transkun"}
+    vocal_guided = any(
+        any(item.source == "vocal_lead" for item in note.provenance)
+        for note in notes
+    )
     candidates = sorted(
         (
             note for note in notes
             if minimum_pitch <= note.pitch <= maximum_pitch
             and note.end > note.start
+            and (
+                not vocal_guided
+                or any(item.source == "vocal_lead" for item in note.provenance)
+                or len({
+                    item.source for item in note.provenance
+                    if item.source in primary_sources
+                }) >= 2
+            )
         ),
         key=lambda note: (note.start, note.pitch),
     )
@@ -394,14 +412,34 @@ def select_bass_line(
     notes: Sequence[NoteEvidence],
     *,
     minimum_pitch: int = 28,
-    maximum_pitch: int = 55,
+    maximum_pitch: int = 64,
     onset_tolerance: float = 0.11,
 ) -> list[NoteEvidence]:
-    """Choose a coherent low-register bass path without deleting other notes."""
+    """Choose a coherent left-hand foundation, including the middle-C overlap.
+
+    A pianist's left hand is not restricted to sub-C3 pitches. When an
+    instrumental stem exists, use it to reject lone full-mix bass leaks and
+    retain notes supported by the accompaniment stem or multiple primary
+    models.
+    """
+    primary_sources = {"yourmt3", "basic_pitch", "transkun"}
+    instrumental_guided = any(
+        any(item.source == "instrumental_support" for item in note.provenance)
+        for note in notes
+    )
     candidates = sorted(
         (
             note for note in notes
-            if minimum_pitch <= note.pitch <= maximum_pitch and note.end > note.start
+            if minimum_pitch <= note.pitch <= maximum_pitch
+            and note.end > note.start
+            and (
+                not instrumental_guided
+                or any(item.source == "instrumental_support" for item in note.provenance)
+                or len({
+                    item.source for item in note.provenance
+                    if item.source in primary_sources
+                }) >= 2
+            )
         ),
         key=lambda note: (note.start, note.pitch),
     )
@@ -498,7 +536,7 @@ def select_pianist_core_voices(
     notes: Sequence[NoteEvidence],
     *,
     max_support_notes_per_onset: int = 1,
-    onset_tolerance: float = 0.09,
+    onset_tolerance: float = 0.055,
     min_support_models: int = 2,
     min_confidence: float = 0.70,
     min_salience: float = 0.45,
@@ -541,8 +579,17 @@ def select_pianist_core_voices(
             for contribution in note.provenance
             if contribution.source in primary_sources
         }
+        instrument_stem_support = (
+            "instrumental_support" in {
+                contribution.source for contribution in note.provenance
+            }
+            and bool(agreeing_models)
+        )
         if (
-            len(agreeing_models) >= min_support_models
+            (
+                len(agreeing_models) >= min_support_models
+                or instrument_stem_support
+            )
             and note.confidence >= min_confidence
             and note.salience >= min_salience
         ):
@@ -627,9 +674,12 @@ def _prepare_rhythm_aware_gates(
                 continue
             spacing = next_start - note.start
             cap = beat_seconds * (0.95 if role == "melody" else 1.20)
-            target = min(cap, spacing * 0.88)
+            target = min(cap, spacing * 0.90)
             current = note.end - note.start
-            if current < target * 0.72 and target > current:
+            # Do not lengthen tiny source events: they may be real ornaments
+            # or short staccato notes. Recover only notes whose model gate is
+            # materially shorter than the next attack interval.
+            if 0.055 <= current < target * 0.90 and target > current:
                 key = (note.pitch, note.start, note.end)
                 replacements[key] = replace(note, end=note.start + target)
 
@@ -1011,6 +1061,14 @@ def assign_two_hand_parts(
             right.append(note)
             continue
         if note.role == "bass":
+            left.append(note)
+            continue
+
+        note_sources = {item.source for item in note.provenance}
+        # A note found on the separated accompaniment stem is left-hand
+        # material in the practical piano register through E4. Do not let a
+        # nearby vocal lead pull it into the right-hand melody lane.
+        if "instrumental_support" in note_sources and note.pitch <= 64:
             left.append(note)
             continue
 
