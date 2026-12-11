@@ -510,3 +510,46 @@ def test_melodic_line_still_groups_chordal_onset_spread():
     melody = select_melodic_line(notes, onset_tolerance=0.085)
 
     assert [note.pitch for note in melody] == [72, 74]
+
+
+def test_unanchored_middle_register_support_prefers_balanced_hand_centers():
+    from gcl_transcriber.pianist import assign_two_hand_parts
+
+    right, left = assign_two_hand_parts([
+        NoteEvidence(62, 0.0, 0.25, role="harmony"),
+        NoteEvidence(67, 0.5, 0.75, role="harmony"),
+    ])
+
+    assert [note.pitch for note in left] == [62]
+    assert [note.pitch for note in right] == [67]
+
+
+def test_rhythm_aware_gate_recovers_short_melody_note_without_crossing_next_attack():
+    from gcl_transcriber.pianist import _prepare_rhythm_aware_gates
+
+    notes = [
+        NoteEvidence(72, 0.0, 0.10, confidence=0.9, role="melody"),
+        NoteEvidence(74, 0.50, 0.60, confidence=0.9, role="melody"),
+    ]
+
+    prepared = _prepare_rhythm_aware_gates(notes, beat_seconds=0.5)
+
+    assert prepared[0].end > 0.35
+    assert prepared[0].end < notes[1].start
+    assert prepared[1].end == notes[1].end
+
+
+def test_rhythm_aware_gate_preserves_fast_attacks_and_ignores_unlabelled_notes():
+    from gcl_transcriber.pianist import _prepare_rhythm_aware_gates
+
+    notes = [
+        NoteEvidence(72, 0.0, 0.035, confidence=0.9, role="melody"),
+        NoteEvidence(74, 0.125, 0.16, confidence=0.9, role="melody"),
+        NoteEvidence(60, 0.0, 0.035, confidence=0.9, role="unknown"),
+        NoteEvidence(62, 0.125, 0.16, confidence=0.9, role="unknown"),
+    ]
+
+    prepared = _prepare_rhythm_aware_gates(notes, beat_seconds=0.5)
+
+    assert prepared[0].end < 0.12
+    assert prepared[2].end == notes[2].end
