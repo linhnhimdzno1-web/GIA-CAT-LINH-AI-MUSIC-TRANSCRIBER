@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pretty_midi
 from PySide6.QtCore import (
+    QAbstractItemView,
     QLockFile,
     QObject,
     QPointF,
@@ -42,6 +43,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStatusBar,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
     QVBoxLayout,
     QWidget,
 )
@@ -52,7 +56,12 @@ from .hardware import detect_hardware
 from .midi import save_midi_verified
 from .playback import WindowsMciPlayer
 from .project import open_project, save_project
-from .transcription import TranscriptionCancelled, TranscriptionResult, transcribe_audio
+from .transcription import (
+    TranscriptionCancelled,
+    TranscriptionProgress,
+    TranscriptionResult,
+    transcribe_audio,
+)
 
 APP_BG = "#08111f"
 PANEL = "#101d2e"
@@ -73,7 +82,7 @@ class _TranscriptionWorker(QObject):
     finished = Signal(object)
     failed = Signal(str)
     cancelled = Signal()
-    progress = Signal(str, str)
+    progress = Signal(object)
 
     def __init__(
         self,
@@ -548,6 +557,9 @@ class StudioWindow(QMainWindow):
         self._worker: _TranscriptionWorker | None = None
         self._cancel_event: threading.Event | None = None
         self._close_after_cancel = False
+        self._progress_value = 0
+        self._active_progress_stage: str | None = None
+        self._progress_stage_rows: dict[str, int] = {}
         self._player: _StudioMciPlayer | None = None
         self._wave_threads: list[_WaveformWorker] = []
         self._transport_timer = QTimer(self)
@@ -598,8 +610,91 @@ class StudioWindow(QMainWindow):
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.progress.setTextVisible(True)
-        self.progress.setFormat("Sẵn sàng phân tích")
+        self.progress.setFormat("0% • Sẵn sàng phân tích")
         outer.addWidget(self.progress)
+
+        process_panel = QFrame()
+        process_panel.setObjectName("report")
+        process_layout = QVBoxLayout(process_panel)
+        process_layout.setContentsMargins(9, 7, 9, 7)
+        process_header = QHBoxLayout()
+        process_header.addWidget(self._section_label("BÁO CÁO TIẾN TRÌNH THỰC TẾ"))
+        self.progress_detail_label = QLabel("Chưa bắt đầu phân tích.")
+        self.progress_detail_label.setObjectName("timelineText")
+        self.progress_detail_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        process_header.addWidget(self.progress_detail_label, 1)
+        process_layout.addLayout(process_header)
+
+        self.progress_table = QTableWidget()
+        self.progress_table.setObjectName("progressTable")
+        self.progress_table.setColumnCount(4)
+        self.progress_table.setHorizontalHeaderLabels(
+            ["Công đoạn", "Trạng thái", "Tiến độ", "Chi tiết thực tế"]
+        )
+        self.progress_table.setRowCount(19)
+        self.progress_table.verticalHeader().setVisible(False)
+        self.progress_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.progress_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.progress_table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.progress_table.setAlternatingRowColors(True)
+        self.progress_table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.progress_table.verticalHeader().setDefaultSectionSize(22)
+        self.progress_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.progress_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.progress_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.progress_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.progress_table.setMinimumHeight(150)
+        self.progress_table.setMaximumHeight(190)
+        self._progress_stage_rows = {
+            key: index for index, (key, _title) in enumerate((
+                ("audio_decode", "Giải mã & chuẩn hóa audio"),
+                ("rhythm_analysis", "Phân tích nhịp / phách"),
+                ("yourmt3", "YourMT3+"),
+                ("basic_pitch", "Basic Pitch"),
+                ("transkun", "TransKun V2"),
+                ("vocal_separation", "Tách vocal bổ trợ (Demucs)"),
+                ("vocal_lead", "Phân tích stem vocal"),
+                ("instrumental_support", "Phân tích stem nhạc nền"),
+                ("fusion", "Hợp nhất bằng chứng 3 mô hình"),
+                ("note_reduction", "Lọc nốt / giảm nhiễu"),
+                ("rhythm_alignment", "Căn chỉnh nhịp"),
+                ("music_theory", "Phân tích nhạc lý / hợp âm"),
+                ("vocal_guidance", "Vocal Intelligence"),
+                ("piano_roles", "Phân vai hai tay piano"),
+                ("phrase_analysis", "Phân tích câu nhạc / motif"),
+                ("section_analysis", "Phân tích cấu trúc bài"),
+                ("voice_leading", "Kiểm tra chuyển động bè"),
+                ("piano_arrangement", "Chuyển thể Piano Intelligence"),
+                ("midi_validation", "Ghi & xác minh MIDI"),
+            ))
+        }
+        for key, row in self._progress_stage_rows.items():
+            title = dict((
+                ("audio_decode", "Giải mã & chuẩn hóa audio"),
+                ("rhythm_analysis", "Phân tích nhịp / phách"),
+                ("yourmt3", "YourMT3+"),
+                ("basic_pitch", "Basic Pitch"),
+                ("transkun", "TransKun V2"),
+                ("vocal_separation", "Tách vocal bổ trợ (Demucs)"),
+                ("vocal_lead", "Phân tích stem vocal"),
+                ("instrumental_support", "Phân tích stem nhạc nền"),
+                ("fusion", "Hợp nhất bằng chứng 3 mô hình"),
+                ("note_reduction", "Lọc nốt / giảm nhiễu"),
+                ("rhythm_alignment", "Căn chỉnh nhịp"),
+                ("music_theory", "Phân tích nhạc lý / hợp âm"),
+                ("vocal_guidance", "Vocal Intelligence"),
+                ("piano_roles", "Phân vai hai tay piano"),
+                ("phrase_analysis", "Phân tích câu nhạc / motif"),
+                ("section_analysis", "Phân tích cấu trúc bài"),
+                ("voice_leading", "Kiểm tra chuyển động bè"),
+                ("piano_arrangement", "Chuyển thể Piano Intelligence"),
+                ("midi_validation", "Ghi & xác minh MIDI"),
+            ))[key]
+            values = (title, "Chờ", "—", "Chưa đến lượt")
+            for column, value in enumerate(values):
+                self.progress_table.setItem(row, column, QTableWidgetItem(value))
+        process_layout.addWidget(self.progress_table)
+        outer.addWidget(process_panel)
 
         split = QSplitter(Qt.Orientation.Horizontal)
         left = self._panel("COLLABORATIVE AI ENSEMBLE")
@@ -825,12 +920,28 @@ class StudioWindow(QMainWindow):
         output = self.audio_path.with_name(self.audio_path.stem + "_GiaCatLinh.mid")
         self.analyze_button.setEnabled(False)
         self.open_button.setEnabled(False)
+        self.result = None
+        self.midi_path = None
+        self.midi = None
+        self.piano_roll.set_midi(None)
+        self._refresh_track_selector()
+        self._set_metric(self.tempo_value, "— BPM")
+        self._set_metric(self.duration_value, "—")
+        self._set_metric(self.note_value, "—")
+        self.report_label.setText(
+            "Đang xử lý lượt mới. MIDI cũ trên ổ đĩa không được xem là kết quả của lượt này."
+        )
         for label in self.model_status_labels.values():
             label.setText(label.text().splitlines()[0] + "\nĐang chờ")
             label.setStyleSheet("")
-        self.progress.setRange(0, 0)
-        self.progress.setFormat("Ba mô hình đang phân tích tuần tự…")
-        self.statusBar().showMessage("Đang chạy YourMT3+, Basic Pitch và TransKun V2…")
+        self._progress_value = 0
+        self._active_progress_stage = None
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setFormat("0% • Đang khởi động pipeline")
+        self.progress_detail_label.setText("Đang chuẩn bị các công đoạn.")
+        self._reset_progress_table()
+        self.statusBar().showMessage("Bắt đầu phân tích: giải mã audio → 3 mô hình → hợp nhất → piano → MIDI.")
         self._cancel_event = threading.Event()
         self._thread = QThread(self)
         self._worker = _TranscriptionWorker(
@@ -838,7 +949,7 @@ class StudioWindow(QMainWindow):
         )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
-        self._worker.progress.connect(self._update_model_status)
+        self._worker.progress.connect(self._update_analysis_progress)
         self._worker.finished.connect(self._analysis_finished)
         self._worker.failed.connect(self._analysis_failed)
         self._worker.cancelled.connect(self._analysis_cancelled)
@@ -850,20 +961,91 @@ class StudioWindow(QMainWindow):
         self._thread.finished.connect(self._clear_worker)
         self._thread.start()
 
-    def _update_model_status(self, model: str, state: str) -> None:
-        labels = {
-            "running": ("Đang phân tích", TEAL),
-            "succeeded": ("Hoàn tất ✓", "#74d69a"),
-            "cached": ("Khôi phục kết quả đã lưu ✓", "#74d69a"),
-            "failed": ("Thất bại ✕", "#f07878"),
+    def _reset_progress_table(self) -> None:
+        titles = {
+            "audio_decode": "Giải mã & chuẩn hóa audio",
+            "rhythm_analysis": "Phân tích nhịp / phách",
+            "yourmt3": "YourMT3+",
+            "basic_pitch": "Basic Pitch",
+            "transkun": "TransKun V2",
+            "vocal_separation": "Tách vocal bổ trợ (Demucs)",
+            "vocal_lead": "Phân tích stem vocal",
+            "instrumental_support": "Phân tích stem nhạc nền",
+            "fusion": "Hợp nhất bằng chứng 3 mô hình",
+            "note_reduction": "Lọc nốt / giảm nhiễu",
+            "rhythm_alignment": "Căn chỉnh nhịp",
+            "music_theory": "Phân tích nhạc lý / hợp âm",
+            "vocal_guidance": "Vocal Intelligence",
+            "piano_roles": "Phân vai hai tay piano",
+            "phrase_analysis": "Phân tích câu nhạc / motif",
+            "section_analysis": "Phân tích cấu trúc bài",
+            "voice_leading": "Kiểm tra chuyển động bè",
+            "piano_arrangement": "Chuyển thể Piano Intelligence",
+            "midi_validation": "Ghi & xác minh MIDI",
         }
-        label = self.model_status_labels.get(model)
-        if label is not None and state in labels:
-            message, color = labels[state]
-            if model == "yourmt3" and state == "running":
-                message = "Đang tải / nạp checkpoint (lần đầu có thể lâu)"
-            label.setText(label.text().splitlines()[0] + "\n" + message)
-            label.setStyleSheet(f"color:{color};")
+        for key, row in self._progress_stage_rows.items():
+            values = (titles[key], "Chờ", "—", "Chưa đến lượt")
+            for column, value in enumerate(values):
+                item = self.progress_table.item(row, column)
+                if item is None:
+                    item = QTableWidgetItem()
+                    self.progress_table.setItem(row, column, item)
+                item.setText(value)
+
+    def _update_analysis_progress(self, event: TranscriptionProgress) -> None:
+        row = self._progress_stage_rows.get(event.stage)
+        state_labels = {
+            "running": "Đang chạy",
+            "succeeded": "Hoàn tất ✓",
+            "cached": "Dùng cache ✓",
+            "failed": "Thất bại ✕",
+            "skipped": "Bỏ qua",
+        }
+        if row is not None:
+            self.progress_table.item(row, 1).setText(state_labels.get(event.state, event.state))
+            chunk_text = (
+                f"{event.current}/{event.total}"
+                if event.current is not None and event.total is not None
+                else f"{event.percent}%"
+            )
+            self.progress_table.item(row, 2).setText(chunk_text)
+            self.progress_table.item(row, 3).setText(event.detail or "—")
+            self.progress_table.scrollToItem(self.progress_table.item(row, 0))
+
+        if event.state == "running":
+            self._active_progress_stage = event.stage
+        if event.percent >= self._progress_value:
+            self._progress_value = event.percent
+            self.progress.setValue(self._progress_value)
+        self.progress.setFormat(f"{self._progress_value}% • {event.detail or event.stage}")
+        self.progress_detail_label.setText(
+            f"{self._progress_value}%  |  {event.detail or event.stage}"
+        )
+        self.statusBar().showMessage(
+            f"{event.percent}% — {event.detail or event.stage}"
+        )
+
+        model_label = self.model_status_labels.get(event.model or event.stage)
+        if model_label is not None:
+            if event.state == "running":
+                message = (
+                    f"Đang xử lý đoạn {event.current}/{event.total}"
+                    if event.current is not None and event.total is not None
+                    else "Đang khởi chạy"
+                )
+                if event.model == "yourmt3" and event.current is None:
+                    message = "Đang tải / nạp checkpoint nếu cần"
+                color = TEAL
+            elif event.state == "succeeded":
+                message, color = "Hoàn tất ✓", "#74d69a"
+            elif event.state == "cached":
+                message, color = "Khôi phục cache ✓", "#74d69a"
+            elif event.state == "failed":
+                message, color = "Thất bại ✕", "#f07878"
+            else:
+                message, color = "Bỏ qua", MUTED
+            model_label.setText(model_label.text().splitlines()[0] + "\n" + message)
+            model_label.setStyleSheet(f"color:{color};")
 
     def cancel_analysis(self) -> None:
         if self._cancel_event is None or self._thread is None:
@@ -881,8 +1063,15 @@ class StudioWindow(QMainWindow):
                 label.setText(label.text().splitlines()[0] + "\nĐã hủy")
                 label.setStyleSheet(f"color:{MUTED};")
         self.progress.setRange(0, 100)
-        self.progress.setValue(0)
-        self.progress.setFormat("Đã hủy • Có thể tiếp tục mà không chạy lại mô hình đã hoàn tất")
+        self.progress.setValue(self._progress_value)
+        self.progress.setFormat(f"Đã hủy tại {self._progress_value}% • Cache đã hoàn tất được giữ lại")
+        self.progress_detail_label.setText(
+            f"Đã dừng an toàn tại {self._progress_value}%. Có thể tiếp tục từ cache mô hình đã hoàn tất."
+        )
+        if self._active_progress_stage in self._progress_stage_rows:
+            row = self._progress_stage_rows[self._active_progress_stage]
+            self.progress_table.item(row, 1).setText("Đã hủy")
+            self.progress_table.item(row, 3).setText("Người dùng yêu cầu dừng.")
         self.statusBar().showMessage(
             "Đã dừng an toàn. Các mô hình đã hoàn tất sẽ được khôi phục từ cache lần sau."
         )
@@ -903,9 +1092,13 @@ class StudioWindow(QMainWindow):
         self.midi_path = result.midi_path
         self._load_midi(result.midi_path)
         self.progress.setRange(0, 100)
+        self._progress_value = 100
         self.progress.setValue(100)
-        self.progress.setFormat("Phân tích hoàn tất • Đã xác minh MIDI")
-        self.statusBar().showMessage("Hoàn tất phân tích ensemble.")
+        self.progress.setFormat("100% • Phân tích hoàn tất • Đã xác minh MIDI")
+        self.progress_detail_label.setText(
+            f"Hoàn tất. Đã xác minh {result.exported_notes:,} nốt MIDI từ {result.backend}."
+        )
+        self.statusBar().showMessage("100% — Hoàn tất phân tích ensemble; MIDI đã được xác minh.")
         theory_lines = []
         if result.rhythm is not None:
             rhythm = result.rhythm
@@ -1049,9 +1242,14 @@ class StudioWindow(QMainWindow):
 
     def _analysis_failed(self, message: str) -> None:
         self.progress.setRange(0, 100)
-        self.progress.setValue(0)
-        self.progress.setFormat("Phân tích thất bại • Không xuất bản kết quả một phần")
-        self.statusBar().showMessage("Ensemble thất bại.")
+        self.progress.setValue(self._progress_value)
+        self.progress.setFormat(f"Thất bại tại {self._progress_value}% • Không xuất bản kết quả một phần")
+        self.progress_detail_label.setText("Thất bại: " + message)
+        if self._active_progress_stage in self._progress_stage_rows:
+            row = self._progress_stage_rows[self._active_progress_stage]
+            self.progress_table.item(row, 1).setText("Thất bại ✕")
+            self.progress_table.item(row, 3).setText(message)
+        self.statusBar().showMessage("Pipeline thất bại; xem công đoạn và chi tiết lỗi trong bảng.")
         QMessageBox.critical(self, "Không thể hoàn tất phân tích", message)
 
     def _load_midi(self, path: Path) -> None:
