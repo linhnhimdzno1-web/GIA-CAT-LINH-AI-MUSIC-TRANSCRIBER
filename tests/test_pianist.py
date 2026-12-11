@@ -967,7 +967,11 @@ def test_basic_pitch_full_mix_and_its_stems_count_as_one_model_family():
 
 
 def test_independent_primary_models_are_counted_separately():
-    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence, _independent_model_families
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        NoteEvidence,
+        _independent_model_families,
+    )
 
     note = NoteEvidence(
         60, 0.0, 0.3,
