@@ -288,3 +288,19 @@ The first Demucs-enabled result improved balance relative to the previous GCL ou
 - Python CI and full MP3 benchmark must pass on the exact role-aware branch head. Inspect both the exported MIDI and `.analysis.json`; compare note counts, gates, source-attack gaps, hand balance, phrase contour and stem provenance with the supplied private Claude benchmark.
 - Windows build must be generated from this exact source head and pass packaged GUI startup and single-instance checks.
 - Only after those checks should the validated commit be fast-forwarded into the PR #8 feature branch. Do not merge PR #8 into `development` or call the app release-ready solely from CI success.
+
+
+## Phase 2A — Source-faithful phrase coverage (priority from 2026-12-12)
+
+The MP3 is the authority for musical content. Claude is a style/playability comparator only; its omission of vocal phrases must not be reproduced.
+
+- [ ] Build source phrase intervals from vocal activity and source-audio segmentation, including intro/outro and instrumental responses.
+- [ ] Align lead-note events to those source intervals and report phrase coverage as complete / partial / uncertain / missing.
+- [ ] Detect clear source-vocal phrases with no corresponding MIDI lead activity; surface them as omissions instead of silently accepting a sparse MIDI.
+- [ ] When pitch evidence is uncertain, use contour continuity, key/chord context and neighboring phrases to suggest conservative inferred notes; retain confidence/provenance labels.
+- [ ] Preserve source-derived melody independently of chord inference and piano hand assignment.
+- [ ] Arrange the preserved content into playable RH/LH piano parts only after source coverage is measured.
+- [ ] Compare Claude over overlapping source sections for articulation, phrasing, dynamics and playability; never copy its omissions or note sequence.
+- [ ] Add regression tests in which a candidate MIDI omits a known source phrase and verify that the coverage report flags it.
+- [ ] Release gate: no detected source phrase may disappear without an explicit uncertainty/missing warning.
+
