@@ -1141,3 +1141,19 @@ def test_ensemble_role_assignment_does_not_promote_weak_single_model_bass_leaks(
 
     assert roles[(36, 0.0)] != "bass"
     assert roles[(43, 0.5)] == "bass"
+
+
+
+def test_articulation_keeps_same_pitch_notes_in_different_piano_roles_independent():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    notes = [
+        NoteEvidence(60, 0.0, 0.8, confidence=0.9, role="melody"),
+        NoteEvidence(60, 0.5, 0.9, confidence=0.9, role="bass"),
+    ]
+
+    refined = refine_note_articulation(notes, mode="crisp", beat_seconds=0.5)
+
+    by_role = {note.role: note for note in refined}
+    assert by_role["melody"].end == 0.8
+    assert by_role["bass"].end == 0.9
