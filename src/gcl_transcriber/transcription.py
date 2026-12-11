@@ -1091,6 +1091,8 @@ def _stabilize_note_onsets(
                 confidence=note.confidence,
                 velocity=note.velocity,
                 salience=note.salience,
+                provenance=note.provenance,
+                role=note.role,
             ))
         else:
             stabilized.append(note)
