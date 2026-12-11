@@ -852,13 +852,14 @@ def _ensemble_evidence(
             if log_path is not None:
                 detail += f" (log: {log_path})"
             failures.append(detail)
+            failure_detail = detail
         finally:
             _release_ensemble_model_memory(name)
             final_percent = range_end if model_status in ("succeeded", "cached") else range_start
             final_detail = {
                 "succeeded": f"{model_titles[name]} hoàn tất",
                 "cached": f"{model_titles[name]} khôi phục từ cache",
-                "failed": f"{model_titles[name]} thất bại",
+                "failed": failure_detail or f"{model_titles[name]} thất bại",
             }[model_status]
             _emit_progress(
                 progress_callback, name, model_status, final_percent,
@@ -961,8 +962,10 @@ def _ensemble_evidence(
             f"Không hoàn tất được tách vocal bổ trợ; tiếp tục bằng full mix: "
             f"{type(exc).__name__}: {exc}"
         )
-        if progress_callback is not None:
-            progress_callback("vocal_separation", "skipped")
+        _emit_progress(
+            progress_callback, "vocal_separation", "skipped", 78,
+            "Bỏ qua tách vocal bổ trợ do lỗi: " + f"{type(exc).__name__}: {exc}",
+        )
 
     completed = {name for name, _ in outputs}
     required = {"yourmt3", "basic_pitch", "transkun"}
@@ -1242,7 +1245,7 @@ def transcribe_audio(
     level: str = "balanced",
     use_chords: bool = False,
     backend: str = "ensemble",
-    progress_callback: Callable[[str, str], None] | None = None,
+    progress_callback: Callable[[TranscriptionProgress], None] | None = None,
     cancel_event: threading.Event | None = None,
 ) -> TranscriptionResult:
     """Analyze local audio and write a verified editable piano MIDI."""
