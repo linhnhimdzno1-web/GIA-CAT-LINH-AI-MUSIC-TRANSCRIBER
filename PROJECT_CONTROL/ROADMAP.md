@@ -304,3 +304,13 @@ The MP3 is the authority for musical content. Claude is a style/playability comp
 - [ ] Add regression tests in which a candidate MIDI omits a known source phrase and verify that the coverage report flags it.
 - [ ] Release gate: no detected source phrase may disappear without an explicit uncertainty/missing warning.
 
+
+
+## Phase 2A implementation note — coarse source activity coverage
+
+- [x] Add a conservative sliding-window RMS activity coverage diagnostic against exported MIDI note activity.
+- [x] Include the diagnostic in the real-audio benchmark JSON and add synthetic regression tests.
+- [ ] Validate on the full original MP3 and inspect uncovered intervals. This diagnostic is only a coarse audio-activity omission alarm, not a vocal/phrase recognizer.
+- [ ] Upgrade to source-vocal phrase intervals and align melodic contours before claiming phrase-level completeness.
+- [ ] Keep inferred note recovery opt-in and provenance-labelled; never auto-fill all uncovered windows.
+
