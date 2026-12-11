@@ -22,9 +22,10 @@ def test_vocal_evidence_retention_reports_uncovered_phrase_and_octave_match():
     ]
     midi = pretty_midi.PrettyMIDI()
     melody = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    # pretty_midi.Note positional order is velocity, pitch, start, end.
     melody.notes.extend([
-        pretty_midi.Note(80, 75, 0.11, 0.36),
-        pretty_midi.Note(82, 74, 0.49, 0.76),
+        pretty_midi.Note(75, 72, 0.11, 0.36),
+        pretty_midi.Note(74, 74, 0.49, 0.76),
     ])
     midi.instruments.append(melody)
 
@@ -56,7 +57,7 @@ def test_vocal_evidence_retention_requires_one_to_one_matches():
     ]
     midi = pretty_midi.PrettyMIDI()
     melody = pretty_midi.Instrument(program=0, name="Melody")
-    melody.notes.append(pretty_midi.Note(72, 80, 0.11, 0.36))
+    melody.notes.append(pretty_midi.Note(80, 72, 0.11, 0.36))
     midi.instruments.append(melody)
 
     report = summarize_vocal_evidence_retention(evidence, midi)
