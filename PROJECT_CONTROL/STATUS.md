@@ -99,3 +99,37 @@ The user confirmed that the uploaded `Du_Thien_Te_Piano_hoanthien(1).mid` is the
 - [ ] Listen to paired excerpts before calling the change a musical improvement.
 - [ ] Build the Windows Ensemble package from the validated source head.
 - Keep PR #8 Draft/unmerged until these gates pass. NARAKA MIDI MASTER remains untouched.
+
+
+## 2026-12-11 — Claude benchmark and attack-aware articulation
+
+### Private benchmark comparison (metrics only; reference file stays private)
+
+The user supplied a Claude-generated Dữ thiên tề piano MIDI. The exact MIDI remains outside the public repository.
+
+- Claude: 445 RH / 448 LH notes; median gate 269 ms / 245 ms; pitch median 73 / 54; RH/LH rapid same-pitch repeats (gap 0–120 ms): 85 / 1.
+- GCL stem-aware output before attack-aware coalescing (real-audio run 48810551653, artifact 16535903269): 579 RH / 521 LH; median gate 144 ms / 129 ms; pitch median 74 / 47; rapid same-pitch repeats: 149 / 233.
+- Compared with the earlier GCL candidate (708 RH / 288 LH), Demucs evidence and stem-aware routing improved the two-hand balance. It did not yet solve fragmented/rapid same-pitch notes or low left-hand register.
+- The stem-aware artifact confirms the three primary models ran on the full mix and both Demucs-derived streams contributed notes: vocal_lead 606, instrumental_support 1047. These are raw evidence counts, not final piano-note counts.
+
+### Attack-aware same-pitch fragment correction (current code)
+
+- Added `_coalesce_unconfirmed_rearticulations` to merge adjacent same-pitch fragments only when a pitch-harmonic energy rise and broadband spectral-flux peak do not support a fresh attack.
+- A fresh attack is retained as a separate MIDI note. Events without audio evidence are not merged when no audio is provided.
+- The attack detector now adapts its initial-attack baseline window to the requested minimum re-attack spacing. This avoids including a 60–120 ms re-attack in the initial peak sample.
+- Integrated the coalescer into the existing audio-aware articulation pass. It preserves role boundaries and model provenance.
+- Added regression tests for smooth sustain (merge), fresh re-attack (preserve), different piano roles (do not merge), and the integrated articulation path.
+- Exact current code commit at this checkpoint: `28ba1dedc869c6b7bf3295e9c9edf5522f7f5d70`; Python CI passed 248 tests on Python 3.10 and 3.11, with Ruff clean.
+- New real-audio run 114 on the same source is still processing; no claim is made that the new coalescer improves the song until its reopened MIDI is inspected.
+- Current PR head includes the Windows build verification step for the new articulation module. Windows package smoke test and latest real-audio result remain pending.
+
+### Next acceptance decision
+
+Check the new artifact against the private Claude benchmark for:
+1. rapid same-pitch repeats in each hand;
+2. actual gate-duration distribution and minimum note duration;
+3. RH/LH counts and pitch distributions;
+4. phrase continuity and false-attack preservation;
+5. no extra third track and round-trip MIDI consistency.
+
+Do not accept the experiment merely because test coverage or model count increased. Keep PR #8 Draft/unmerged until the new MIDI and latest Windows package have been inspected. NARAKA MIDI MASTER remains untouched.
