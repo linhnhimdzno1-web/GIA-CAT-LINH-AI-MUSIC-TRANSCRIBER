@@ -1447,7 +1447,12 @@ def transcribe_audio(
         # fused evidence ledger. Requiring two model votes for every bass note
         # previously discarded strong solo YourMT3 anchors and left only one
         # note per sparse onset group.
-        all_tagged_evidence = arrangement_notes
+        # The reduced arrangement is useful for the lead, but it discards
+        # many valid accompaniment attacks before the left-hand selector sees
+        # them. Let the LH engine inspect the full fused ledger instead; its
+        # model-family gate, rhythmic spacing and consonant-tone filter decide
+        # which source-backed bass events belong in the piano part.
+        all_tagged_evidence = raw_notes
         core_notes = select_pianist_core_voices(
             all_tagged_evidence,
             max_support_notes_per_onset=2,
