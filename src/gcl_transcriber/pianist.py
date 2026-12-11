@@ -588,6 +588,57 @@ def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
 
 
 
+def _prepare_rhythm_aware_gates(
+    notes: Sequence[NoteEvidence],
+    *,
+    beat_seconds: float,
+    minimum_confidence: float = 0.55,
+) -> list[NoteEvidence]:
+    """Recover undersized note gates from the next attack in the same voice.
+
+    This is deliberately conservative: only labelled melody/bass notes with
+    sufficient evidence are extended, never beyond a rhythm-derived cap, and
+    never across the next same-voice onset. The audio-aware articulation pass
+    still runs afterwards and may shorten a gate to a detected release.
+    """
+    if beat_seconds <= 0:
+        raise ValueError("beat_seconds must be positive")
+    if not 0.0 <= minimum_confidence <= 1.0:
+        raise ValueError("minimum_confidence must be between 0 and 1")
+
+    by_role: dict[str, list[NoteEvidence]] = {"melody": [], "bass": []}
+    for note in notes:
+        if note.role in by_role:
+            by_role[note.role].append(note)
+
+    prepared = list(notes)
+    replacements: dict[tuple[int, float, float], NoteEvidence] = {}
+    for role, voice in by_role.items():
+        ordered = sorted(voice, key=lambda item: (item.start, item.pitch, item.end))
+        for index, note in enumerate(ordered):
+            if note.confidence < minimum_confidence or index + 1 >= len(ordered):
+                continue
+            next_start = next(
+                (candidate.start for candidate in ordered[index + 1:]
+                 if candidate.start - note.start >= 0.035),
+                None,
+            )
+            if next_start is None:
+                continue
+            spacing = next_start - note.start
+            cap = beat_seconds * (0.95 if role == "melody" else 1.20)
+            target = min(cap, spacing * 0.88)
+            current = note.end - note.start
+            if current < target * 0.72 and target > current:
+                key = (note.pitch, note.start, note.end)
+                replacements[key] = replace(note, end=note.start + target)
+
+    return [
+        replacements.get((note.pitch, note.start, note.end), note)
+        for note in notes
+    ]
+
+
 def refine_note_articulation(
     notes: Sequence[NoteEvidence],
     *,
@@ -942,8 +993,8 @@ def assign_two_hand_parts(
         if melody_anchor is None and bass_anchor is None:
             # In a passage without labelled anchors, use a broad overlap region
             # and favor the nearer conventional hand center, not a hard split.
-            right_cost += abs(note.pitch - 69) * 0.035
-            left_cost += abs(note.pitch - 48) * 0.035
+            right_cost += abs(note.pitch - 76) * 0.035
+            left_cost += abs(note.pitch - 54) * 0.035
         elif (
             melody_anchor is not None
             and bass_anchor is not None
@@ -1008,8 +1059,11 @@ def arrange_as_piano(
     )
 
     beat = 60.0 / settings.tempo_bpm
+    rhythm_prepared = _prepare_rhythm_aware_gates(
+        melody, beat_seconds=beat
+    )
     articulated_melody = refine_note_articulation(
-        melody,
+        rhythm_prepared,
         mode=settings.articulation,
         beat_seconds=beat,
         audio_samples=audio_samples,
