@@ -746,7 +746,7 @@ def _should_run_vocal_separation(
     corroborated_ratio = sum(count >= 2 for count in primary_support) / len(
         primary_support
     )
-    return corroborated_ratio < 0.52
+    return corroborated_ratio < 0.45
 
 
 def _ensemble_evidence(
