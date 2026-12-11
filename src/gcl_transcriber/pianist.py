@@ -1050,6 +1050,37 @@ def assign_two_hand_parts(
     )
 
 
+
+def _fit_hand_register(
+    notes: Sequence[NoteEvidence],
+    *,
+    role: str,
+    lower_boundary: int,
+    octave_limit: int,
+) -> list[NoteEvidence]:
+    """Place low melody/bass anchors in a comfortable piano octave.
+
+    Octave placement preserves pitch class, onset, duration and dynamics. It is
+    applied only to explicit lead/bass anchors after hand assignment; supporting
+    tones and ambiguous detections are never shifted by this pass.
+    """
+    if role not in {"melody", "bass"}:
+        raise ValueError("role must be melody or bass")
+    if not 0 <= lower_boundary <= 127 or not 0 <= octave_limit <= 127:
+        raise ValueError("register boundaries must be MIDI pitches")
+
+    fitted: list[NoteEvidence] = []
+    for note in notes:
+        if (
+            note.role == role
+            and note.pitch < lower_boundary
+            and note.pitch + 12 <= octave_limit
+        ):
+            fitted.append(replace(note, pitch=note.pitch + 12))
+        else:
+            fitted.append(note)
+    return sorted(fitted, key=lambda note: (note.start, note.pitch))
+
 def arrange_as_piano(
     melody: Sequence[NoteEvidence],
     chords: Sequence[ChordEvidence] = (),
@@ -1115,6 +1146,16 @@ def arrange_as_piano(
     # Route the two source-derived voices first, then place supporting notes
     # by local melody/bass anchors and comfortable hand reach.
     right_notes, left_notes = assign_two_hand_parts(articulated_melody)
+    # The private pianist reference places the vocal lead an octave above the
+    # raw low-register model path and lifts sub-42 bass anchors into the piano
+    # left-hand register. Keep this as octave-only voicing: pitch class and
+    # note timing remain intact, and ambiguous/support notes are not shifted.
+    right_notes = _fit_hand_register(
+        right_notes, role="melody", lower_boundary=72, octave_limit=88
+    )
+    left_notes = _fit_hand_register(
+        left_notes, role="bass", lower_boundary=42, octave_limit=64
+    )
     for hand, source_notes, target in (
         ("right", right_notes, right),
         ("left", left_notes, left),
