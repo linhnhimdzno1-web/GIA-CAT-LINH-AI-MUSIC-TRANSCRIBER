@@ -100,6 +100,7 @@ def run_chunked_audio_model(
     overlap_seconds: float = 3.0,
     chunk_threshold_seconds: float = 60.0,
     cancel_check: Callable[[], None] | None = None,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> tuple[list[NoteEvidence], list[dict[str, float]], str, int]:
     """Run a backend on a whole short clip or overlap chunks of a long clip.
 
@@ -120,6 +121,8 @@ def run_chunked_audio_model(
     if duration <= chunk_threshold_seconds:
         if cancel_check is not None:
             cancel_check()
+        if progress_callback is not None:
+            progress_callback(0, 1)
         # Normalize even short source clips to PCM WAV. This guarantees that
         # the model adapters consume the same decoded audio as the timeline,
         # including MP3 files handled by the bundled FFmpeg fallback.
@@ -132,6 +135,8 @@ def run_chunked_audio_model(
                 subtype="PCM_16",
             )
             notes, pedals, backend = runner(normalized_path)
+        if progress_callback is not None:
+            progress_callback(1, 1)
         return notes, pedals, backend, 1
 
     segment_samples = max(1, round(segment_seconds * sample_rate))
@@ -145,15 +150,24 @@ def run_chunked_audio_model(
     backend_name: str | None = None
     chunk_count = 0
     starts = list(range(0, total_samples, step_samples))
+    valid_starts: list[int] = []
+    for chunk_index, start_sample in enumerate(starts):
+        end_sample = min(total_samples, start_sample + segment_samples)
+        if end_sample - start_sample <= round(2.0 * sample_rate) and chunk_index > 0:
+            # A tiny trailing fragment is better covered by the previous
+            # overlapping chunk than by a fresh model warm-up.
+            break
+        valid_starts.append(start_sample)
+
+    chunk_total = len(valid_starts)
+    if progress_callback is not None:
+        progress_callback(0, chunk_total)
+
     with tempfile.TemporaryDirectory(prefix="gcl_audio_chunks_") as workspace:
-        for chunk_index, start_sample in enumerate(starts):
+        for chunk_index, start_sample in enumerate(valid_starts):
             if cancel_check is not None:
                 cancel_check()
             end_sample = min(total_samples, start_sample + segment_samples)
-            if end_sample - start_sample <= round(2.0 * sample_rate) and chunk_index > 0:
-                # A tiny trailing fragment is better covered by the previous
-                # overlapping chunk than by a fresh model warm-up.
-                break
             chunk = samples[..., start_sample:end_sample]
             write_samples = chunk
             chunk_path = Path(workspace) / f"chunk_{chunk_index:04d}.wav"
@@ -173,6 +187,8 @@ def run_chunked_audio_model(
                     "start": max(0.0, float(pedal["start"]) + offset),
                     "end": max(0.0, float(pedal["end"]) + offset),
                 })
+            if progress_callback is not None:
+                progress_callback(chunk_index + 1, chunk_total)
 
     if backend_name is None or chunk_count == 0:
         raise RuntimeError("Audio chunking did not produce any model result.")
