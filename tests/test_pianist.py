@@ -118,9 +118,9 @@ def test_melody_velocity_gets_subtle_bar_downbeat_accent():
     )
     velocities = [note.velocity for note in midi.instruments[0].notes]
 
-    assert velocities[0] == 76
-    assert velocities[1] == 70
-    assert velocities[2] == 73
+    assert velocities[0] == 84
+    assert velocities[1] == 78
+    assert velocities[2] == 81
     assert max(velocities) - min(velocities) <= 6
 
 
@@ -557,3 +557,35 @@ def test_rhythm_aware_gate_preserves_fast_attacks_and_ignores_unlabelled_notes()
 
     assert prepared[0].end < 0.12
     assert prepared[2].end == notes[2].end
+
+
+
+def test_hand_specific_velocity_shaping_keeps_left_hand_under_melody():
+    from gcl_transcriber.pianist import _shape_hand_velocities
+
+    source = [
+        NoteEvidence(72, 0.0, 0.3, velocity=78),
+        NoteEvidence(74, 0.5, 0.8, velocity=97),
+        NoteEvidence(76, 1.0, 1.3, velocity=103),
+    ]
+    right = _shape_hand_velocities(source, hand="right")
+    left = _shape_hand_velocities(source, hand="left")
+
+    assert right == [60, 78, 92]
+    assert left == [46, 58, 66]
+    assert all(a > b for a, b in zip(right, left, strict=True))
+
+
+def test_arrangement_shapes_left_hand_quieter_than_right_hand():
+    midi = arrange_as_piano([
+        NoteEvidence(72, 0.0, 0.3, velocity=78, role="melody"),
+        NoteEvidence(43, 0.0, 0.4, velocity=78, role="bass"),
+        NoteEvidence(74, 0.5, 0.8, velocity=97, role="melody"),
+        NoteEvidence(45, 0.5, 0.9, velocity=97, role="bass"),
+        NoteEvidence(76, 1.0, 1.3, velocity=103, role="melody"),
+        NoteEvidence(47, 1.0, 1.4, velocity=103, role="bass"),
+    ], options=ArrangementOptions(tempo_bpm=120))
+
+    right = [note.velocity for note in midi.instruments[0].notes]
+    left = [note.velocity for note in midi.instruments[1].notes]
+    assert np.median(right) > np.median(left) + 12
