@@ -43,7 +43,7 @@ def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
             by_pitch.setdefault(note.pitch, []).append(note)
 
         normalized: list[pretty_midi.Note] = []
-        for pitch_notes in by_pitch.values():
+        for pitch, pitch_notes in by_pitch.items():
             ordered = sorted(
                 pitch_notes,
                 key=lambda note: (midi.time_to_tick(note.start), note.start, note.end),
