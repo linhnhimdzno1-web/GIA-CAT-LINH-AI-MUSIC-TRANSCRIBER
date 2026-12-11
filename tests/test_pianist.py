@@ -1271,7 +1271,7 @@ def test_left_hand_rhythm_selector_restores_solo_yourmt3_anchors_and_supported_c
     gated = _prepare_rhythm_aware_gates(left, beat_seconds=beat)
     first_onset = [note for note in gated if note.start == 0.0]
     assert len(first_onset) == 2
-    assert all(0.22 <= note.end <= 0.24 for note in first_onset)
+    assert all(0.24 <= note.end <= 0.25 for note in first_onset)
 
 
 def test_left_hand_rhythm_selector_coalesces_too_close_transient_groups():
