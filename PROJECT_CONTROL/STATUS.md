@@ -14,3 +14,10 @@
 
 Historical status snapshots are retained below for traceability.
 
+
+## Latest unvalidated change — 2026-12-11
+
+- Added adaptive onset grouping to melody and bass path selection. The grouping window now contracts in fast passages based on local inter-onset spacing, instead of merging every event within a fixed 85–110 ms window. The intent is to preserve fast sequential melody/bass notes while still grouping small chordal onset spreads.
+- Regression coverage added for fast sequential notes and simultaneous chord tones.
+- Source commit: `8ab96d9eb6451daacbb9343225228e83d31ac151`; test commit: `851ac607f72bcc5ee17d24e2bbaa3ae92329068c`.
+- Validation is pending: Python CI [48786323177](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48786323177), real three-model MP3 test [48786318638](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48786318638), Windows Ensemble build [48786311571](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48786311571). Do not claim quality improvement until the real-audio result is inspected and listened to.
