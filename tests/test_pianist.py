@@ -909,7 +909,7 @@ def test_refine_articulation_coalesces_unconfirmed_same_pitch_events():
 
 
 def test_attack_evidence_threshold_is_role_specific(monkeypatch):
-    import gcl_transcriber.pianist as pianist
+    from gcl_transcriber import pianist
 
     def candidate(note, _audio, **_kwargs):
         return [
