@@ -512,6 +512,181 @@ def select_bass_line(
     ]
 
 
+def _left_hand_evidence_strength(note: NoteEvidence) -> float:
+    """Score accompaniment evidence without treating a stem as a new model vote."""
+    primary_quality = max(
+        (
+            item.confidence * item.salience
+            for item in note.provenance
+            if item.source in {"yourmt3", "transkun"}
+        ),
+        default=0.0,
+    )
+    instrumental_quality = max(
+        (
+            item.confidence * item.salience
+            for item in note.provenance
+            if item.source == "instrumental_support"
+        ),
+        default=0.0,
+    )
+    family_count = len(_independent_model_families(note))
+    register_prior = max(0.0, 1.0 - abs(note.pitch - 54) / 22.0)
+    return (
+        0.42 * note.confidence
+        + 0.24 * note.salience
+        + 0.20 * primary_quality
+        + 0.14 * instrumental_quality
+        + 0.03 * min(1.0, max(0, family_count - 1) / 2.0)
+        + 0.02 * register_prior
+    )
+
+
+def _is_source_supported_left_hand_note(note: NoteEvidence) -> bool:
+    """Accept a strong primary-model anchor, a multi-family event, or a strong stem."""
+    strong_primary = any(
+        item.source in {"yourmt3", "transkun"}
+        and item.confidence >= 0.68
+        and item.salience >= 0.90
+        for item in note.provenance
+    )
+    independent_consensus = (
+        len(_independent_model_families(note)) >= 2
+        and note.confidence >= 0.55
+    )
+    strong_instrumental_stem = any(
+        item.source == "instrumental_support"
+        and item.confidence >= 0.55
+        and item.salience >= 0.55
+        for item in note.provenance
+    )
+    return strong_primary or independent_consensus or strong_instrumental_stem
+
+
+def select_left_hand_rhythm_voicing(
+    notes: Sequence[NoteEvidence],
+    *,
+    right_hand_notes: Sequence[NoteEvidence] = (),
+    beat_seconds: float,
+    onset_tolerance: float = 0.055,
+    minimum_spacing_fraction: float = 0.37,
+    maximum_support_notes_per_onset: int = 1,
+) -> list[NoteEvidence]:
+    """Reconstruct a source-backed, rhythmically active left-hand piano part.
+
+    A solo YourMT3/TransKun event can anchor the bass path because its native
+    event confidence and salience are strong; it is not counted as two model
+    votes. Basic Pitch stem runs remain one model family. Onset clusters are
+    reduced to an eighth-note-like rhythmic stream, with at most one additional
+    consonant accompaniment tone when independent evidence supports it.
+    """
+    if beat_seconds <= 0:
+        raise ValueError("beat_seconds must be positive")
+    if onset_tolerance < 0:
+        raise ValueError("onset_tolerance must not be negative")
+    if not 0.0 < minimum_spacing_fraction <= 1.0:
+        raise ValueError("minimum_spacing_fraction must be in (0, 1]")
+    if maximum_support_notes_per_onset < 0:
+        raise ValueError("maximum_support_notes_per_onset must not be negative")
+
+    right_keys = {
+        (note.pitch, round(note.start, 4), round(note.end, 4))
+        for note in right_hand_notes
+    }
+    candidates = [
+        note
+        for note in notes
+        if 42 <= note.pitch <= 64
+        and note.end > note.start
+        and (note.pitch, round(note.start, 4), round(note.end, 4)) not in right_keys
+        and _is_source_supported_left_hand_note(note)
+    ]
+    if not candidates:
+        return []
+
+    # First group same-attack evidence. A fixed local window is used here:
+    # this is a hand-building step, not the melodic Viterbi selector.
+    onset_groups: list[list[NoteEvidence]] = []
+    for note in sorted(candidates, key=lambda item: (item.start, item.pitch)):
+        if (
+            not onset_groups
+            or note.start - onset_groups[-1][0].start > onset_tolerance
+        ):
+            onset_groups.append([note])
+        else:
+            onset_groups[-1].append(note)
+
+    # The source benchmark's left hand uses a regular eighth-note pulse.
+    # Coalesce transient groups that are too close to represent a new LH beat,
+    # while preserving real simultaneous/chord tones inside each group.
+    minimum_spacing = beat_seconds * minimum_spacing_fraction
+    rhythmic_clusters: list[list[list[NoteEvidence]]] = []
+    for group in onset_groups:
+        if (
+            not rhythmic_clusters
+            or group[0].start - rhythmic_clusters[-1][0][0].start
+            >= minimum_spacing
+        ):
+            rhythmic_clusters.append([group])
+        else:
+            rhythmic_clusters[-1].append(group)
+
+    consonant_intervals = {3, 4, 5, 7, 8, 9, 0}
+    selected: list[NoteEvidence] = []
+    for cluster in rhythmic_clusters:
+        cluster_notes = [note for group in cluster for note in group]
+        anchor = max(cluster_notes, key=_left_hand_evidence_strength)
+        selected.append(replace(anchor, role="bass"))
+
+        if maximum_support_notes_per_onset == 0:
+            continue
+        support_candidates: list[NoteEvidence] = []
+        for note in cluster_notes:
+            if note is anchor or note.pitch == anchor.pitch:
+                continue
+            if abs(note.start - anchor.start) > onset_tolerance:
+                continue
+            interval = abs(note.pitch - anchor.pitch) % 12
+            if interval not in consonant_intervals:
+                continue
+
+            independently_supported = (
+                len(_independent_model_families(note)) >= 2
+                and note.confidence >= 0.60
+            )
+            stem_supported = any(
+                item.source == "instrumental_support"
+                and item.confidence >= 0.55
+                and item.salience >= 0.55
+                for item in note.provenance
+            )
+            if independently_supported or stem_supported:
+                support_candidates.append(note)
+
+        support_candidates.sort(
+            key=_left_hand_evidence_strength,
+            reverse=True,
+        )
+        used_pitches = {anchor.pitch}
+        for support in support_candidates:
+            if support.pitch in used_pitches:
+                continue
+            selected.append(replace(support, role="bass"))
+            used_pitches.add(support.pitch)
+            if len(used_pitches) >= 1 + maximum_support_notes_per_onset:
+                break
+
+    # Preserve separate note-ons in the part, but never serialize two events
+    # at an identical pitch/start pair.
+    unique: dict[tuple[int, float], NoteEvidence] = {}
+    for note in selected:
+        key = (note.pitch, round(note.start, 4))
+        previous = unique.get(key)
+        if previous is None or _left_hand_evidence_strength(note) > _left_hand_evidence_strength(previous):
+            unique[key] = note
+    return sorted(unique.values(), key=lambda item: (item.start, item.pitch))
+
+
 def assign_piano_roles(
     notes: Sequence[NoteEvidence],
 ) -> tuple[list[NoteEvidence], PianoRoleReport]:
