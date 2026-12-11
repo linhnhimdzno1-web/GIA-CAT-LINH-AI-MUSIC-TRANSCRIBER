@@ -34,8 +34,8 @@ def summarize_source_activity_coverage(
     if duration <= 0:
         raise ValueError("audio samples must not be empty")
 
-    frame_size = max(1, int(round(window_seconds * sample_rate)))
-    hop_size = max(1, int(round(hop_seconds * sample_rate)))
+    frame_size = max(1, round(window_seconds * sample_rate))
+    hop_size = max(1, round(hop_seconds * sample_rate))
     windows: list[tuple[float, float, float]] = []
     for start_sample in range(0, audio.size, hop_size):
         end_sample = min(audio.size, start_sample + frame_size)
