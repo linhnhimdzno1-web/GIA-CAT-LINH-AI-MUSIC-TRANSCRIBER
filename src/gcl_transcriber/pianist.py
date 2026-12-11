@@ -845,6 +845,87 @@ def _expressive_velocity(
         adjustment = 0
     return max(1, min(127, velocity + adjustment))
 
+def assign_two_hand_parts(
+    notes: Sequence[NoteEvidence],
+    *,
+    anchor_window_seconds: float = 0.75,
+) -> tuple[list[NoteEvidence], list[NoteEvidence]]:
+    """Assign source notes to two piano hands using musical roles and local anchors.
+
+    Melody and bass labels are authoritative. Supporting harmony is routed by
+    proximity to the active melodic/bass lines plus comfortable hand registers,
+    rather than a single global pitch split. This is a routing decision only:
+    it never changes pitches, timing, velocity, or removes source notes.
+    """
+    if anchor_window_seconds < 0:
+        raise ValueError("anchor_window_seconds must not be negative")
+
+    ordered = sorted(notes, key=lambda note: (note.start, note.pitch, note.end))
+    melody_anchors = [note for note in ordered if note.role == "melody"]
+    bass_anchors = [note for note in ordered if note.role == "bass"]
+    right: list[NoteEvidence] = []
+    left: list[NoteEvidence] = []
+
+    def nearest_anchor(
+        note: NoteEvidence, anchors: Sequence[NoteEvidence]
+    ) -> NoteEvidence | None:
+        nearby = [
+            anchor for anchor in anchors
+            if abs(anchor.start - note.start) <= anchor_window_seconds
+        ]
+        if not nearby:
+            return None
+        return min(
+            nearby,
+            key=lambda anchor: (
+                abs(anchor.start - note.start) * 8.0
+                + abs(anchor.pitch - note.pitch) * 0.12
+            ),
+        )
+
+    for note in ordered:
+        if note.role == "melody":
+            right.append(note)
+            continue
+        if note.role == "bass":
+            left.append(note)
+            continue
+
+        melody_anchor = nearest_anchor(note, melody_anchors)
+        bass_anchor = nearest_anchor(note, bass_anchors)
+
+        # Soft ergonomic priors: the hands overlap around middle C, but neither
+        # hand is forced to stay on one side of a fixed pitch boundary.
+        right_cost = max(0, 57 - note.pitch) * 0.62
+        right_cost += max(0, note.pitch - 96) * 0.30
+        left_cost = max(0, note.pitch - 67) * 0.62
+        left_cost += max(0, 31 - note.pitch) * 0.30
+
+        if melody_anchor is not None:
+            right_cost += abs(note.pitch - melody_anchor.pitch) * 0.16
+        if bass_anchor is not None:
+            left_cost += abs(note.pitch - bass_anchor.pitch) * 0.16
+
+        if melody_anchor is None and bass_anchor is None:
+            # In a passage without labelled anchors, use a broad overlap region
+            # and favor the nearer conventional hand center, not a hard split.
+            right_cost += abs(note.pitch - 69) * 0.035
+            left_cost += abs(note.pitch - 48) * 0.035
+        elif melody_anchor is not None and bass_anchor is not None:
+            # A support tone between the two lines belongs to the hand with the
+            # more economical reach. Small hysteresis avoids arbitrary flips.
+            if bass_anchor.pitch <= note.pitch <= melody_anchor.pitch:
+                right_cost += 0.35
+                left_cost += 0.0
+
+        (left if left_cost < right_cost else right).append(note)
+
+    return (
+        sorted(right, key=lambda note: (note.start, note.pitch)),
+        sorted(left, key=lambda note: (note.start, note.pitch)),
+    )
+
+
 def arrange_as_piano(
     melody: Sequence[NoteEvidence],
     chords: Sequence[ChordEvidence] = (),
@@ -904,25 +985,21 @@ def arrange_as_piano(
             articulated_melody, settings.max_notes_per_onset
         )
 
-    # Keep low-register source notes in the left hand; the right hand carries
-    # the upper melodic line. This is a register-based first arrangement pass.
-    for note in sorted(articulated_melody, key=lambda n: (n.start, n.pitch)):
-        target = (
-            right if note.role == "melody"
-            else left if note.role == "bass"
-            else left if note.pitch < 60
-            else right
-        )
-        target.notes.append(
-            pretty_midi.Note(
-                velocity=_expressive_velocity(
-                    note.velocity, note.start, beat, settings.beats_per_bar
-                ),
-                pitch=note.pitch,
-                start=note.start,
-                end=note.end,
+    # Route the two source-derived voices first, then place supporting notes
+    # by local melody/bass anchors and comfortable hand reach.
+    right_notes, left_notes = assign_two_hand_parts(articulated_melody)
+    for source_notes, target in ((right_notes, right), (left_notes, left)):
+        for note in source_notes:
+            target.notes.append(
+                pretty_midi.Note(
+                    velocity=_expressive_velocity(
+                        note.velocity, note.start, beat, settings.beats_per_bar
+                    ),
+                    pitch=note.pitch,
+                    start=note.start,
+                    end=note.end,
+                )
             )
-        )
 
     for chord in sorted(chords, key=lambda c: c.start):
         if chord.confidence < 0.4:
