@@ -6,7 +6,9 @@ on:
     branches: [development, "feature/**"]
     paths:
       - "src/gcl_transcriber/transcription.py"
+      - "src/gcl_transcriber/pianist.py"
       - "src/gcl_transcriber/diagnostics.py"
+      - "tests/test_pianist.py"
       - "tests/test_transcription.py"
       - "tests/test_diagnostics.py"
       - "pyproject.toml"
