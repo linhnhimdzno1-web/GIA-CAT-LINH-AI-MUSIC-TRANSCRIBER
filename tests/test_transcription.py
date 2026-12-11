@@ -733,6 +733,8 @@ def test_ensemble_emits_running_and_terminal_model_states(monkeypatch, tmp_path)
     )
     monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
     monkeypatch.setattr(transcription, "_ensemble_consensus", lambda _outputs: evidence)
+    # This test verifies model progress events, not the optional stem gate.
+    monkeypatch.setattr(transcription, "_should_run_vocal_separation", lambda _outputs: False)
 
     events = []
     fused, _pedals, backend, _warnings = transcription._ensemble_evidence(
