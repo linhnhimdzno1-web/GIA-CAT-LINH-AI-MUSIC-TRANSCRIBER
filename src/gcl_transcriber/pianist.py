@@ -332,6 +332,33 @@ def select_melodic_line(
         any(item.source == "vocal_lead" for item in note.provenance)
         for note in notes
     )
+    # A vocal-stem event may be weak in isolation because source separation
+    # attenuates harmonics and consonant attacks. Keep moderate-confidence
+    # vocal events when they belong to a temporally connected phrase; a lone
+    # Basic Pitch stem peak still cannot become a melody note by itself.
+    vocal_phrase_candidates = sorted(
+        (
+            note for note in notes
+            if any(item.source == "vocal_lead" for item in note.provenance)
+            and note.end > note.start
+            and note.confidence >= 0.45
+            and note.salience >= 0.30
+        ),
+        key=lambda note: note.start,
+    )
+    vocal_phrase_ids = set()
+    phrase_gap = 0.85
+    for index, note in enumerate(vocal_phrase_candidates):
+        has_neighbor = (
+            index > 0
+            and 0.06 < note.start - vocal_phrase_candidates[index - 1].start <= phrase_gap
+        ) or (
+            index + 1 < len(vocal_phrase_candidates)
+            and 0.06 < vocal_phrase_candidates[index + 1].start - note.start <= phrase_gap
+        )
+        if has_neighbor:
+            vocal_phrase_ids.add(id(note))
+
     candidates = sorted(
         (
             note for note in notes
@@ -342,8 +369,10 @@ def select_melodic_line(
                 or len(_independent_model_families(note)) >= 2
                 or (
                     any(item.source == "vocal_lead" for item in note.provenance)
-                    and note.confidence >= 0.82
-                    and note.salience >= 0.65
+                    and (
+                        (note.confidence >= 0.82 and note.salience >= 0.65)
+                        or id(note) in vocal_phrase_ids
+                    )
                 )
             )
         ),
