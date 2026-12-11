@@ -145,3 +145,13 @@ The routing change is intentionally conservative: it changes only which piano ha
 - [ ] Retain these changes only if the real-audio result improves the arrangement without making it artificially legato or overfilling the accompaniment.
 
 These are targeted hypotheses derived from measured reference gaps, not a claimed score increase. Audio-aware release detection remains downstream of gate recovery and can shorten notes where the source supports an earlier release.
+
+
+## 2026-12-11 — Hand-specific pianist dynamics calibration
+
+- [x] Add independent RH/LH velocity-quantile shaping to counter the models' compressed/high velocity output while preserving within-hand ordering.
+- [x] Add metrical accent shaping after hand dynamics.
+- [x] Python CI and Ruff passed on source head `c9dfbbb2ab883cf891d6577fd3e00d001e3e2ba6` ([run 48796259815](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796259815)).
+- [ ] Inspect the real three-model MIDI and sidecar from [run 48796253238](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796253238); compare RH/LH dynamics and listening quality against the private reference.
+- [ ] Complete Windows Ensemble build, packaged GUI smoke test and portable artifact upload in [run 48796253037](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48796253037).
+- [ ] Keep or revise the velocity mapping only after listening/reference evaluation; do not treat matching summary quantiles as proof of expressive musicality.
