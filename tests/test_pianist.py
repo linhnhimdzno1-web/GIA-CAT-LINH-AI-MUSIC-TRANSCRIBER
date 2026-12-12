@@ -1247,3 +1247,39 @@ def test_vocal_phrase_rearticulations_are_not_coalesced_without_clear_audio_atta
     assert [(note.pitch, note.start) for note in result] == [
         (69, 0.10), (69, 0.22), (69, 0.34)
     ]
+
+def test_vocal_phrase_rearticulations_survive_full_crisp_articulation_pass():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        refine_note_articulation,
+    )
+
+    sample_rate = 22050
+    audio = np.zeros(sample_rate, dtype=np.float32)
+    notes = [
+        NoteEvidence(
+            69, start, start + 0.16, confidence=0.72, salience=0.68,
+            role="melody",
+            provenance=(EvidenceContribution(
+                "vocal_lead", 69, start, start + 0.16, 0.72, 0.68, 76,
+            ),),
+        )
+        for start in (0.10, 0.22, 0.34)
+    ]
+
+    result = refine_note_articulation(
+        notes,
+        mode="crisp",
+        beat_seconds=0.5,
+        audio_samples=audio,
+        sample_rate=sample_rate,
+        use_audio_release=False,
+    )
+
+    assert [(note.pitch, note.start) for note in result] == [
+        (69, 0.10), (69, 0.22), (69, 0.34)
+    ]
+    assert result[0].end < result[1].start
+    assert result[1].end < result[2].start
+    assert all(note.end - note.start >= 0.045 for note in result)
+
