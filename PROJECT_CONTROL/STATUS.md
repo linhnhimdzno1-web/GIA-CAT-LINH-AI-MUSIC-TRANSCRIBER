@@ -1,3 +1,16 @@
+## Continuation checkpoint — 2026-12-12 (vocal-support prioritization and crisp bass gates)
+
+- Real-audio artifact from run [48959765370](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48959765370), artifact `16611126749`, was inspected locally. It produced 797 MIDI note events on exactly two piano tracks: RH 541 / LH 256. RH median gate 0.224 s; LH median 0.430 s. This is a structural result only, not a listening-quality score.
+- The artifact's diagnostic found 434 fused vocal-led events; strict one-to-one retention 304/434 (70.05%), pitch-class alignment allowing up to two octaves 351/434 (80.88%), with 10/11 evidence phrases covered by that broader diagnostic. This is not ground-truth transcription accuracy.
+- The selected evidence ledger contains 743 events. Inspection showed some high-confidence vocal-led support candidates could lose the single sparse support slot to stronger non-vocal inner-voice detections. A small evidence-backed change now prioritizes vocal-provenance support candidates *within the existing one-note support budget*, without relaxing independent-model or confidence/salience gates. This keeps density bounded and does not add a third track.
+- The same MIDI audit found 8 left-hand source notes longer than 1.0 s (3 longer than 1.5 s), while the RH was already compact. In crisp mode, explicit bass anchors now have a two-beat maximum gate to avoid long model sustains. Melody gates are unchanged.
+- Code and regression tests committed together as `a6014334c0275c564cdb360e580155c9cd8ffb3c`: test that corroborated vocal evidence wins the sparse support slot and test that a long bass gate is capped.
+- The prior real-audio run on `6f32ffab...` and Windows build on `e6a557e...` were still in progress when this checkpoint was written. The new code commit triggers fresh validation; no MIDI or desktop package should be accepted until those checks complete.
+- Next review: compare new artifact's vocal phrase coverage, RH/LH note counts, bass duration tail, two-track integrity and polyphony. Do not chase retention by indiscriminately adding notes.
+- PR #8 remains draft/open against `development`; do not merge before audio validation and Windows GUI smoke test. NARAKA MIDI MASTER remains untouched.
+
+---
+
 ## Continuation checkpoint — 2026-12-12 (register-aware vocal audit and full articulation regression)
 
 - New full-path regression test: `4c907ad07cdc6fd6d3d98cfae218684f976584f5` verifies three source-supported same-pitch vocal attacks survive `refine_note_articulation(mode="crisp")`, including separate note-offs before the next onset.
