@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-12 (restore measured two-hand harmony support)
+
+- Latest real-audio ensemble artifact from run [48951839238](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48951839238), source commit `fda24410ef962869d4969e9e6de1cd372a1ec11e`: 585 exported notes, exactly 2 tracks (450 RH / 135 LH). RH median gate 0.268 s; LH median gate 0.525 s; peak polyphony 3 in each. Coarse RMS activity coverage 180/180 windows, but this is not phrase or transcription accuracy.
+- Crucial finding: the desktop worker and benchmark explicitly called `transcribe_audio(..., use_chords=False)`, despite the earlier successful chord-aware experiment. Therefore the latest artifact did not exercise the chord-aware LH arrangement and was too sparse in the left hand. Do not hand this sample to the user as the final piano arrangement.
+- Earlier chord-enabled real-audio experiment (recorded above) produced 763 notes, 489 RH / 274 LH, still exactly 2 tracks; its LH median gate was 0.430 s and peak polyphony 4. It was a denser structural result, not yet proven musically superior. The new pass restores this measured option in the default Studio and benchmark, keeping inferred chord tones folded into the existing LH track and confidence-gated by the chord analyzer. No third track is added.
+- New commits: `36266053a02ac8e4212d3addf411809d86440923` enables chord support in the desktop worker; `1861d26cee2360bc3f501604f11bd7f1aa04369d` enables it in the real-audio benchmark; `f59a8ca8a91add0e228407049d10785a7bbf47b5` adds a regression test that the Studio worker uses the ensemble and enables harmony support.
+- Next gates: run full unit/CI, fresh real MP3 ensemble benchmark and fresh Windows build from the new head. Inspect the new artifact's RH/LH balance, note durations, onset density, polyphony, source evidence and MIDI round-trip. Reject any chord output that masks the melody or introduces implausible harmony. User wants crisp, short attacks, full original MP3 content and only two hands/tracks.
+- Previous Windows build and GUI smoke test passed at source commit `fda24410...`; that package is now superseded by the latest harmony-default code and must not be handed over as current.
+- PR #8 remains draft/open against `development`; do not merge until the new sample and package pass. NARAKA MIDI MASTER remains untouched.
+
+---
+
 ## Continuation checkpoint — 2026-12-12 (chord-aware two-hand arrangement experiment)
 
 - Active branch: `feature/ai-remake-intelligence`; PR #8 remains open/unmerged against `development`. The separate NARAKA MIDI MASTER repository remains untouched.
