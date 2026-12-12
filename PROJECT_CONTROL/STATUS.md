@@ -236,3 +236,12 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - Added synthetic tests for uncovered active-audio intervals, complete coverage, and invalid sample-rate rejection.
 - Latest run at time of update: Python CI run 48844504565 is running on the current branch head; real-audio benchmark run 48844499634 is in progress (dependencies/setup phase). No fresh MIDI artifact or musical-quality result is available yet. Windows package run 48844464207 is also still in progress.
 - Previous stable Python CI run 48843877097 passed on the immediately preceding docs/test state; it does not validate the newly added source-coverage module. Wait for the current-head run before claiming validation.
+
+
+## 2026-12-12 — One-note source-supported accompaniment experiment
+
+- Latest inspected real-audio artifact from commit `bf2e0e403771df1d03d6699a0911065a35502617`: 509 reopened MIDI notes across two tracks (394 RH / 115 LH). RH median gate 0.268 s; LH median gate 0.723 s. The output is structurally valid but has not passed listening acceptance; the sparse core-voice-only result is not considered musically successful.
+- Root cause of the overly bare accompaniment policy: the ensemble path explicitly called `select_pianist_core_voices(..., max_support_notes_per_onset=0)`, which withheld every corroborated harmony/inner-voice source event. The arranger therefore had only the selected melody and bass paths, with chord inference disabled.
+- Changed the experiment to permit at most one support note per onset. The selector still requires independent model-family corroboration or a strong instrumental-stem event, plus confidence/salience thresholds. This is source-evidence recovery, not chord generation; output remains two tracks.
+- Next gate: rerun Python CI, the full three-model MP3 benchmark and Windows build on the same commit; inspect reopened MIDI and phrase evidence. Compare support-note count, LH balance, polyphony, same-pitch attacks and actual listening. Revert or tighten the experiment if it recreates clutter. No musical-quality claim until listened to.
+- PR #8 remains Draft/open/unmerged. The separate Naraka MIDI Master repository remains untouched.
