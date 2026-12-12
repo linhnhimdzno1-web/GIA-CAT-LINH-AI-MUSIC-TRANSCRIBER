@@ -310,3 +310,11 @@ Create paired renders (baseline vs. experimental) on exposed plucked-string pass
 - [ ] Keep PR #8 Draft and unmerged until the real-PC conversion and musical acceptance gates pass.
 
 **Interpretation:** CI and packaging are green; musical quality and real-hardware end-to-end behavior remain open. Do not describe this build as release-ready solely because the workflow passed.
+
+
+## 2026-12-12 — Quality-first reset after real-audio listening failure
+
+- User reported that the latest MIDI still sounds chaotic. The latest ensemble artifact (767 notes) confirms the output is structurally dense: 484 RH notes with peak polyphony 5 and 283 LH notes with peak polyphony 4. These metrics do not prove musical accuracy.
+- Root cause addressed in this experiment: the desktop worker forced inferred chord accompaniment on, and ensemble mode allowed up to three extra corroborated harmony tones per onset. This made the left hand much denser than the previous non-chord sample (283 vs 141 LH notes).
+- New baseline: desktop worker and real-audio benchmark disable inferred chord accompaniment by default; ensemble arrangement keeps the coherent melody and bass paths but adds zero extra harmony/inner-voice support notes. All raw model evidence and theory/chord analysis remain available in the analysis report; chord accompaniment can be reintroduced only after a separate listening test.
+- This is a deliberate reduction-first experiment, not a claim that the MIDI is now good. Next acceptance checks: compare exported note counts and polyphony, inspect phrase continuity and song-end coverage, then listen to the new artifact before enabling any richer arrangement.
