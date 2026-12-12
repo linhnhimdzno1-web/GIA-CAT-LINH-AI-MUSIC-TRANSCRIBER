@@ -14,8 +14,11 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Run YourMT3+, Basic Pitch and TransKun V2 as one strict collaborative ensemble on the same audio.
 - Fuse all three model outputs into one piano-minded MIDI; no silent single-model or spectral fallback is allowed.
 - Keep the multi-peak spectral analyzer and individual model adapters as internal development/test tools, not normal user workflows.
-- Reduce detections by confidence and salience instead of blindly preserving every peak.
-- Preserve detected polyphonic notes and route low-register notes to the left hand; optional inferred chord accompaniment is kept separate.
+- Reduce detections by confidence and salience instead of blindly preserving every peak; overloaded onset clusters use a conservative density budget that reserves bass and a lead anchor.
+- Preserve detected polyphonic notes and route low-register notes to the left hand; inferred chord accompaniment is opt-in and disabled by default for a faithful, sparse source reduction.
+- Apply a crisp articulation pass that trims restrained acoustic tails and releases repeated same-pitch notes before their next attack without extending detected durations.
+- Run Demucs adaptively only when the three full-mix models provide weak upper-voice evidence; Basic Pitch then analyzes both the vocal stem (lead evidence) and the accompaniment stem (bass/harmony evidence), while full-mix transcription remains the required control path.
+- Export a local `.analysis.json` sidecar containing MIDI structure metrics, model-by-model note evidence, provenance, reduction counts and warnings.
 - Offer simple, balanced and performance density settings.
 - Export MIDI, reopen it and verify event-bearing tracks plus note pitch, velocity and timing.
 - Desktop GUI with a branded Windows icon, dark studio visual theme, analysis report, source-audio preview, MIDI preview, and shortcuts to open the output file/folder.
@@ -23,6 +26,12 @@ A local-first Windows desktop application for turning recorded audio into a pian
 - Waveform-first source timeline: background waveform decoding, click-to-seek, and a shared playback playhead across the source waveform and Piano Roll for audio/MIDI preview.
 - Portable `.gclproj` sessions: package the original audio, current MIDI (if available), and analysis settings into one project file; reopen the bundle without relying on original absolute paths.
 - Manual update check for published GitHub Releases; downloaded packages are SHA-256 checked before installation, with a backup/rollback helper.
+
+
+
+### Frozen Windows process isolation
+
+The packaged Studio must never use `sys.executable -m demucs.separate` to launch Demucs: in a PyInstaller build, `sys.executable` is the Studio executable itself, so the analysis worker can open a second GIA CAT LINH window. The frozen build now calls Demucs' upstream `demucs.separate.main(options)` in-process on the existing transcription worker. Source checkouts retain the ordinary Python subprocess path. Regression tests cover the frozen in-process path and CUDA-OOM-to-CPU retry.
 
 The built-in preview uses the Windows Media Control Interface. Audio format support depends on the Windows codecs installed on the computer; MIDI playback depends on the Windows MIDI synthesizer.
 
@@ -45,7 +54,7 @@ pip install -e ".[dev,ai,piano,multitrack]"
 gcl-transcriber-gui
 ```
 
-The full development install includes all three required model backends. The desktop release package is built with the **Windows Ensemble Desktop Build** workflow and bundles the required runtimes/checkpoints where licensing permits; users should not need to install Python packages manually.
+The full development install includes all three required model backends. The first time YourMT3 is used, its approximately 536 MB checkpoint is downloaded from the Hugging Face Space over HTTPS using huggingface_hub; Git and Git LFS are not required. The checkpoint is SHA-256 verified and stored in the per-user cache (%LOCALAPPDATA%\\GIA CAT LINH\\mt3_checkpoints on Windows). The first analysis therefore needs an internet connection and enough free disk space; later runs reuse the verified local file. The desktop release package is built with the **Windows Ensemble Desktop Build** workflow and bundles the required runtimes/checkpoints where licensing permits; users should not need to install Python packages manually.
 
 YourMT3+ handles full-mix multitrack evidence, Basic Pitch contributes polyphonic pitch/onset evidence, and TransKun V2 contributes piano-oriented note and sustain-pedal evidence. The ensemble runs sequentially where possible to reduce VRAM pressure.
 
@@ -55,7 +64,7 @@ The normal application workflow always runs **YourMT3+ + Basic Pitch + TransKun 
 
 All three models are required for a successful ensemble result. If any model is missing, errors, or returns no usable notes, the analysis reports the model-specific failure and does not silently fall back to a single model or the spectral baseline. The specialist adapters and spectral baseline remain internal development/test paths, not alternate user workflows.
 
-YourMT3+ contributes full-mix, instrument-aware evidence; Basic Pitch contributes polyphonic note/onset evidence; TransKun V2 contributes piano-oriented note and sustain-pedal evidence. The fusion layer matches pitch, onset and duration, weights corroboration, and retains carefully gated specialist-only events. This architecture is not a guarantee of transcription quality: the musical result still requires listening tests and, ideally, aligned reference MIDI.
+YourMT3+ contributes full-mix, instrument-aware evidence; Basic Pitch contributes polyphonic note/onset evidence; TransKun V2 contributes piano-oriented note and sustain-pedal evidence. When adaptive Demucs is triggered, Basic Pitch additionally evaluates the isolated vocal and accompaniment stems as distinct lead and bass/harmony evidence streams. The fusion layer matches pitch, onset and duration, weights corroboration, and retains carefully gated specialist-only events. This architecture is not a guarantee of transcription quality: the musical result still requires listening tests and, ideally, aligned reference MIDI.
 
 The multitrack extra pins Transformers to 4.45.2 for compatibility with the current YourMT3+ implementation.
 
@@ -72,6 +81,42 @@ The arrangement layer is separate from the audio model. It receives note and cho
 - Avoids pretending uncertain notes or harmony are known facts.
 
 The default product target is a **faithful-to-source piano reduction**, not a creative performance arrangement. Preserve the complete song structure from intro to ending; do not trim sections or invent showy fills, climaxes or extra outro notes. Translate the salient melody, bass and harmony into playable piano writing. Do not turn every drum, vocal or transient into piano notes. Keep any inferred supporting accompaniment conservative and distinguishable from source-derived notes.
+
+
+
+## Musical quality audit and reference benchmark
+
+Every new transcription writes a sibling `.analysis.json` file beside the MIDI. It records source-file hash, objective MIDI structure measurements, note-by-note model evidence and why each fused event was retained. These measurements help debug the conversion; they are not a calibrated musical-quality score.
+
+For a reproducible multi-model comparison, create a private JSON manifest (keep copyrighted audio/MIDI outside the public repository):
+
+```json
+{
+  "cases": [
+    {
+      "name": "song-a",
+      "audio": "audio/song-a.wav",
+      "reference": "midi/song-a.mid",
+      "offset_seconds": 12.0,
+      "time_scale": 1.0
+    }
+  ]
+}
+```
+
+Run the same reference set through the three individual diagnostic backends and the strict ensemble:
+
+```powershell
+python scripts/run_musical_benchmark.py --manifest benchmark-manifest.json --output-dir benchmark-output --calibration-output "$env:USERPROFILE\\.gcl\\fusion_weights.json"
+```
+
+The benchmark reports note precision/recall/F1, onset/offset/duration/velocity errors, notes per second, long-note ratio, peak polyphony and a heuristic upper-voice contour similarity. It records a backend failure without hiding results from the other backends. With `--calibration-output`, it can derive bounded source weights from the three isolated-model F1 scores. The resulting file is read from `%USERPROFILE%\\.gcl\\fusion_weights.json` (or the path in `GCL_FUSION_WEIGHTS_PATH`) by the ensemble. Use several diverse reference songs and validate the fused result on held-out material before keeping a calibration. The contour metric is deliberately labeled heuristic; all outputs still require listening review and local-section inspection. The single-model diagnostic paths are for evaluation only; the Studio's normal workflow remains the strict three-model ensemble.
+
+Recommended benchmark policy:
+- Keep a fixed baseline and compare every fusion/articulation change against the same aligned reference set.
+- Measure individual models and the ensemble separately; do not tune on only one song.
+- Compare source-faithful sections only. If a reference arrangement cuts the intro or adds fills, document those differences instead of counting them as transcription errors.
+- Keep user audio and reference MIDI in local/private storage unless explicit permission is given to publish them.
 
 ## Reference MIDI evaluation
 
@@ -144,7 +189,7 @@ Project license selection is pending. Basic Pitch and any future models/datasets
 
 ## Qt AI Music Studio (new desktop workspace)
 
-The current desktop product direction is the PySide6 Studio workspace, while the previous Tkinter interface remains available as a legacy fallback.
+The PySide6 Studio is the single supported desktop interface. The duplicate Tkinter workbench has been removed; audio/MIDI preview transport lives in a UI-independent Windows playback module.
 
 Install the desktop dependencies and launch from a source checkout:
 
@@ -162,3 +207,24 @@ The vocal-guidance layer uses conservative singing-line priors to review uncerta
 
 
 Vocal Intelligence reports now distinguish passing/neighbor gestures preserved by melodic role from notes protected by a confident chord overlapping the note duration. This makes conservative non-corrections inspectable rather than silently hiding them.
+
+
+## Consolidated Pianist Intelligence upgrade — 2026-12-10
+
+The current development branch adds the following end-to-end reliability and musical-structure improvements:
+
+- **Evidence confidence:** fused note confidence is now explicitly an agreement/timing index derived from the fraction of primary models supporting an event and their onset consistency. YourMT3 and TransKun do not expose calibrated per-note probabilities in this adapter, so their note priors are not misrepresented as 0.96/0.98 probabilities. Reference-derived source weights remain optional and bounded.
+- **Long-audio handling:** clips longer than 60 seconds run sequential overlap chunks with timestamps restored to the original timeline and duplicate events removed only in shared windows. Default segment lengths are 32 seconds (YourMT3), 45 seconds (Basic Pitch) and 24 seconds (TransKun), with 2.5 seconds of overlap. These are conservative working profiles for the 6 GB reference GPU, not a guarantee that every song or driver will fit in VRAM.
+- **Per-model recovery cache:** fully successful model results are stored locally, keyed by the source-audio SHA-256, package versions, model checkpoint identity and cache schema. If one backend fails, successful backends are reused on retry. Cache path on Windows: `%LOCALAPPDATA%\\GIA CAT LINH\\transcription_cache`; override with `GCL_TRANSCRIPTION_CACHE_DIR`. Corrupt, incomplete, mismatched or old-schema entries are ignored.
+- **Piano Role Intelligence:** source-supported notes receive melody, bass, harmony or inner-voice role hints before hand routing. All retained source notes remain available; role inference does not silently delete the other voices. The two-hand arrangement prioritizes the melodic path on the right and the bass path on the left.
+- **Audio-aware articulation:** a pitch-specific spectral-energy envelope can refine note release when a clear acoustic drop is present. Otherwise the conservative articulation profile is used. The articulation pass is constrained never to extend a detected note.
+- **GPU recovery:** YourMT3 and TransKun retry the current inference task on CPU only after a recognized CUDA out-of-memory error. Other exceptions are reported instead of being mislabeled as VRAM problems. Demucs also retains its CUDA-to-CPU retry.
+- **Studio safety:** a Cancel control requests a cooperative stop between model/chunk/analysis stages. Completed model outputs are kept in the recovery cache. Closing during inference requests a safe stop rather than forcibly terminating a running QThread. A per-user Qt lock makes a second Studio process exit without creating another main window.
+- **YourMT3 first-run setup:** the checkpoint is downloaded over Hugging Face HTTPS, checksum-verified and cached under `%LOCALAPPDATA%\\GIA CAT LINH\\mt3_checkpoints`. Git/Git LFS are not required. The initial download requires internet and at least 1.25 GB free disk space on the checkpoint drive; later runs reuse the verified checkpoint.
+- **MIDI audit report:** every successful export writes a sibling `.analysis.json` report with source/output hashes, model versions, note provenance, piano-role counts, reduction diagnostics and warnings.
+
+The cache and model outputs are local to the user. No user audio or reference MIDI is written to the public repository.
+
+### Important validation limits
+
+Python unit tests and PyInstaller GUI startup smoke tests validate software behavior and packaging, not musical accuracy. The branch still requires the current Windows build to pass, the packaged app to be exercised on the minimum reference PC, and a listening/reference-MIDI review across more than one song. Fusion confidence is an agreement index, not a calibrated probability, and piano roles/articulation remain conservative heuristics pending benchmark calibration.

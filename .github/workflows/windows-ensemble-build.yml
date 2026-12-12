@@ -1,9 +1,13 @@
 name: Windows Ensemble Desktop Build
 
+concurrency:
+  group: windows-ensemble-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
-    branches: [development]
+    branches: [development, "feature/**"]
     paths:
       - "src/**"
       - "pyproject.toml"
@@ -25,17 +29,20 @@ jobs:
       - name: Install all three AI backends
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[ai,piano,multitrack,desktop]"
+          python -m pip install -e ".[ai,piano,multitrack,desktop,separation]"
           python -m pip install torch==2.5.1+cu124 torchaudio==2.5.1+cu124 torchvision==0.20.1+cu124 --index-url https://download.pytorch.org/whl/cu124
           python -m pip check
           python -m pip install pyinstaller pillow
           python scripts/build_icon.py
       - name: Verify specialist model packages and Transkun resources
         run: |
-          python -c "import importlib.util, pathlib, torch; assert importlib.util.find_spec('basic_pitch'); assert importlib.util.find_spec('transkun'); assert importlib.util.find_spec('mt3_infer'); import transkun; p=pathlib.Path(transkun.__file__).parent/'pretrained'; assert (p/'2.0.pt').is_file() and (p/'2.0.conf').is_file(); print('All three model packages present; torch', torch.__version__)"
+          python -c "import importlib.util, pathlib, torch; assert importlib.util.find_spec('basic_pitch'); assert importlib.util.find_spec('transkun'); assert importlib.util.find_spec('mt3_infer'); assert importlib.util.find_spec('demucs'); assert importlib.util.find_spec('huggingface_hub'); assert importlib.util.find_spec('soundfile'); import transkun; p=pathlib.Path(transkun.__file__).parent/'pretrained'; assert (p/'2.0.pt').is_file() and (p/'2.0.conf').is_file(); print('All AI backends and runtime download/audio packages present; torch', torch.__version__)"
+      - name: Verify source-aware pianist articulation module
+        run: |
+          python -c "from gcl_transcriber.pianist import _coalesce_unconfirmed_rearticulations, detect_plucked_reattack_candidates; assert callable(_coalesce_unconfirmed_rearticulations); assert callable(detect_plucked_reattack_candidates); print('Attack-aware same-pitch articulation is present in the Ensemble build source.')"
       - name: Build full Ensemble Windows application
         run: |
-          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_STUDIO --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg --collect-all torch --collect-all torchaudio --collect-all transkun --collect-all mt3_infer --collect-all transformers --collect-all moduleconf --collect-all pydub --collect-all soxr --collect-all PySide6 --collect-all shiboken6 --copy-metadata transkun --copy-metadata transformers run_studio.py
+          pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_STUDIO --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all soundfile --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg --collect-all torch --collect-all torchaudio --collect-all transkun --collect-all mt3_infer --collect-all transformers --collect-all huggingface_hub --collect-all demucs --collect-all moduleconf --collect-all pydub --collect-all soxr --collect-all PySide6 --collect-all shiboken6 --copy-metadata transkun --copy-metadata transformers run_studio.py
       - name: Smoke test packaged GUI startup and model-enabled build
         shell: pwsh
         run: |
@@ -46,7 +53,74 @@ jobs:
           if ($app.HasExited) {
             throw "The packaged Ensemble AI desktop application exited during startup."
           }
+
+          # Start a second copy deliberately. It must exit immediately because
+          # the first Studio owns the QLockFile; it must not create another GUI.
+          $second = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 3
+          $second.Refresh()
+          if (-not $second.HasExited) {
+            Stop-Process -Id $second.Id -Force
+            Stop-Process -Id $app.Id -Force
+            throw "A second Studio process stayed open; single-instance guard failed."
+          }
+
           Stop-Process -Id $app.Id -Force
+      - name: Package lightweight in-place update
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/GIA_CAT_LINH_AI_MUSIC_STUDIO/GIA_CAT_LINH_AI_MUSIC_STUDIO.exe").Path
+          $patch = Join-Path $env:RUNNER_TEMP "gcl-delta-patch"
+          New-Item -ItemType Directory -Force -Path $patch | Out-Null
+          Copy-Item $exe (Join-Path $patch "GIA_CAT_LINH_AI_MUSIC_STUDIO.exe.new")
+          @'
+          @echo off
+          setlocal
+          set "APP=GIA_CAT_LINH_AI_MUSIC_STUDIO.exe"
+          if not exist "_internal" (
+            echo Khong tim thay thu muc _internal. Hay giai nen patch vao thu muc goc cua ung dung.
+            pause
+            exit /b 2
+          )
+          if not exist "%APP%.new" (
+            echo Khong tim thay file cap nhat %APP%.new.
+            pause
+            exit /b 3
+          )
+          taskkill /IM "%APP%" /T /F >nul 2>nul
+          if exist "%APP%.bak" del /f /q "%APP%.bak"
+          move "%APP%" "%APP%.bak" >nul
+          if errorlevel 1 (
+            echo Khong the sao luu EXE cu. Khong co thay doi nao duoc ap dung.
+            pause
+            exit /b 4
+          )
+          move "%APP%.new" "%APP%" >nul
+          if errorlevel 1 (
+            move "%APP%.bak" "%APP%" >nul
+            echo Cap nhat that bai; da khoi phuc EXE cu.
+            pause
+            exit /b 5
+          )
+          echo Cap nhat thanh cong. Ban cu duoc giu tai %APP%.bak
+          pause
+          '@ | Set-Content -Encoding ASCII (Join-Path $patch "APPLY_UPDATE.bat")
+          @'
+          GIA CAT LINH - LIGHTWEIGHT UPDATE
+          1. Close the Studio.
+          2. Extract these two files into the EXISTING application root, beside the _internal folder.
+          3. Run APPLY_UPDATE.bat.
+          4. The old executable is retained as .bak for rollback.
+          Do not delete or replace _internal; it contains the large AI runtimes and model resources.
+          '@ | Set-Content -Encoding UTF8 (Join-Path $patch "README_UPDATE.txt")
+          Compress-Archive -Path (Join-Path $patch "*") -DestinationPath "GIA-CAT-LINH-LIGHTWEIGHT-UPDATE.zip" -Force
+      - name: Upload lightweight update package
+        uses: actions/upload-artifact@v4
+        with:
+          name: GIA-CAT-LINH-LIGHTWEIGHT-UPDATE
+          path: GIA-CAT-LINH-LIGHTWEIGHT-UPDATE.zip
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload Ensemble AI portable application folder
         uses: actions/upload-artifact@v4
         with:

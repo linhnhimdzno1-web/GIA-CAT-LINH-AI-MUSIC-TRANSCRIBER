@@ -163,3 +163,113 @@ def test_piano_roll_playhead_tracks_seconds_and_clears_safely():
     view.set_playhead(6.0)
     view.close()
     app.processEvents()
+
+
+
+def test_studio_single_instance_lock_rejects_second_process(tmp_path):
+    from gcl_transcriber.qt_app import _acquire_instance_lock
+
+    first = _acquire_instance_lock(tmp_path)
+    second = _acquire_instance_lock(tmp_path)
+
+    assert first is not None
+    assert second is None
+    first.unlock()
+    third = _acquire_instance_lock(tmp_path)
+    assert third is not None
+    third.unlock()
+
+
+def test_transcription_worker_emits_cancelled_without_failed_dialog(monkeypatch, tmp_path):
+    import threading
+
+    from gcl_transcriber import qt_app
+    from gcl_transcriber.transcription import TranscriptionCancelled
+
+    cancel_event = threading.Event()
+    cancel_event.set()
+    monkeypatch.setattr(
+        qt_app,
+        "transcribe_audio",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            TranscriptionCancelled("cancelled")
+        ),
+    )
+    worker = qt_app._TranscriptionWorker(
+        tmp_path / "audio.wav", tmp_path / "output.mid", cancel_event
+    )
+    cancelled = []
+    failed = []
+    worker.cancelled.connect(lambda: cancelled.append(True))
+    worker.failed.connect(failed.append)
+
+    worker.run()
+
+    assert cancelled == [True]
+    assert failed == []
+
+
+
+def test_studio_processing_report_tracks_real_model_chunk_progress():
+    from gcl_transcriber.qt_app import StudioWindow
+    from gcl_transcriber.transcription import TranscriptionProgress
+
+    app = QApplication.instance() or QApplication([])
+    window = StudioWindow()
+
+    window._update_analysis_progress(TranscriptionProgress(
+        stage="yourmt3",
+        state="running",
+        percent=15,
+        detail="Hoàn tất đoạn 2/5",
+        model="yourmt3",
+        current=2,
+        total=5,
+    ))
+
+    assert window.progress.minimum() == 0
+    assert window.progress.maximum() == 100
+    assert window.progress.value() == 15
+    row = window._progress_stage_rows["yourmt3"]
+    assert window.progress_table.item(row, 1).text() == "Đang chạy"
+    assert window.progress_table.item(row, 2).text() == "2/5"
+    assert window.progress_table.item(row, 3).text() == "Hoàn tất đoạn 2/5"
+
+    window._update_analysis_progress(TranscriptionProgress(
+        stage="yourmt3",
+        state="succeeded",
+        percent=28,
+        detail="YourMT3+ hoàn tất",
+        model="yourmt3",
+    ))
+    assert window.progress.value() == 28
+    assert window.progress_table.item(row, 1).text() == "Hoàn tất ✓"
+
+    window.close()
+    app.processEvents()
+
+
+
+def test_transcription_worker_enables_confidence_gated_left_hand_harmony(monkeypatch, tmp_path):
+    import threading
+
+    from gcl_transcriber import qt_app
+
+    captured = {}
+
+    def fake_transcribe(*args, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(qt_app, "transcribe_audio", fake_transcribe)
+    worker = qt_app._TranscriptionWorker(
+        tmp_path / "audio.wav", tmp_path / "output.mid", threading.Event()
+    )
+    completed = []
+    worker.finished.connect(completed.append)
+
+    worker.run()
+
+    assert captured["backend"] == "ensemble"
+    assert captured["use_chords"] is True
+    assert completed

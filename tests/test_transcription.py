@@ -1,7 +1,17 @@
+import json
+
 import numpy as np
+import pretty_midi
 import pytest
+import soundfile as sf
 
 from gcl_transcriber.transcription import _pitch_evidence, transcribe_audio
+
+
+@pytest.fixture(autouse=True)
+def _isolate_transcription_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("GCL_TRANSCRIPTION_CACHE_DIR", str(tmp_path / "model-cache"))
+
 
 
 def test_transcribe_sine_audio_to_verified_midi(tmp_path):
@@ -21,7 +31,17 @@ def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     assert result.tempo_bpm >= 40
     assert result.detected_notes >= 1
     assert result.exported_notes >= 1
+    assert result.pre_serialization_notes is not None
+    assert result.pre_serialization_notes >= result.exported_notes
     assert result.backend == "spectral"
+    assert result.sidecar_path == destination.with_suffix(".analysis.json")
+    assert result.sidecar_path.is_file()
+    reopened = pretty_midi.PrettyMIDI(str(destination))
+    saved_note_count = sum(len(track.notes) for track in reopened.instruments)
+    assert result.exported_notes == saved_note_count
+    payload = json.loads(result.sidecar_path.read_text(encoding="utf-8"))
+    assert len(payload["note_evidence_ledger"]["exported_midi_events"]) == saved_note_count
+    assert payload["midi_quality"]["note_count"] == saved_note_count
 
 
 def test_pitch_evidence_keeps_simultaneous_chord_tones():
@@ -256,6 +276,44 @@ def test_transkun_backend_preserves_chord_and_sustain_pedal(tmp_path, monkeypatc
     assert pedal[1].time == pytest.approx(0.9, abs=0.002)
 
 
+def test_transkun_resampling_handles_stereo_without_axis_keyword():
+    from gcl_transcriber.transcription import _resample_audio_channels
+
+    audio = np.column_stack((
+        np.linspace(-1.0, 1.0, 8, dtype=np.float32),
+        np.linspace(1.0, -1.0, 8, dtype=np.float32),
+    ))
+    calls = []
+
+    def fake_resample(channel, input_rate, output_rate):
+        calls.append((channel.copy(), input_rate, output_rate))
+        return channel[::2]
+
+    result = _resample_audio_channels(audio, 22050, 16000, fake_resample)
+
+    assert result.shape == (4, 2)
+    assert len(calls) == 2
+    assert all(call[1:] == (22050, 16000) for call in calls)
+    np.testing.assert_array_equal(result[:, 0], audio[::2, 0])
+    np.testing.assert_array_equal(result[:, 1], audio[::2, 1])
+
+
+def test_transkun_resampling_handles_mono():
+    from gcl_transcriber.transcription import _resample_audio_channels
+
+    audio = np.arange(8, dtype=np.float32)
+    calls = []
+
+    def fake_resample(samples, input_rate, output_rate):
+        calls.append((input_rate, output_rate))
+        return samples[::2]
+
+    result = _resample_audio_channels(audio, 22050, 16000, fake_resample)
+
+    assert result.shape == (4,)
+    assert calls == [(22050, 16000)]
+
+
 def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, monkeypatch):
     import contextlib
     import sys
@@ -328,6 +386,7 @@ def test_yourmt3_adapter_imports_multitrack_notes_and_ignores_drums(tmp_path, mo
 
     from gcl_transcriber import transcription
 
+    monkeypatch.setattr(transcription, "ensure_yourmt3_checkpoint", lambda: None)
     source = tmp_path / "mix.wav"
     source.write_bytes(b"mock audio")
     torch_stub = types.ModuleType("torch")
@@ -385,6 +444,7 @@ def test_yourmt3_model_is_cached_per_device(monkeypatch):
 
     from gcl_transcriber import transcription
 
+    monkeypatch.setattr(transcription, "ensure_yourmt3_checkpoint", lambda: None)
     calls = []
     fake_model = object()
     mt3_stub = types.ModuleType("mt3_infer")
@@ -420,6 +480,30 @@ def test_stabilize_note_onsets_only_snaps_near_stable_sixteenth_grid():
     assert result[0].end == 0.425
     # This onset is too far from the grid and remains expressive/unchanged.
     assert result[1].start == 0.205
+
+
+def test_stabilize_note_onsets_preserves_fused_model_provenance_and_role():
+    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
+    from gcl_transcriber.transcription import _stabilize_note_onsets
+
+    contribution = EvidenceContribution(
+        source="yourmt3", pitch=60, start=0.132, end=0.432,
+        confidence=0.9, salience=0.8, velocity=77,
+    )
+    note = NoteEvidence(
+        60, 0.132, 0.432, confidence=0.9, velocity=77, salience=0.8,
+        provenance=(contribution,), role="melody",
+    )
+
+    result = _stabilize_note_onsets(
+        [note, NoteEvidence(64, 0.8, 1.1)],
+        np.array([0.0, 0.5, 1.0, 1.5]), 120.0,
+    )
+
+    snapped = next(item for item in result if item.pitch == 60)
+    assert snapped.start == pytest.approx(0.125)
+    assert snapped.provenance == (contribution,)
+    assert snapped.role == "melody"
 
 
 def test_stabilize_note_onsets_skips_unstable_beat_tracking():
@@ -515,7 +599,7 @@ def test_ensemble_runner_requires_all_three_models_and_reports_failures(tmp_path
         transcription._ensemble_evidence(source)
 
     assert [name for name, _ in calls] == ["yourmt3", "basic_pitch", "transkun"]
-    assert all(path == source for _, path in calls)
+    assert all(path != source and path.suffix == ".wav" for _, path in calls)
     assert released == ["yourmt3", "basic_pitch", "transkun"]
 
 
@@ -556,7 +640,7 @@ def test_ensemble_runner_fuses_all_three_models_into_one_result(tmp_path, monkey
     notes, pedals, backend, diagnostics = transcription._ensemble_evidence(source)
 
     assert [name for name, _ in calls] == ["yourmt3", "basic_pitch", "transkun"]
-    assert all(path == source for _, path in calls)
+    assert all(path != source and path.suffix == ".wav" for _, path in calls)
     assert len(notes) == 2
     assert pedals == []
     assert backend == "ensemble_yourmt3_basic_pitch_transkun"
@@ -633,6 +717,7 @@ def test_ensemble_emits_running_and_terminal_model_states(monkeypatch, tmp_path)
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
+    sf.write(tmp_path / "source.wav", np.zeros(22050, dtype=np.float32), 22050)
     evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
     monkeypatch.setattr(
         transcription, "_yourmt3_evidence",
@@ -648,6 +733,8 @@ def test_ensemble_emits_running_and_terminal_model_states(monkeypatch, tmp_path)
     )
     monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
     monkeypatch.setattr(transcription, "_ensemble_consensus", lambda _outputs: evidence)
+    # This test verifies model progress events, not the optional stem gate.
+    monkeypatch.setattr(transcription, "_should_run_vocal_separation", lambda _outputs: False)
 
     events = []
     fused, _pedals, backend, _warnings = transcription._ensemble_evidence(
@@ -661,6 +748,7 @@ def test_ensemble_emits_running_and_terminal_model_states(monkeypatch, tmp_path)
         ("yourmt3", "running"), ("yourmt3", "succeeded"),
         ("basic_pitch", "running"), ("basic_pitch", "succeeded"),
         ("transkun", "running"), ("transkun", "succeeded"),
+        ("vocal_separation", "skipped"),
     ]
 
 
@@ -668,6 +756,7 @@ def test_ensemble_progress_marks_failed_model_and_still_runs_remaining(monkeypat
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
 
+    sf.write(tmp_path / "source.wav", np.zeros(22050, dtype=np.float32), 22050)
     evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
     calls = []
 
@@ -722,3 +811,495 @@ def test_torch_cpu_threads_scale_with_host_and_leave_headroom():
     assert FakeTorch.inter == 3
     assert _configure_torch_cpu_threads(FakeTorch, 4) == 3
     assert _configure_torch_cpu_threads(FakeTorch, 64) == 32
+
+
+
+def test_ensemble_consensus_accepts_only_strong_vocal_lead_solo_notes():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    strong_lead = NoteEvidence(
+        74, 0.5, 0.72, confidence=0.92, salience=0.90
+    )
+    weak_lead = NoteEvidence(
+        76, 1.0, 1.22, confidence=0.55, salience=0.50
+    )
+    bass_leak = NoteEvidence(
+        43, 1.5, 1.8, confidence=0.99, salience=0.99
+    )
+
+    fused = _ensemble_consensus([
+        ("vocal_lead", [strong_lead, weak_lead, bass_leak])
+    ])
+
+    assert [note.pitch for note in fused] == [74]
+
+
+def test_ensemble_uses_demucs_vocal_as_auxiliary_not_replacement(
+    tmp_path, monkeypatch
+):
+    import importlib.util
+    from types import SimpleNamespace
+
+    import soundfile as sf
+
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "full_mix.wav"
+    vocal = tmp_path / "separated_vocals.wav"
+    accompaniment = tmp_path / "separated_no_vocals.wav"
+    sf.write(source, np.zeros(22050, dtype=np.float32), 22050)
+    sf.write(vocal, np.zeros(22050, dtype=np.float32), 22050)
+    sf.write(accompaniment, np.zeros(22050, dtype=np.float32), 22050)
+
+    monkeypatch.setattr(
+        importlib.util, "find_spec",
+        lambda name: object() if name == "demucs" else None,
+    )
+
+    class FakeSeparator:
+        def __init__(self, **_kwargs):
+            pass
+
+        def separate(self, input_path, _output_dir):
+            assert input_path == source
+            return SimpleNamespace(
+                vocals_path=vocal,
+                accompaniment_path=accompaniment,
+            )
+
+    from gcl_transcriber import vocal_separation
+    monkeypatch.setattr(
+        vocal_separation, "DemucsVocalSeparator", FakeSeparator
+    )
+
+    full_mix_calls = []
+    released = []
+    primary = [NoteEvidence(48, 0.2, 0.6, confidence=0.95, salience=0.95)]
+    support = [NoteEvidence(48, 0.21, 0.59, confidence=0.9, salience=0.9)]
+    lead = [NoteEvidence(74, 0.8, 1.0, confidence=0.96, salience=0.95)]
+
+    def yourmt3(path):
+        full_mix_calls.append(("yourmt3", path))
+        return primary, [], "yourmt3_cpu"
+
+    def basic(path):
+        full_mix_calls.append(("basic_pitch", path))
+        return lead if path == vocal else support
+
+    def transkun(path):
+        full_mix_calls.append(("transkun", path))
+        return support, [], "transkun_cpu"
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", yourmt3)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", basic)
+    monkeypatch.setattr(transcription, "_transkun_evidence", transkun)
+    monkeypatch.setattr(
+        transcription, "_release_ensemble_model_memory",
+        lambda name: released.append(name),
+    )
+
+    fused, _pedals, backend, warnings = transcription._ensemble_evidence(source)
+
+    separated_paths = {vocal, accompaniment}
+    primary_paths = [
+        path for _name, path in full_mix_calls if path not in separated_paths
+    ]
+    assert len(primary_paths) == 3
+    assert all(path != source and path.suffix == ".wav" for path in primary_paths)
+    assert ("basic_pitch", vocal) in full_mix_calls
+    assert ("basic_pitch", accompaniment) in full_mix_calls
+    assert {note.pitch for note in fused} >= {48, 74}
+    assert backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert any("Vocal stem đóng góp" in warning for warning in warnings)
+    assert any("Instrumental stem đóng góp" in warning for warning in warnings)
+    assert released.count("basic_pitch") == 2
+
+
+
+def test_ensemble_fusion_records_per_model_note_provenance():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    fused = _ensemble_consensus([
+        ("yourmt3", [NoteEvidence(72, 0.20, 0.55, 0.90, 84, 0.90)]),
+        ("basic_pitch", [NoteEvidence(72, 0.22, 0.53, 0.85, 79, 0.82)]),
+        ("transkun", [NoteEvidence(72, 0.19, 0.54, 0.92, 88, 0.91)]),
+    ])
+
+    assert len(fused) == 1
+    assert {item.source for item in fused[0].provenance} == {
+        "yourmt3", "basic_pitch", "transkun"
+    }
+    assert all(item.pitch == 72 for item in fused[0].provenance)
+
+
+def test_vocal_separation_gate_skips_when_lead_is_already_corroborated():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _should_run_vocal_separation
+
+    evidence = [
+        NoteEvidence(72, 0.0, 0.25, confidence=0.92, salience=0.90),
+        NoteEvidence(74, 0.5, 0.8, confidence=0.90, salience=0.88),
+        NoteEvidence(76, 1.0, 1.3, confidence=0.91, salience=0.91),
+        NoteEvidence(48, 0.0, 0.5, confidence=0.95, salience=0.95),
+    ]
+    assert _should_run_vocal_separation([
+        ("yourmt3", evidence),
+        ("basic_pitch", evidence),
+        ("transkun", evidence),
+    ]) is False
+
+
+def test_vocal_separation_gate_skips_if_primary_model_is_missing():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _should_run_vocal_separation
+
+    evidence = [NoteEvidence(60, 0.0, 0.5, confidence=0.9, salience=0.9)]
+    assert _should_run_vocal_separation([
+        ("basic_pitch", evidence), ("transkun", evidence)
+    ]) is False
+
+
+
+def test_transcription_does_not_infer_chords_by_default():
+    import inspect
+
+    from gcl_transcriber.transcription import transcribe_audio
+
+    assert inspect.signature(transcribe_audio).parameters["use_chords"].default is False
+
+
+
+def test_ensemble_retry_reuses_successful_models_and_only_reruns_failed_backend(
+    tmp_path, monkeypatch
+):
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    source = tmp_path / "recover.wav"
+    sf.write(source, np.zeros(2 * 22050, dtype=np.float32), 22050)
+    note = [NoteEvidence(72, 0.2, 0.6, confidence=0.9, salience=0.9)]
+    calls = {"yourmt3": 0, "basic_pitch": 0, "transkun": 0}
+    basic_should_fail = {"value": True}
+
+    def yourmt3(_path):
+        calls["yourmt3"] += 1
+        return note, [], "yourmt3_cpu"
+
+    def basic_pitch(_path):
+        calls["basic_pitch"] += 1
+        if basic_should_fail["value"]:
+            raise RuntimeError("temporary Basic Pitch failure")
+        return note
+
+    def transkun(_path):
+        calls["transkun"] += 1
+        return note, [], "transkun_v2_cpu"
+
+    monkeypatch.setattr(transcription, "_yourmt3_evidence", yourmt3)
+    monkeypatch.setattr(transcription, "_basic_pitch_evidence", basic_pitch)
+    monkeypatch.setattr(transcription, "_transkun_evidence", transkun)
+    monkeypatch.setattr(transcription, "_release_ensemble_model_memory", lambda _name: None)
+
+    with pytest.raises(RuntimeError, match="temporary Basic Pitch failure"):
+        transcription._ensemble_evidence(source)
+
+    assert calls == {"yourmt3": 1, "basic_pitch": 1, "transkun": 1}
+    basic_should_fail["value"] = False
+    states = []
+    fused, _pedals, backend, _warnings = transcription._ensemble_evidence(
+        source,
+        progress_callback=lambda model, state: states.append((model, state)),
+    )
+
+    assert calls == {"yourmt3": 1, "basic_pitch": 2, "transkun": 1}
+    assert ("yourmt3", "cached") in states
+    assert ("transkun", "cached") in states
+    assert ("basic_pitch", "succeeded") in states
+    assert backend == "ensemble_yourmt3_basic_pitch_transkun"
+    assert len(fused) == 1
+
+
+def test_fusion_confidence_increases_with_independent_model_agreement():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    note = NoteEvidence(72, 1.0, 1.4, confidence=0.68, salience=0.96)
+    single = _ensemble_consensus([("yourmt3", [note])])[0].confidence
+    double = _ensemble_consensus([
+        ("yourmt3", [note]),
+        ("basic_pitch", [note]),
+    ])[0].confidence
+    triple = _ensemble_consensus([
+        ("yourmt3", [note]),
+        ("basic_pitch", [note]),
+        ("transkun", [note]),
+    ])[0].confidence
+
+    assert 0.0 < single < double < triple <= 1.0
+
+
+def test_transcription_cancellation_is_honored_before_audio_processing():
+    import threading
+
+    from gcl_transcriber.transcription import TranscriptionCancelled, transcribe_audio
+
+    cancel_event = threading.Event()
+    cancel_event.set()
+    with pytest.raises(TranscriptionCancelled):
+        transcribe_audio(
+            "this-file-does-not-need-to-exist.wav",
+            "never-export.mid",
+            cancel_event=cancel_event,
+        )
+
+
+
+def test_yourmt3_retries_cpu_when_cuda_model_loading_or_inference_ooms(
+    tmp_path, monkeypatch
+):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    import pretty_midi
+
+    from gcl_transcriber import transcription
+
+    source = tmp_path / "yourmt3_oom.wav"
+    sf.write(source, np.zeros(16000, dtype=np.float32), 16000)
+    torch_stub = ModuleType("torch")
+    torch_stub.cuda = SimpleNamespace(is_available=lambda: True)
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setattr(
+        transcription.librosa,
+        "load",
+        lambda *_args, **_kwargs: (np.ones(16000, dtype=np.float32), 16000),
+    )
+    calls = []
+    released = []
+
+    class FakePrediction:
+        def save(self, path):
+            midi = pretty_midi.PrettyMIDI()
+            instrument = pretty_midi.Instrument(program=0)
+            instrument.notes.append(pretty_midi.Note(85, 72, 0.1, 0.5))
+            midi.instruments.append(instrument)
+            midi.write(path)
+
+    class FakeModel:
+        def __init__(self, device):
+            self.device = device
+
+        def transcribe(self, _audio, sr):
+            assert sr == 16000
+            calls.append(self.device)
+            if self.device == "cuda":
+                raise RuntimeError("CUDA out of memory")
+            return FakePrediction()
+
+    monkeypatch.setattr(
+        transcription,
+        "_get_yourmt3_model",
+        lambda device: FakeModel(device),
+    )
+    monkeypatch.setattr(
+        transcription,
+        "_release_ensemble_model_memory",
+        lambda name: released.append(name),
+    )
+
+    notes, _pedals, backend = transcription._yourmt3_evidence(source)
+
+    assert calls == ["cuda", "cpu"]
+    assert released == ["yourmt3"]
+    assert [note.pitch for note in notes] == [72]
+    assert backend == "yourmt3_cpu"
+
+
+def test_transkun_retries_cpu_when_cuda_inference_ooms(tmp_path, monkeypatch):
+    import contextlib
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    import pretty_midi
+
+    from gcl_transcriber import transcription
+
+    source = tmp_path / "transkun_oom.wav"
+    sf.write(source, np.zeros(16000, dtype=np.float32), 16000)
+    torch_stub = ModuleType("torch")
+    torch_stub.cuda = SimpleNamespace(is_available=lambda: True)
+    torch_stub.from_numpy = lambda samples: SimpleNamespace(to=lambda _device: samples)
+    torch_stub.no_grad = contextlib.nullcontext
+    soxr_stub = ModuleType("soxr")
+    soxr_stub.resample = lambda samples, *_args, **_kwargs: samples
+    transkun_stub = ModuleType("transkun")
+    transkun_stub.__path__ = []
+    data_stub = ModuleType("transkun.Data")
+    predicted = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(program=0)
+    piano.notes.append(pretty_midi.Note(82, 60, 0.2, 0.6))
+    predicted.instruments.append(piano)
+    data_stub.writeMidi = lambda _events: predicted
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.setitem(sys.modules, "soxr", soxr_stub)
+    monkeypatch.setitem(sys.modules, "transkun", transkun_stub)
+    monkeypatch.setitem(sys.modules, "transkun.Data", data_stub)
+    monkeypatch.setattr(
+        transcription.librosa,
+        "load",
+        lambda *_args, **_kwargs: (
+            np.ones(16000, dtype=np.float32),
+            16000,
+        ),
+    )
+    calls = []
+    released = []
+
+    class FakeModel:
+        fs = 16000
+
+        def __init__(self, device):
+            self.device = device
+
+        def transcribe(self, _tensor, **_kwargs):
+            calls.append(self.device)
+            if self.device == "cuda":
+                raise RuntimeError("CUDA out of memory")
+            return object()
+
+    monkeypatch.setattr(
+        transcription, "_get_transkun_model", lambda device: FakeModel(device)
+    )
+    monkeypatch.setattr(
+        transcription,
+        "_release_ensemble_model_memory",
+        lambda name: released.append(name),
+    )
+
+    notes, _pedals, backend = transcription._transkun_evidence(source)
+
+    assert calls == ["cuda", "cpu"]
+    assert released == ["transkun"]
+    assert [note.pitch for note in notes] == [60]
+    assert backend == "transkun_v2_cpu"
+
+
+def test_cuda_oom_detector_does_not_classify_unrelated_errors():
+    from gcl_transcriber.transcription import _is_cuda_oom
+
+    assert _is_cuda_oom(RuntimeError("CUDA out of memory"))
+    assert _is_cuda_oom(RuntimeError("CUDNN_STATUS_ALLOC_FAILED"))
+    assert not _is_cuda_oom(RuntimeError("corrupt MIDI output"))
+
+
+
+def test_vocal_pitch_correction_preserves_note_role_and_model_provenance():
+    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
+    from gcl_transcriber.transcription import _apply_vocal_guidance_suggestions
+    from gcl_transcriber.vocal_guidance import (
+        VocalGuidanceReport,
+        VocalNoteSuggestion,
+    )
+
+    contribution = EvidenceContribution(
+        source="yourmt3", pitch=60, start=1.0, end=1.5,
+        confidence=0.61, salience=0.72, velocity=83,
+    )
+    source_note = NoteEvidence(
+        pitch=60, start=1.0, end=1.5, confidence=0.61,
+        velocity=83, salience=0.72,
+        provenance=(contribution,), role="melody",
+    )
+    suggestion = VocalNoteSuggestion(
+        start=1.0, end=1.5, source_pitch=60, suggested_pitch=62,
+        source_confidence=0.61, score=0.91, margin=0.24,
+        improvement=0.18, velocity=83, reasons=("supported by scale",),
+    )
+    report = VocalGuidanceReport(
+        anchor_count=2, inspected_candidates=1, unresolved_candidates=0,
+        tessitura_low=60, tessitura_high=76, suggestions=(suggestion,),
+        warnings=(),
+    )
+
+    corrected, updated_report = _apply_vocal_guidance_suggestions(
+        [source_note], report
+    )
+
+    assert corrected[0].pitch == 62
+    assert corrected[0].role == "melody"
+    assert corrected[0].provenance == (contribution,)
+    assert corrected[0].start == source_note.start
+    assert corrected[0].end == source_note.end
+    assert corrected[0].velocity == source_note.velocity
+    assert corrected[0].confidence == source_note.confidence
+    assert corrected[0].salience == source_note.salience
+    assert updated_report.suggestions[0].applied is True
+
+def test_serialized_note_count_and_sidecar_match_midi_after_tick_coalescing(tmp_path, monkeypatch):
+    from gcl_transcriber import transcription
+    from gcl_transcriber.pianist import NoteEvidence
+
+    sample_rate = 22050
+    source = tmp_path / "count-audit.wav"
+    sf.write(source, np.zeros(sample_rate * 2, dtype=np.float32), sample_rate)
+
+    evidence = [
+        NoteEvidence(60, 0.2, 0.5, confidence=0.9, salience=0.9),
+        NoteEvidence(48, 0.2, 0.7, confidence=0.9, salience=0.9),
+    ]
+    monkeypatch.setattr(transcription, "_pitch_evidence", lambda _samples, _sr: evidence)
+
+    def make_colliding_midi(*_args, **_kwargs):
+        midi = pretty_midi.PrettyMIDI(initial_tempo=120)
+        right = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+        left = pretty_midi.Instrument(program=0, name="Piano - Left Hand / Source")
+        # Same pitch and same tick, with different ends/velocities: serializer
+        # deliberately retains one deterministic event for this collision.
+        right.notes.extend([
+            pretty_midi.Note(55, 60, 0.2, 0.5),
+            pretty_midi.Note(88, 60, 0.2, 0.8),
+        ])
+        left.notes.append(pretty_midi.Note(60, 48, 0.2, 0.7))
+        midi.instruments.extend((right, left))
+        return midi
+
+    monkeypatch.setattr(transcription, "arrange_as_piano", make_colliding_midi)
+    destination = tmp_path / "count-audit.mid"
+    result = transcribe_audio(source, destination, backend="spectral", use_chords=False)
+
+    reopened = pretty_midi.PrettyMIDI(str(destination))
+    actual_count = sum(len(track.notes) for track in reopened.instruments)
+    assert result.pre_serialization_notes == 3
+    assert result.exported_notes == actual_count == 2
+    assert any("3 trước tuần tự hóa, 2 sau" in warning for warning in result.warnings)
+
+    payload = json.loads(result.sidecar_path.read_text(encoding="utf-8"))
+    assert payload["midi_quality"]["note_count"] == 2
+    assert len(payload["note_evidence_ledger"]["exported_midi_events"]) == 2
+
+
+
+
+def test_vocal_separation_gate_uses_cross_model_note_agreement():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _should_run_vocal_separation
+
+    outputs = [
+        ("yourmt3", [
+            NoteEvidence(72, 0.0, 0.3, confidence=0.96, salience=0.94),
+            NoteEvidence(79, 1.0, 1.3, confidence=0.92, salience=0.91),
+        ]),
+        ("basic_pitch", [
+            NoteEvidence(74, 0.5, 0.8, confidence=0.96, salience=0.94),
+            NoteEvidence(81, 1.5, 1.8, confidence=0.92, salience=0.91),
+        ]),
+        ("transkun", [
+            NoteEvidence(76, 1.0, 1.3, confidence=0.96, salience=0.94),
+            NoteEvidence(83, 2.0, 2.3, confidence=0.92, salience=0.91),
+        ]),
+    ]
+
+    assert _should_run_vocal_separation(outputs) is True
