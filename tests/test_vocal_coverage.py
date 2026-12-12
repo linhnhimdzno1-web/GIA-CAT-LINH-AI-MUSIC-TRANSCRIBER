@@ -64,3 +64,22 @@ def test_vocal_evidence_retention_requires_one_to_one_matches():
 
     assert report["matched_events"] == 1
     assert report["unmatched_events"] == 1
+
+def test_two_octave_register_fit_is_reported_separately_from_strict_retention():
+    evidence = [_vocal_note(56, 0.10, 0.35)]
+    midi = pretty_midi.PrettyMIDI()
+    melody = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    melody.notes.append(pretty_midi.Note(75, 80, 0.11, 0.36))
+    midi.instruments.append(melody)
+
+    report = summarize_vocal_evidence_retention(evidence, midi)
+
+    assert report["matched_events"] == 0
+    assert report["unmatched_events"] == 1
+    assert report["retention_ratio"] == 0.0
+    assert report["pitch_class_aligned_events_within_two_octaves"] == 1
+    assert report["pitch_class_alignment_ratio_within_two_octaves"] == 1.0
+    assert report["two_octave_register_shift_matches"] == 1
+    assert report["phrases_without_retained_evidence"]
+    assert report["phrases_without_pitch_class_alignment_within_two_octaves"] == []
+
