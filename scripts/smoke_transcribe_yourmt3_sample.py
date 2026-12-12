@@ -60,9 +60,9 @@ def main() -> None:
         source,
         args.output,
         level="balanced",
-        # Quality baseline: preserve only source-supported lead/bass voices.
-        # Inferred chord accompaniment stays opt-in until listening tests pass.
-        use_chords=False,
+        # Keep the piano two-handed: source-derived lead/bass plus restrained,
+        # confidence-gated chord analysis folded into the existing left-hand track.
+        use_chords=True,
         backend=args.backend,
     )
     elapsed_seconds = time.perf_counter() - started
