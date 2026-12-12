@@ -1442,9 +1442,10 @@ def transcribe_audio(
     _emit_progress(progress_event_callback, "piano_roles", "running", 89, "Phân vai melody, bass, harmony và inner voice")
     arrangement_notes, piano_role_report = assign_piano_roles(arrangement_notes)
     if selected_backend == "ensemble_yourmt3_basic_pitch_transkun":
-        # Preserve the coherent lead and bass paths. If an instrumental stem
-        # contributed evidence, allow two corroborated support tones at a
-        # single onset so the left hand can recover source-backed harmony.
+        # Quality-first baseline: preserve coherent lead and bass paths only.
+        # The full ensemble ledger remains available for later arrangement;
+        # extra support tones are withheld because they made the piano output
+        # sound cluttered in real listening tests.
         has_instrumental_stem = any(
             contribution.source == "instrumental_support"
             for note in arrangement_notes
@@ -1452,7 +1453,7 @@ def transcribe_audio(
         )
         arrangement_notes = select_pianist_core_voices(
             arrangement_notes,
-            max_support_notes_per_onset=3 if has_instrumental_stem else 1,
+            max_support_notes_per_onset=0,
             onset_tolerance=0.055,
         )
     _emit_progress(progress_event_callback, "piano_roles", "succeeded", 91, "Phân vai piano hoàn tất")
