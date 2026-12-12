@@ -1194,3 +1194,23 @@ def test_vocal_stem_retains_moderate_events_when_they_form_a_phrase():
     melody = select_melodic_line([*phrase, isolated_peak])
 
     assert [note.pitch for note in melody] == [72, 74, 76]
+
+
+
+def test_core_voice_selection_can_disable_all_harmony_support():
+    from gcl_transcriber.pianist import select_pianist_core_voices
+
+    notes = [
+        NoteEvidence(72, 0.0, 0.3, confidence=0.95, salience=0.9, role="melody"),
+        NoteEvidence(43, 0.0, 0.4, confidence=0.95, salience=0.9, role="bass"),
+        NoteEvidence(64, 0.0, 0.3, confidence=0.99, salience=0.99, role="harmony"),
+        NoteEvidence(67, 0.0, 0.3, confidence=0.99, salience=0.99, role="inner_voice"),
+    ]
+
+    selected = select_pianist_core_voices(
+        notes, max_support_notes_per_onset=0
+    )
+
+    assert [(note.pitch, note.role) for note in selected] == [
+        (43, "bass"), (72, "melody")
+    ]
