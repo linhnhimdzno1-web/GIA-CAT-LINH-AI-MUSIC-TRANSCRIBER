@@ -60,9 +60,9 @@ def main() -> None:
         source,
         args.output,
         level="balanced",
-        # Real-audio sample exercises the chord-aware two-hand arrangement;
-        # inferred chord notes are conservative support, not extra tracks.
-        use_chords=True,
+        # Quality baseline: preserve only source-supported lead/bass voices.
+        # Inferred chord accompaniment stays opt-in until listening tests pass.
+        use_chords=False,
         backend=args.backend,
     )
     elapsed_seconds = time.perf_counter() - started
