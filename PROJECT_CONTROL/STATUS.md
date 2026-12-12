@@ -257,3 +257,16 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - Changed the experiment to permit at most one support note per onset. The selector still requires independent model-family corroboration or a strong instrumental-stem event, plus confidence/salience thresholds. This is source-evidence recovery, not chord generation; output remains two tracks.
 - Next gate: rerun Python CI, the full three-model MP3 benchmark and Windows build on the same commit; inspect reopened MIDI and phrase evidence. Compare support-note count, LH balance, polyphony, same-pitch attacks and actual listening. Revert or tighten the experiment if it recreates clutter. No musical-quality claim until listened to.
 - PR #8 remains Draft/open/unmerged. The separate Naraka MIDI Master repository remains untouched.
+
+
+## 2026-12-12 — Preserve vocal syllabic re-attacks (validation pending)
+
+- Inspection of the latest chord-enabled real-audio artifact (run [48953892339](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48953892339), artifact [16608117995](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48953892339)) confirmed exactly two piano tracks and 721 reopened MIDI notes (456 RH / 265 LH). Structural note counts are not a musical-quality score.
+- The detailed evidence ledger measured 436 vocal-stem evidence events and 238 one-to-one matches in the exported melody (54.59%). This is internal evidence retention, not ground-truth vocal accuracy. It also showed 359 selected arrangement events carrying vocal evidence before articulation/export.
+- Root cause investigation found _coalesce_unconfirmed_rearticulations can merge same-pitch, temporally connected vocal melody events when the mixed-audio transient detector does not see a sufficiently clear re-attack. For sung syllables, that can erase distinct source onsets even when the vocal stem supplied separate events.
+- Implemented a narrow correction: vocal-evidence clusters in the melody role bypass same-pitch coalescing. They remain separate source events; the existing role-local articulation pass still releases overlaps before the next onset to keep attacks crisp. Non-vocal instrumental/bass coalescing remains unchanged.
+- Added a regression test with three overlapping same-pitch vocal syllable events on a smooth synthetic tone; all three source onsets must survive coalescing.
+- Code commit: `c766cf26117820802a897b9d9b433b046df69e8a`; regression-test commit: `cc211b11fbf76f7af3caea5d8530936e3a95828c`.
+- [ ] Run Python CI, real MP3 ensemble benchmark and Windows build on the new head. Inspect the reopened MIDI and compare vocal evidence retention, phrase continuity, note gates, hand balance and polyphony before accepting the change.
+- Python CI on the prior chord-enabled code passed Python 3.10 and 3.11 with Ruff. The Windows Ensemble build is still in progress; do not hand off a package from the older code head.
+- PR #8 remains Draft/open/unmerged. The original MP3 remains the content authority; the Claude MIDI is only a style/playability reference. Keep the separate NARAKA MIDI MASTER repository untouched.
