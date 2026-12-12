@@ -804,6 +804,20 @@ def _coalesce_unconfirmed_rearticulations(
                 result.append(cluster[0])
                 continue
 
+            # A vocal stem's same-pitch sequence often represents separate
+            # syllabic attacks. Do not collapse these into one sustained note
+            # merely because the mixed audio lacks a clean transient; the
+            # role-local articulation pass below will release each event just
+            # before the next onset, preserving crisp repeated notes.
+            has_vocal_evidence = any(
+                contribution.source == "vocal_lead"
+                for note in cluster
+                for contribution in note.provenance
+            )
+            if role == "melody" and has_vocal_evidence:
+                result.extend(cluster)
+                continue
+
             combined = NoteEvidence(
                 pitch=pitch,
                 start=cluster[0].start,
