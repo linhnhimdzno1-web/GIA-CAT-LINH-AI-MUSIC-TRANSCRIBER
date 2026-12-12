@@ -60,7 +60,9 @@ def main() -> None:
         source,
         args.output,
         level="balanced",
-        use_chords=False,
+        # Real-audio sample exercises the chord-aware two-hand arrangement;
+        # inferred chord notes are conservative support, not extra tracks.
+        use_chords=True,
         backend=args.backend,
     )
     elapsed_seconds = time.perf_counter() - started
