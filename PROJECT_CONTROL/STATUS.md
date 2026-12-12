@@ -1,3 +1,17 @@
+## Continuation checkpoint — 2026-12-12 (chord-aware two-hand arrangement experiment)
+
+- Active branch: `feature/ai-remake-intelligence`; PR #8 remains open/unmerged against `development`. The separate NARAKA MIDI MASTER repository remains untouched.
+- Latest reviewed artifact from commit `f008989a0bd4e814752a1d3e55490a280311304f`: 624 exported notes, exactly 2 tracks, 483 RH / 141 LH. Vocal-lead evidence retention was 233/429 = 54.31% across 11/12 evidence phrases. This diagnostic measures retention of the ensemble's own evidence, not ground-truth transcription accuracy.
+- Compared with the preceding inspected artifact (417 RH / 148 LH; vocal evidence retention 42.13%), the phrase-supported vocal candidate gate increased melody retention. It did not solve LH accompaniment.
+- New experiment commits: `85aee81` folds inferred chord accompaniment into the existing LH track rather than creating a third track; `d1ae48e` and `d6bff2` update arrangement tests for the two-track invariant; `ee07c48` enables chord analysis in the real-audio benchmark; `f236b20` enables chord-aware accompaniment by default in the desktop worker.
+- The real-audio smoke test now runs with `use_chords=True`. Chord-derived broken-pattern support is merged into the left-hand part; the exported MIDI remains exactly two tracks. The user-facing app uses the same default. This is an experiment, not yet a confirmed musical improvement: chroma chord estimates can be wrong and must be judged by the fresh artifact and listening.
+- Current validation: Python CI, the real MP3 ensemble run and the Windows desktop build are running for the latest source head `f236b2014fead55ff8bc3306044d55433034e9a5`. Relevant runs: [Python CI](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48940054629), [Windows build](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48940048905). The real-audio run [48939997919](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48939997919) is validating the chord-enabled sample from the preceding code head `d6bff2f`; it may be superseded by a new run for `f236b20`.
+- Next quality gate: inspect the chord-enabled MIDI artifact; compare LH note count, register, gate lengths, polyphony and source evidence; reject any accompaniment that masks the melody or invents implausible harmonic movement. Preserve the full MP3 song content, concise attacks, two tracks and original melody.
+- Do not call this release-ready or a musical breakthrough until the fresh MIDI has been listened to and checked against the user's source/arrangement preferences. A successful CI or Windows package proves build/test status, not musical quality.
+- Hardware baseline for later local checks: Xeon E3-1270 v3, GTX 1660 Ti 6 GB, 16 GB DDR3. Cloud CI does not prove local inference speed.
+
+---
+
 ## Continuation checkpoint — 2026-12-12 (real MIDI inspected; vocal evidence retention added)
 
 - Active branch: `feature/ai-remake-intelligence`; PR #8 remains open/unmerged against `development`. NARAKA MIDI MASTER remains untouched.
