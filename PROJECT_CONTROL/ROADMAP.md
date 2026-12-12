@@ -1,3 +1,13 @@
+## 2026-12-12 — Chord-aware two-hand accompaniment experiment
+
+- [x] Inspect the latest real MIDI and identify the remaining imbalance: RH 483 notes, LH 141 notes; vocal evidence retention 54.31% (internal evidence retention, not ground truth).
+- [x] Keep the final MIDI at two piano tracks; merge inferred chord accompaniment into the left-hand track rather than exporting a third harmony track.
+- [x] Enable chord analysis in the real-audio benchmark and desktop transcription worker.
+- [ ] Inspect the fresh chord-enabled artifact and compare LH density, range, gates, polyphony and harmony stability.
+- [ ] Listen for masking, repetitive arpeggios or incorrect chord changes; tighten chord confidence/voicing only if the actual audio supports it.
+- [ ] Re-run Python 3.10/3.11 CI, full MP3 ensemble and Windows build from the same latest source head; inspect the packaged Windows artifact before asking the user to test.
+- [ ] Preserve the original MP3's complete melodic content and keep attacks concise. Do not imitate missing phrases from the private pianist reference or add unsupported notes.
+
 ## 2026-12-12 — Real-output review and vocal evidence retention
 
 - [x] Real three-model sample completed; reopened MIDI and detailed sidecar rather than relying on summary JSON.
