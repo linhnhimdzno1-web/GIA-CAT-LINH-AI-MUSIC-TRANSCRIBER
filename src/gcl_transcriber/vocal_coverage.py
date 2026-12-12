@@ -69,14 +69,19 @@ def summarize_vocal_evidence_retention(
             "phrases_without_retained_evidence": [],
         }
 
-    # Candidate pairs are globally sorted by match quality so one exported
-    # note cannot claim several nearby vocal evidence events (or vice versa).
-    pairs = []
+    # Strict matching allows the same pitch or a one-octave voicing change.
+    # A separate register-aware diagnostic also allows two octaves because the
+    # ensemble arranger can deliberately lift a low vocal anchor into the
+    # practical right-hand register. This must never be confused with exact
+    # pitch/register accuracy.
+    strict_pairs = []
+    register_aware_pairs = []
     for vocal_index, source_note in enumerate(vocal):
         for midi_index, output_note in enumerate(melody_notes):
+            pitch_delta = abs(int(source_note.pitch) - int(output_note.pitch))
             if (int(source_note.pitch) - int(output_note.pitch)) % 12 != 0:
                 continue
-            if abs(int(source_note.pitch) - int(output_note.pitch)) not in (0, 12):
+            if pitch_delta not in (0, 12, 24):
                 continue
             onset_delta = abs(float(source_note.start) - float(output_note.start))
             if onset_delta > onset_tolerance_seconds:
@@ -96,20 +101,33 @@ def summarize_vocal_evidence_retention(
             overlap_ratio = overlap / shorter
             if overlap_ratio < minimum_overlap_ratio:
                 continue
-            pairs.append((
+            pair = (
                 onset_delta + (1.0 - overlap_ratio) * 0.04
-                + abs(int(source_note.pitch) - int(output_note.pitch)) * 0.001,
+                + pitch_delta * 0.001,
                 vocal_index,
                 midi_index,
-            ))
+                pitch_delta,
+            )
+            register_aware_pairs.append(pair)
+            if pitch_delta in (0, 12):
+                strict_pairs.append(pair)
 
-    used_vocal = set()
-    used_midi = set()
-    for _score, vocal_index, midi_index in sorted(pairs):
-        if vocal_index in used_vocal or midi_index in used_midi:
-            continue
-        used_vocal.add(vocal_index)
-        used_midi.add(midi_index)
+    def assign_one_to_one(pairs):
+        matched_vocal = set()
+        matched_midi = set()
+        pitch_shifts = {}
+        for _score, vocal_index, midi_index, pitch_delta in sorted(pairs):
+            if vocal_index in matched_vocal or midi_index in matched_midi:
+                continue
+            matched_vocal.add(vocal_index)
+            matched_midi.add(midi_index)
+            pitch_shifts[pitch_delta] = pitch_shifts.get(pitch_delta, 0) + 1
+        return matched_vocal, matched_midi, pitch_shifts
+
+    used_vocal, _used_midi, _strict_pitch_shifts = assign_one_to_one(strict_pairs)
+    register_aware_vocal, _register_aware_midi, register_pitch_shifts = (
+        assign_one_to_one(register_aware_pairs)
+    )
 
     phrases = []
     for index, note in enumerate(vocal):
@@ -129,37 +147,63 @@ def summarize_vocal_evidence_retention(
 
     covered_phrases = 0
     uncovered_phrases = []
+    register_aware_covered_phrases = 0
+    register_aware_uncovered_phrases = []
     for phrase in phrases:
         retained = [
             event_index for event_index in phrase["event_indices"]
             if event_index in used_vocal
         ]
+        register_aware_retained = [
+            event_index for event_index in phrase["event_indices"]
+            if event_index in register_aware_vocal
+        ]
+        phrase_record = {
+            "phrase_index": phrase["index"],
+            "start_seconds": round(phrase["start"], 3),
+            "end_seconds": round(phrase["end"], 3),
+            "vocal_evidence_events": len(phrase["event_indices"]),
+        }
         if retained:
             covered_phrases += 1
         else:
-            uncovered_phrases.append({
-                "phrase_index": phrase["index"],
-                "start_seconds": round(phrase["start"], 3),
-                "end_seconds": round(phrase["end"], 3),
-                "vocal_evidence_events": len(phrase["event_indices"]),
-            })
+            uncovered_phrases.append(phrase_record)
+        if register_aware_retained:
+            register_aware_covered_phrases += 1
+        else:
+            register_aware_uncovered_phrases.append(phrase_record)
 
     matched = len(used_vocal)
     return {
         "status": "measured",
         "method": "vocal_lead_evidence_to_exported_melody_one_to_one",
         "interpretation": (
-            "Retention of the ensemble's own vocal_lead note evidence in the "
-            "exported melody track; not ground-truth vocal phrase accuracy. "
-            "Octave-only differences are accepted. No notes are generated."
+            "Strict retention allows same-pitch or one-octave matches and is "
+            "not ground-truth vocal accuracy. Supplementary pitch-class "
+            "alignment allows up to two octaves for register-fitted piano "
+            "voicing; it does not prove exact register or pitch. No notes "
+            "are generated."
         ),
         "vocal_evidence_events": len(vocal),
         "matched_events": matched,
         "unmatched_events": len(vocal) - matched,
         "retention_ratio": round(matched / len(vocal), 4),
+        "pitch_class_aligned_events_within_two_octaves": len(register_aware_vocal),
+        "pitch_class_alignment_ratio_within_two_octaves": round(
+            len(register_aware_vocal) / len(vocal), 4
+        ),
+        "same_register_matches": register_pitch_shifts.get(0, 0),
+        "one_octave_register_shift_matches": register_pitch_shifts.get(12, 0),
+        "two_octave_register_shift_matches": register_pitch_shifts.get(24, 0),
         "phrase_gap_seconds": phrase_gap_seconds,
         "onset_tolerance_seconds": onset_tolerance_seconds,
         "phrase_count": len(phrases),
         "phrases_with_retained_evidence": covered_phrases,
         "phrases_without_retained_evidence": uncovered_phrases,
+        "phrases_with_pitch_class_alignment_within_two_octaves": (
+            register_aware_covered_phrases
+        ),
+        "phrases_without_pitch_class_alignment_within_two_octaves": (
+            register_aware_uncovered_phrases
+        ),
     }
