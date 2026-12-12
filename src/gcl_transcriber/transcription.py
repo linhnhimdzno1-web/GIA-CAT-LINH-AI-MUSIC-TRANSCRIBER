@@ -1446,11 +1446,6 @@ def transcribe_audio(
         # The full ensemble ledger remains available for later arrangement;
         # extra support tones are withheld because they made the piano output
         # sound cluttered in real listening tests.
-        has_instrumental_stem = any(
-            contribution.source == "instrumental_support"
-            for note in arrangement_notes
-            for contribution in note.provenance
-        )
         arrangement_notes = select_pianist_core_voices(
             arrangement_notes,
             max_support_notes_per_onset=0,
