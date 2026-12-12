@@ -101,7 +101,7 @@ def test_performance_accompaniment_is_denser_than_balanced():
         [], chord, options=ArrangementOptions(level="performance", tempo_bpm=120)
     )
 
-    assert len(performance.instruments[2].notes) > len(balanced.instruments[2].notes)
+    assert len(performance.instruments[1].notes) > len(balanced.instruments[1].notes)
 
 
 def test_melody_velocity_gets_subtle_bar_downbeat_accent():
