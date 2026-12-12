@@ -3,8 +3,8 @@
 This measures how much fused note evidence explicitly supported by the
 Demucs/Basic Pitch vocal stem survives into the exported melody track. It is
 not ground-truth vocal transcription accuracy and never edits or generates
-notes. Octave-only matching is allowed because the piano arranger may place a
-vocal line in a different octave.
+notes. Strict retention allows up to one octave of voicing change; a separate
+pitch-class diagnostic allows up to two octaves for register-fitted piano lines.
 """
 from __future__ import annotations
 
@@ -23,8 +23,10 @@ def summarize_vocal_evidence_retention(
 ) -> dict:
     """Compare vocal-lead fused evidence with exported right-hand MIDI notes.
 
-    Matching is one-to-one, pitch-class preserving (same octave or +/-12),
-    onset tolerant and overlap aware. Phrase grouping is a diagnostic heuristic.
+    Strict matching is one-to-one, pitch-class preserving (same octave or +/-12),
+    onset tolerant and overlap aware. A separate diagnostic permits +/-24 semitones
+    to identify intentional two-octave register placement without claiming
+    exact pitch/register accuracy. Phrase grouping is heuristic.
     """
     if phrase_gap_seconds <= 0 or onset_tolerance_seconds < 0:
         raise ValueError("Invalid phrase or onset tolerance")
@@ -64,9 +66,16 @@ def summarize_vocal_evidence_retention(
             "matched_events": 0,
             "unmatched_events": 0,
             "retention_ratio": None,
+            "pitch_class_aligned_events_within_two_octaves": 0,
+            "pitch_class_alignment_ratio_within_two_octaves": None,
+            "same_register_matches": 0,
+            "one_octave_register_shift_matches": 0,
+            "two_octave_register_shift_matches": 0,
             "phrase_count": 0,
             "phrases_with_retained_evidence": 0,
             "phrases_without_retained_evidence": [],
+            "phrases_with_pitch_class_alignment_within_two_octaves": 0,
+            "phrases_without_pitch_class_alignment_within_two_octaves": [],
         }
 
     # Strict matching allows the same pitch or a one-octave voicing change.
