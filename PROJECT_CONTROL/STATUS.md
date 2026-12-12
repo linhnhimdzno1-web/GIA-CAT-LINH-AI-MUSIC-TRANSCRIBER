@@ -1,3 +1,16 @@
+## Continuation checkpoint — 2026-12-12 (register-aware vocal audit and full articulation regression)
+
+- New full-path regression test: `4c907ad07cdc6fd6d3d98cfae218684f976584f5` verifies three source-supported same-pitch vocal attacks survive `refine_note_articulation(mode="crisp")`, including separate note-offs before the next onset.
+- Audit correction: the prior strict vocal-retention metric accepts same pitch or +/-12 semitones, while the Ensemble arrangement intentionally fits low vocal anchors into the right-hand register and can move a note by 24 semitones. The earlier two "uncovered" phrases at 77.2 s and 80.967 s were therefore false gaps under that strict metric.
+- Added a separate one-to-one pitch-class alignment diagnostic allowing up to +/-24 semitones, while preserving the original strict metric unchanged. Commits: `47553b57418c6769d868c0be1fa0313441f21a51`, `e6a557e0ef2f34a5f61b018c4e19a5cdc4710dee`, `6f32ffab0dd31b66adce6aa8e7f1628bd97532fc`.
+- Re-analysis of artifact [16609365784](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48955838653): strict matches remain 300/429 = 69.93%; allowing up to two octaves gives 352/429 = 82.05%, comprising 9 same-register, 286 one-octave and 57 two-octave matches. All 13/13 vocal-evidence phrases have at least one pitch-class-aligned output event under this broader diagnostic. This remains model-evidence alignment, not ground-truth pitch accuracy or proof every syllable is correct.
+- Latest Python CI on commit `6f32ffab...`: both Python 3.10 and 3.11 test and Ruff jobs passed [run 48959777405](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48959777405).
+- Fresh real-audio run [48959773581](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48959773581) is running the full three-model MP3 test with the revised diagnostic. Fresh Windows build [48959765309](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48959765309) is rebuilding all three model backends and the desktop app with the revised report.
+- Do not increase note density merely to raise a retention percentage. Next algorithm work should examine the remaining 77 events not pitch-class-aligned within two octaves and distinguish pre-arrangement selection/filtering from true exported-note omissions. Preserve the two-track arrangement, concise attacks and subdued LH accompaniment.
+- PR #8 remains draft/open against `development`; do not merge before the new audio artifact and Windows smoke test complete. NARAKA MIDI MASTER remains untouched.
+
+---
+
 ## Continuation checkpoint — 2026-12-12 (preserve vocal re-articulations; measured real-audio result)
 
 - Latest code change: `c766cf26117820802a897b9d9b433b046df69e8a` prevents vocal-evidence melody events from being merged by the same-pitch coalescer when the mixed-audio transient detector misses a clear re-attack. Regression test added in `cc211b11fbf76f7af3caea5d8530936e3a95828c`; checkpoint updated in `8b7f4218cb7b27d4e36fa46e785c404ddda11838`.
