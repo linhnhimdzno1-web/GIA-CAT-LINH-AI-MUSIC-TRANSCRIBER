@@ -1214,3 +1214,36 @@ def test_core_voice_selection_can_disable_all_harmony_support():
     assert [(note.pitch, note.role) for note in selected] == [
         (43, "bass"), (72, "melody")
     ]
+
+
+
+def test_vocal_phrase_rearticulations_are_not_coalesced_without_clear_audio_attack():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        _coalesce_unconfirmed_rearticulations,
+    )
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    # A smooth sustained tone intentionally has no fresh transient between
+    # the three source-supported syllabic onsets.
+    audio = (0.7 * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+
+    notes = [
+        NoteEvidence(
+            69, start, start + 0.16, confidence=0.72, salience=0.68,
+            role="melody",
+            provenance=(EvidenceContribution(
+                "vocal_lead", 69, start, start + 0.16, 0.72, 0.68, 76,
+            ),),
+        )
+        for start in (0.10, 0.22, 0.34)
+    ]
+
+    result = _coalesce_unconfirmed_rearticulations(
+        notes, audio, sample_rate=sample_rate
+    )
+
+    assert [(note.pitch, note.start) for note in result] == [
+        (69, 0.10), (69, 0.22), (69, 0.34)
+    ]
