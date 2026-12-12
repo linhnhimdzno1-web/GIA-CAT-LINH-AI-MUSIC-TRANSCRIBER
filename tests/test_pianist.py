@@ -1283,3 +1283,51 @@ def test_vocal_phrase_rearticulations_survive_full_crisp_articulation_pass():
     assert result[1].end < result[2].start
     assert all(note.end - note.start >= 0.045 for note in result)
 
+def test_vocal_supported_inner_voice_wins_sparse_support_slot():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        select_pianist_core_voices,
+    )
+
+    def evidence(source, pitch, confidence=0.8, salience=0.8):
+        return EvidenceContribution(
+            source, pitch, 0.01, 0.35, confidence, salience, 78
+        )
+
+    notes = [
+        NoteEvidence(76, 0.0, 0.32, confidence=0.9, salience=0.9, role="melody"),
+        NoteEvidence(43, 0.0, 0.40, confidence=0.9, salience=0.9, role="bass"),
+        NoteEvidence(
+            67, 0.01, 0.30, confidence=0.92, salience=0.92, role="inner_voice",
+            provenance=(evidence("yourmt3", 67), evidence("transkun", 67)),
+        ),
+        NoteEvidence(
+            71, 0.02, 0.31, confidence=0.72, salience=0.66, role="harmony",
+            provenance=(
+                evidence("basic_pitch", 71, 0.72, 0.66),
+                evidence("vocal_lead", 71, 0.72, 0.66),
+                evidence("yourmt3", 71, 0.72, 0.66),
+            ),
+        ),
+    ]
+
+    selected = select_pianist_core_voices(notes, max_support_notes_per_onset=1)
+
+    assert {note.pitch for note in selected} == {43, 71, 76}
+    assert 67 not in {note.pitch for note in selected}
+
+
+def test_crisp_articulation_caps_long_left_hand_bass_gate():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    note = NoteEvidence(
+        43, 0.0, 2.0, confidence=0.9, salience=0.9, role="bass"
+    )
+
+    result = refine_note_articulation(
+        [note], mode="crisp", beat_seconds=0.5
+    )
+
+    assert len(result) == 1
+    assert result[0].end - result[0].start <= 1.0
+

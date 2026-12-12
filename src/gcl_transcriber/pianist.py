@@ -669,10 +669,24 @@ def select_pianist_core_voices(
             if abs(note.start - group[0].start) <= onset_tolerance
         ]
         present_pitches = {note.pitch for note in already_present}
-        ranked = [
-            note for note in group
-            if note.pitch not in present_pitches
-        ]
+        ranked = sorted(
+            (
+                note for note in group
+                if note.pitch not in present_pitches
+            ),
+            key=lambda note: (
+                not any(
+                    contribution.source == "vocal_lead"
+                    for contribution in note.provenance
+                ),
+                -(note.confidence * note.salience),
+                note.pitch,
+            ),
+        )
+        # When a source-supported vocal event competes with instrumental
+        # inner-voice detections for the sparse support slot, protect the vocal
+        # evidence first. This does not promote it to a new track or relax the
+        # independent-model/confidence gates above.
         selected.extend(ranked[:max_support_notes_per_onset])
 
     return sorted(selected, key=lambda note: (note.start, note.pitch))
@@ -1012,6 +1026,13 @@ def refine_note_articulation(
                                     duration = end - note.start
                                 break
             if mode == "crisp":
+                # Bass anchors may arrive with a long model sustain even when
+                # the next harmonic pulse suggests a much shorter piano gate.
+                # Keep a practical two-beat ceiling; melody is already clipped
+                # by the next lead attack and remains untouched here.
+                if note.role == "bass":
+                    end = min(end, note.start + beat_seconds * 2.0)
+                    duration = end - note.start
                 # Rhythm-aware lead/bass gates already carry their release gap.
                 # Do not add a second shortening pass to these core voices.
                 tail = (
