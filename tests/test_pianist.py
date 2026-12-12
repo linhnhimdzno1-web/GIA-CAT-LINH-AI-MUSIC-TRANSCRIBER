@@ -45,13 +45,12 @@ def test_arrangement_creates_melody_and_intentional_accompaniment():
         melody, chords,
         options=ArrangementOptions(tempo_bpm=120, accompaniment="broken"),
     )
-    assert len(midi.instruments) == 3
+    assert len(midi.instruments) == 2
     assert midi.instruments[0].name.endswith("Melody")
     assert midi.instruments[1].name.endswith("Source")
-    assert midi.instruments[2].name.endswith("Inferred Harmony")
     assert len(midi.instruments[0].notes) == 2
-    assert len(midi.instruments[1].notes) == 0
-    assert len(midi.instruments[2].notes) >= 3
+    # Chord-derived accompaniment is folded into the left-hand part.
+    assert len(midi.instruments[1].notes) >= 3
     assert all(isinstance(n, pretty_midi.Note) for t in midi.instruments for n in t.notes)
 
 
