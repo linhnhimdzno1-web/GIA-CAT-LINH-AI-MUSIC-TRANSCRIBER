@@ -1521,7 +1521,7 @@ def transcribe_audio(
         ),
         "Fusion confidence là chỉ số đồng thuận/timing, không phải xác suất đã hiệu chuẩn.",
         "Các nốt đa âm từ mô hình được giữ lại; hãy nghe đối chiếu trước khi dùng làm bản cuối.",
-        "Hợp âm suy luận chỉ được thêm khi bạn chủ động bật tùy chọn.",
+        ("Đã bật phần đệm hợp âm suy luận; hãy nghe đối chiếu độ chính xác hòa âm." if use_chords else "Phần đệm hợp âm suy luận đang tắt; chỉ xuất các nốt được hỗ trợ trực tiếp."),
     ]
     if pre_serialization_events != exported:
         warnings.append(
