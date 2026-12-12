@@ -247,3 +247,29 @@ def test_studio_processing_report_tracks_real_model_chunk_progress():
 
     window.close()
     app.processEvents()
+
+
+
+def test_transcription_worker_enables_confidence_gated_left_hand_harmony(monkeypatch, tmp_path):
+    import threading
+
+    from gcl_transcriber import qt_app
+
+    captured = {}
+
+    def fake_transcribe(*args, **kwargs):
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(qt_app, "transcribe_audio", fake_transcribe)
+    worker = qt_app._TranscriptionWorker(
+        tmp_path / "audio.wav", tmp_path / "output.mid", threading.Event()
+    )
+    completed = []
+    worker.finished.connect(completed.append)
+
+    worker.run()
+
+    assert captured["backend"] == "ensemble"
+    assert captured["use_chords"] is True
+    assert completed
