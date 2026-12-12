@@ -1497,10 +1497,11 @@ def arrange_as_piano(
                 cursor += step
                 index += 1
 
+    # Keep the deliverable to the user's requested two piano parts. Chord-
+    # derived arpeggiation belongs inside the left-hand accompaniment rather
+    # than becoming a third, competing track.
+    left.notes.extend(inferred.notes)
     right.notes.sort(key=lambda n: (n.start, n.pitch))
     left.notes.sort(key=lambda n: (n.start, n.pitch))
-    inferred.notes.sort(key=lambda n: (n.start, n.pitch))
     midi.instruments.extend([right, left])
-    if inferred.notes:
-        midi.instruments.append(inferred)
     return midi
