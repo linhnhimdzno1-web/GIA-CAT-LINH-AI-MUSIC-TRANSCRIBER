@@ -372,6 +372,10 @@ def select_melodic_line(
                     and (
                         (note.confidence >= 0.82 and note.salience >= 0.65)
                         or id(note) in vocal_phrase_ids
+                        # A short isolated vocal-stem attack can be a complete
+                        # syllable/ornament. Admit only a moderate-confidence
+                        # event; it still competes for the single melody path.
+                        or (note.confidence >= 0.50 and note.salience >= 0.45)
                     )
                 )
             )
@@ -392,11 +396,15 @@ def select_melodic_line(
     def evidence_score(note: NoteEvidence) -> float:
         register = max(0.0, 1.0 - abs(note.pitch - 72) / 36.0)
         duration = min(1.0, (note.end - note.start) / 0.45)
+        vocal_anchor = 0.18 if any(
+            item.source == "vocal_lead" for item in note.provenance
+        ) else 0.0
         return (
             0.48 * note.confidence
             + 0.34 * note.salience
             + 0.10 * register
             + 0.08 * duration
+            + vocal_anchor
         )
 
     def transition_score(previous: NoteEvidence, current: NoteEvidence) -> float:
