@@ -1477,7 +1477,8 @@ def test_octave_fitting_merges_near_simultaneous_melody_support_unison():
     assert len(right.notes) == 1
     assert right.notes[0].pitch == 72
     assert right.notes[0].start == pytest.approx(0.0)
-    assert right.notes[0].end == pytest.approx(0.48)
+    # Crisp articulation caps the longer source event before the merge.
+    assert right.notes[0].end == pytest.approx(0.472)
 
 
 def test_post_register_unison_merge_does_not_collapse_distinct_fast_retriggers():
