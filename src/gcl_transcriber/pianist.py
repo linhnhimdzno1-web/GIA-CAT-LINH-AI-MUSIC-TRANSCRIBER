@@ -1046,7 +1046,7 @@ def refine_note_articulation(
                 # for genuinely held melody notes, but prevent multi-beat
                 # outliers from becoming organ-like MIDI gates.
                 if note.role == "melody":
-                    end = min(end, note.start + beat_seconds * 1.5)
+                    end = min(end, note.start + beat_seconds * 1.9)
                     duration = end - note.start
                 # Bass anchors may arrive with a long model sustain even when
                 # the next harmonic pulse suggests a much shorter piano gate.
