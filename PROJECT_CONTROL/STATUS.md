@@ -466,3 +466,11 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - Latest Windows build [run 49111958413](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49111958413) succeeded on the same corrected source-code commit: all three AI backends and Transkun resources verified, full Windows app built, packaged GUI startup/model-enabled smoke test passed, and portable app (~3.09 GB) plus lightweight update (~50 MB) uploaded. Artifacts: [portable app 16675654455](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49111958413) and [lightweight update 16675634101](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49111958413). This is a packaging/startup verification, not a claim of local GPU speed or final musical quality.
 - Next work: review the one two-octave vocal phrase and the isolated G#4 LH excursion against source/model provenance; inspect whether rapid RH repeated attacks are musically justified; refine arrangement only when evidence supports it. Do not deliver a MIDI as final solely because CI and packaging pass.
 - PR #8 remains Draft/open/unmerged. The MP3 remains content authority; keep exactly two piano tracks, restrained accompaniment and crisp but not clipped articulation. NARAKA MIDI MASTER remains untouched.
+
+
+## 2026-12-13 — False-positive hand-crossing warning corrected
+
+- Review of the fresh MIDI showed the only LH note above G4 was G#4 (MIDI 68) at 76.77 s. Its selected arrangement evidence labels it as harmony and it is supported by Basic Pitch, the instrumental-support stem and YourMT3. This is a plausible upper chord tone, not persuasive evidence of hand-register drift.
+- Refined the conservative LH high-excursion threshold from above G4 to above G5 (MIDI >79), while retaining the persistent-crossover rule (>25%). Commit `05bd862242aea76417f277728ffafa5ca009b903`.
+- Added regression tests proving an isolated G#4 upper chord tone at exactly 25% does not warn, while an isolated G#5 excursion does: commit `4355b70fcb9efab88965443a6503b99d472805ad`.
+- This only changes structural diagnostics, not note selection, pitch, timing or MIDI content. Fresh Python CI and full-audio workflow must pass before the next package/sample is accepted.
