@@ -387,3 +387,18 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - Validation on test commit `3eb2e474...`: Python CI run [49098193592](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49098193592) pending; real-audio run [49098193593](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49098193593) pending. The previous code-head Windows build [49098177137](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49098177137) is also running; it uses the same production code commit `7eaf03de...` (the later commit only adds tests).
 - Earlier Windows build [49095430149](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49095430149) succeeded end-to-end, including packaging, GUI smoke test, portable app artifact and lightweight in-place updater. However it is from older code commit `d8ecd236...`; do not distribute it as the latest build.
 - Next gate: CI must pass on test commit; fresh full-song audit must show improved vocal phrase retention without uncontrolled density or left-hand masking; latest Windows build must complete. Do not hand over the MIDI sample as a final arrangement. PR #8 stays Draft/open/unmerged; Naraka MIDI Master remains untouched.
+
+
+## 2026-12-13 — Vocal-anchor regression fixed; ensemble validation passed
+
+- Production commit: `ab0b6c893340dbdc1cd030deb12384932b0bb943`.
+- Corrected the moderate isolated vocal-anchor eligibility rule: a candidate carrying `instrumental_support` provenance is not promoted solely by the moderate-confidence fallback. Strong vocal evidence and phrase-connected vocal evidence remain eligible.
+- Python CI passed on Python 3.10 and 3.11 (push and PR checks).
+- Full-song ensemble transcription passed on the 137.555-second test MP3. All three models contributed: YourMT3, Basic Pitch, Transkun V2; vocal-lead and instrumental-support stems also contributed.
+- Full-song diagnostic: 842 exported note events, exactly two piano tracks (579 RH / 263 LH), 123.05 BPM, inference 475.84 seconds. RH median gate 0.224s / p90 0.268s; LH median gate 0.430s / p90 0.731s; no exported note longer than 2 seconds.
+- Vocal evidence retention diagnostic: 321/439 strict same/one-octave matches (73.12%); 375/439 pitch-class alignments within two octaves (85.42%); 12/13 phrases have pitch-class alignment. These are diagnostics, not ground-truth pitch accuracy or proof of musical quality.
+- Compared with the previously inspected 8dd92f7 artifact: strict retention 68.49% -> 73.12%; broad pitch-class alignment 80.14% -> 85.42%. Phrase denominator and model evidence can vary between runs; do not treat the percentages as a calibrated score.
+- Windows portable application build passed backend/resource verification, packaging, packaged GUI startup smoke test, and lightweight in-place update packaging. Artifacts: `GIA-CAT-LINH-AI-Music-Studio-Windows` and `GIA-CAT-LINH-LIGHTWEIGHT-UPDATE` from workflow run 49101858412.
+- Remaining audio-review targets: short vocal phrase 77.20–77.346s is only recovered with a two-octave register shift; phrase 78.944–79.068s (two vocal evidence events) still lacks pitch-class alignment. Review pitch correction and register fitting before calling the MIDI musically accepted.
+- Do not distribute this sample MIDI as the final deliverable. Do not merge PR #8. Keep the Naraka MIDI Master repository untouched.
+- Next: inspect the remaining vocal mismatch and two-hand register split; run regression tests and full-song ensemble again after any production change. Then perform genuine listening/reference comparison before release.
