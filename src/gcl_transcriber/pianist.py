@@ -1451,7 +1451,7 @@ def _fit_hand_register(
 def _merge_post_register_unison_collisions(
     notes: Sequence[pretty_midi.Note],
     *,
-    onset_tolerance: float = 0.025,
+    onset_tolerance: float = 0.010,
 ) -> list[pretty_midi.Note]:
     """Merge near-simultaneous unisons created by octave-fitting different roles.
 
