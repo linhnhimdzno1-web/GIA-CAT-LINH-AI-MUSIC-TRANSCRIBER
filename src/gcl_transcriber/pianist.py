@@ -1448,6 +1448,43 @@ def _fit_hand_register(
         fitted.append(replace(note, pitch=pitch) if pitch != note.pitch else note)
     return sorted(fitted, key=lambda note: (note.start, note.pitch))
 
+def _merge_post_register_unison_collisions(
+    notes: Sequence[pretty_midi.Note],
+    *,
+    onset_tolerance: float = 0.025,
+) -> list[pretty_midi.Note]:
+    """Merge near-simultaneous unisons created by octave-fitting different roles.
+
+    Melody and support notes are articulated independently before register
+    fitting. A low melody can then be shifted onto the exact pitch of a nearby
+    harmony note. They represent one piano key attack, not two same-pitch MIDI
+    retriggers a few milliseconds apart. Merge only overlapping same-pitch
+    events inside a very small onset window; later repeated attacks stay intact.
+    """
+    if onset_tolerance < 0:
+        raise ValueError("onset_tolerance must be non-negative")
+    ordered = sorted(notes, key=lambda note: (note.pitch, note.start, note.end))
+    merged: list[pretty_midi.Note] = []
+    for note in ordered:
+        if (
+            merged
+            and merged[-1].pitch == note.pitch
+            and note.start - merged[-1].start <= onset_tolerance
+            and note.start < merged[-1].end
+        ):
+            previous = merged[-1]
+            previous.end = max(previous.end, note.end)
+            previous.velocity = max(previous.velocity, note.velocity)
+        else:
+            merged.append(pretty_midi.Note(
+                velocity=note.velocity,
+                pitch=note.pitch,
+                start=note.start,
+                end=note.end,
+            ))
+    return sorted(merged, key=lambda note: (note.start, note.pitch, note.end))
+
+
 def arrange_as_piano(
     melody: Sequence[NoteEvidence],
     chords: Sequence[ChordEvidence] = (),
@@ -1580,6 +1617,11 @@ def arrange_as_piano(
     # derived arpeggiation belongs inside the left-hand accompaniment rather
     # than becoming a third, competing track.
     left.notes.extend(inferred.notes)
+    # Octave fitting can place a melody anchor on a support tone's pitch.
+    # Merge only near-simultaneous overlapping unisons so MIDI export does not
+    # truncate one of the two independent-role gates into a sub-tick fragment.
+    right.notes = _merge_post_register_unison_collisions(right.notes)
+    left.notes = _merge_post_register_unison_collisions(left.notes)
     right.notes.sort(key=lambda n: (n.start, n.pitch))
     left.notes.sort(key=lambda n: (n.start, n.pitch))
     midi.instruments.extend([right, left])
