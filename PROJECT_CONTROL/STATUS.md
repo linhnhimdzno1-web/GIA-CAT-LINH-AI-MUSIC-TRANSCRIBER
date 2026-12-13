@@ -321,3 +321,11 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - Python 3.10/3.11 CI and Ruff passed on the prior code head; rerun all checks, the full three-model MP3 benchmark and the Windows build for this correction before acceptance.
 - Windows Ensemble build and lightweight updater passed smoke checks on the prior code head. The updater replaces only the EXE and preserves `_internal`; the full portable package remains available as a separate artifact.
 - PR #8 remains Draft/open/unmerged. Do not hand off an intermediate MIDI as the final result. NARAKA MIDI MASTER remains untouched.
+
+## 2026-12-13 — Align automatic updater with the Windows executable
+
+- Packaging audit found that `updater.APP_EXE` expected `GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER.exe`, while both Windows build and release workflows produce `GIA_CAT_LINH_AI_MUSIC_STUDIO.exe`.
+- This mismatch would make automatic update extraction fail even when the release ZIP and SHA-256 manifest were valid.
+- Corrected the updater's expected executable name and added regression tests that lock it to the PyInstaller Studio name and verify extraction from the release archive layout.
+- This is independent of the lightweight in-place updater, which already targets the correct Studio EXE and preserves the existing `_internal` model/runtime folder.
+- Re-run Python CI, Ensemble real-audio inference and Windows packaging on the combined head before considering this checkpoint accepted.

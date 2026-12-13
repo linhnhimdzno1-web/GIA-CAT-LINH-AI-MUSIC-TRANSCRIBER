@@ -17,7 +17,7 @@ APP_VERSION = "0.2.0"
 OWNER = "linhnhimdzno1-web"
 REPOSITORY = "GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER"
 MANIFEST_NAME = "update-manifest.json"
-APP_EXE = "GIA_CAT_LINH_AI_MUSIC_TRANSCRIBER.exe"
+APP_EXE = "GIA_CAT_LINH_AI_MUSIC_STUDIO.exe"
 
 
 @dataclass(frozen=True)
