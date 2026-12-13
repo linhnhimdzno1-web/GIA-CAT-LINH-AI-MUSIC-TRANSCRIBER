@@ -1238,6 +1238,48 @@ def test_vocal_pitch_correction_preserves_note_role_and_model_provenance():
     assert corrected[0].salience == source_note.salience
     assert updated_report.suggestions[0].applied is True
 
+def test_vocal_pitch_correction_does_not_override_two_model_pitch_consensus():
+    from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
+    from gcl_transcriber.transcription import _apply_vocal_guidance_suggestions
+    from gcl_transcriber.vocal_guidance import (
+        VocalGuidanceReport,
+        VocalNoteSuggestion,
+    )
+
+    provenance = (
+        EvidenceContribution(
+            source="yourmt3", pitch=63, start=1.0, end=1.3,
+            confidence=0.68, salience=0.90, velocity=82,
+        ),
+        EvidenceContribution(
+            source="vocal_lead", pitch=63, start=1.0, end=1.3,
+            confidence=0.55, salience=0.62, velocity=78,
+        ),
+    )
+    source_note = NoteEvidence(
+        pitch=63, start=1.0, end=1.3, confidence=0.58,
+        velocity=80, salience=0.70, provenance=provenance, role="melody",
+    )
+    suggestion = VocalNoteSuggestion(
+        start=1.0, end=1.3, source_pitch=63, suggested_pitch=64,
+        source_confidence=0.58, score=0.94, margin=0.25,
+        improvement=0.20, velocity=80, reasons=("supported by scale",),
+    )
+    report = VocalGuidanceReport(
+        anchor_count=3, inspected_candidates=1, unresolved_candidates=0,
+        tessitura_low=60, tessitura_high=76, suggestions=(suggestion,),
+        warnings=(),
+    )
+
+    corrected, updated_report = _apply_vocal_guidance_suggestions(
+        [source_note], report
+    )
+
+    assert corrected[0].pitch == 63
+    assert corrected[0].provenance == provenance
+    assert updated_report.suggestions[0].applied is False
+
+
 def test_serialized_note_count_and_sidecar_match_midi_after_tick_coalescing(tmp_path, monkeypatch):
     from gcl_transcriber import transcription
     from gcl_transcriber.pianist import NoteEvidence
