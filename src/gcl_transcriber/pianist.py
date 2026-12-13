@@ -396,7 +396,7 @@ def select_melodic_line(
     def evidence_score(note: NoteEvidence) -> float:
         register = max(0.0, 1.0 - abs(note.pitch - 72) / 36.0)
         duration = min(1.0, (note.end - note.start) / 0.45)
-        vocal_anchor = 0.18 if any(
+        vocal_anchor = 0.25 if any(
             item.source == "vocal_lead" for item in note.provenance
         ) else 0.0
         return (
