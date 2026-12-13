@@ -329,3 +329,27 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - Corrected the updater's expected executable name and added regression tests that lock it to the PyInstaller Studio name and verify extraction from the release archive layout.
 - This is independent of the lightweight in-place updater, which already targets the correct Studio EXE and preserves the existing `_internal` model/runtime folder.
 - Re-run Python CI, Ensemble real-audio inference and Windows packaging on the combined head before considering this checkpoint accepted.
+
+
+## 2026-12-13 — Full Ensemble audit and crisp melody-gate correction
+
+### Verified baseline from run 48961094200 (commit a6014334)
+
+- Python CI passed on Python 3.10 and 3.11, including Ruff.
+- The full three-model audio run passed; all YourMT3, Basic Pitch and TransKun backends executed, alongside vocal/instrumental stem evidence.
+- The Windows Ensemble build passed backend/resource checks, PyInstaller packaging, packaged-GUI smoke test and lightweight updater packaging.
+- Reopened sample MIDI: 817 note events, exactly two piano tracks (542 RH / 275 LH). The exported LH bass gate ceiling measured 0.975238 s at 123.05 BPM.
+- Vocal evidence retention measured 299/428 (69.86%) under strict same/one-octave matching and 349/428 (81.54%) under pitch-class alignment up to two octaves. Previous comparable artifact measured 69.77% and 81.59%, respectively. This is effectively flat; do not describe the recent vocal-support priority change as a measurable melody-coverage breakthrough.
+- Two RH melody outliers remained longer than one second (1.150 s and 1.261 s). This is a concrete articulation defect despite the overall median RH gate remaining about 0.23 s.
+- The Windows lightweight update ZIP was inspected: it contains the Studio EXE replacement and APPLY_UPDATE.bat; it deliberately preserves the existing _internal folder and retains a .bak rollback copy. Do not hand it over as a full fresh installation.
+
+### New targeted correction on the same branch
+
+- Added a crisp-profile RH melody gate ceiling of 1.5 beats. At 123 BPM this allows a deliberate hold up to about 0.73 s but prevents multi-beat tails such as the two measured outliers.
+- Kept the existing LH bass ceiling at 2 beats. No global note-density increase and no additional MIDI tracks.
+- Added a regression test for the melody ceiling; retained the existing LH ceiling test.
+- Code commit: `60b17197b78618c5cc78bad9472fb44531a5fd10`.
+- Test commit: `40e6c98df6830e850c62dd69df143acefb1f05dd`.
+- Current-head Python CI run [49093330982](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49093330982), real-audio Ensemble run [49093330969](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49093330969), and Windows build run [49093327375](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49093327375) are in progress.
+- Acceptance gate: require both CI and Windows smoke checks to pass, then inspect the reopened MIDI for RH maximum gate <=1.5 beats, LH maximum <=2 beats, preserved same-pitch attacks, exactly two tracks, and no regression in source phrase evidence. The artifact is not accepted until this real-audio rerun is inspected.
+- PR #8 remains Draft/open/unmerged. NARAKA MIDI MASTER remains untouched.
