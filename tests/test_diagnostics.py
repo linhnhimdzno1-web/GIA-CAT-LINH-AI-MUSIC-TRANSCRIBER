@@ -101,3 +101,42 @@ def test_midi_diagnostics_reject_empty_midi_and_invalid_duration():
         summarize_midi_structure(midi, audio_duration=10.0)
     with pytest.raises(ValueError, match="positive"):
         summarize_midi_structure(midi, audio_duration=0.0)
+
+
+def test_midi_diagnostics_allow_isolated_gsharp4_left_hand_chord_tone():
+    midi = pretty_midi.PrettyMIDI()
+    left = pretty_midi.Instrument(
+        program=0, name="Piano - Left Hand / Accompaniment"
+    )
+    left.notes.extend([
+        _note(43, 0.0, 0.3),
+        _note(48, 0.5, 0.8),
+        _note(68, 1.0, 1.2),
+        _note(52, 1.5, 1.8),
+    ])
+    midi.instruments.append(left)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=2.0)
+
+    assert summary["track_summaries"][0]["pitch_max"] == 68
+    assert summary["track_summaries"][0]["notes_above_middle_c_ratio"] == 0.25
+    assert not any("tay trái" in warning for warning in warnings)
+
+
+def test_midi_diagnostics_warn_for_extreme_left_hand_register_excursion():
+    midi = pretty_midi.PrettyMIDI()
+    left = pretty_midi.Instrument(
+        program=0, name="Piano - Left Hand / Accompaniment"
+    )
+    left.notes.extend([
+        _note(43, 0.0, 0.3),
+        _note(48, 0.5, 0.8),
+        _note(80, 1.0, 1.2),
+        _note(52, 1.5, 1.8),
+    ])
+    midi.instruments.append(left)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=2.0)
+
+    assert summary["track_summaries"][0]["pitch_max"] == 80
+    assert any("tay trái" in warning for warning in warnings)
