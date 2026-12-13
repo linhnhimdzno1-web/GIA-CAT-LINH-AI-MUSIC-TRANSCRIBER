@@ -34,8 +34,50 @@ def test_midi_diagnostics_report_register_timing_velocity_and_polyphony():
     assert right_summary["peak_polyphony"] == 2
     assert right_summary["same_pitch_retriggers_within_120ms"] == 1
     assert right_summary["velocity"]["median"] == 120
-    assert any("velocity" in warning for warning in warnings)
+    left_summary = summary["track_summaries"][1]
+    assert left_summary["notes_above_middle_c"] == 1
+    assert left_summary["notes_above_middle_c_ratio"] == 1.0
     assert any("tay trái" in warning for warning in warnings)
+
+
+def test_midi_diagnostics_allow_occasional_left_hand_middle_c_crossing():
+    midi = pretty_midi.PrettyMIDI()
+    left = pretty_midi.Instrument(
+        program=0, name="Piano - Left Hand / Accompaniment"
+    )
+    left.notes.extend([
+        _note(43, 0.0, 0.3),
+        _note(48, 0.5, 0.8),
+        _note(61, 1.0, 1.2),
+        _note(52, 1.5, 1.8),
+    ])
+    midi.instruments.append(left)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=2.0)
+
+    left_summary = summary["track_summaries"][0]
+    assert left_summary["notes_above_middle_c"] == 1
+    assert left_summary["notes_above_middle_c_ratio"] == 0.25
+    assert not any("tay trái" in warning for warning in warnings)
+
+
+def test_midi_diagnostics_warn_when_left_hand_crosses_middle_c_frequently():
+    midi = pretty_midi.PrettyMIDI()
+    left = pretty_midi.Instrument(
+        program=0, name="Piano - Left Hand / Accompaniment"
+    )
+    left.notes.extend([
+        _note(61, 0.0, 0.3),
+        _note(64, 0.5, 0.8),
+        _note(55, 1.0, 1.3),
+        _note(62, 1.5, 1.8),
+    ])
+    midi.instruments.append(left)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=2.0)
+
+    assert summary["track_summaries"][0]["notes_above_middle_c_ratio"] == 0.75
+    assert any("3/4" in warning and "tay trái" in warning for warning in warnings)
 
 
 def test_midi_diagnostics_do_not_warn_for_sparse_balanced_notes():
