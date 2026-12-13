@@ -141,8 +141,8 @@ def summarize_midi_structure(
             highest_pitch = int(track["pitch_max"])
             # A few notes above middle C are routine hand crossings. Flag a
             # persistent crossover (>25% of the hand) or a distinctly high
-            # left-hand excursion (above G4), not a single C4/E4 chord tone.
-            if crossover_ratio > 0.25 or highest_pitch > 67:
+            # left-hand excursion (above G5), not a single C4/E4 chord tone.
+            if crossover_ratio > 0.25 or highest_pitch > 79:
                 warnings.append(
                     f"{label} (tay trái): {int(track['notes_above_middle_c'])}/"
                     f"{int(track['note_count'])} nốt vượt MIDI 60 "
