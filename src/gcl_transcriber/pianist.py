@@ -375,7 +375,17 @@ def select_melodic_line(
                         # A short isolated vocal-stem attack can be a complete
                         # syllable/ornament. Admit only a moderate-confidence
                         # event; it still competes for the single melody path.
-                        or (note.confidence >= 0.50 and note.salience >= 0.45)
+                        or (
+                            note.confidence >= 0.50
+                            and note.salience >= 0.45
+                            # A moderate isolated vocal event must not be
+                            # promoted when the same Basic Pitch pass also
+                            # labels it as instrumental-support evidence.
+                            and not any(
+                                item.source == "instrumental_support"
+                                for item in note.provenance
+                            )
+                        )
                     )
                 )
             )
