@@ -60,6 +60,12 @@ def _track_summary(
         "pitch_min": int(pitches.min()),
         "pitch_max": int(pitches.max()),
         "pitch_median": round(float(np.median(pitches)), 1),
+        # C4 (MIDI 60) is a useful reference point, not a hard hand boundary.
+        # Occasional left-hand crossings are normal in real piano writing.
+        "notes_above_middle_c": int(np.count_nonzero(pitches > 60)),
+        "notes_above_middle_c_ratio": round(
+            float(np.mean(pitches > 60)), 3
+        ),
         "duration_seconds": round(float(span), 3),
         "note_density_per_audio_second": round(
             len(notes) / max(audio_duration, 1e-6), 3
@@ -130,10 +136,18 @@ def summarize_midi_structure(
             warnings.append(
                 f"{label}: velocity trung vị {median_velocity:.0f} bất thường; cần nghe kiểm tra dynamics."
             )
-        if "left hand" in label.lower() and int(track["pitch_max"]) > 60:
-            warnings.append(
-                f"{label}: bè tay trái có nốt vượt MIDI 60; nên kiểm tra phân chia hai tay."
-            )
+        if "left hand" in label.lower():
+            crossover_ratio = float(track["notes_above_middle_c_ratio"])
+            highest_pitch = int(track["pitch_max"])
+            # A few notes above middle C are routine hand crossings. Flag a
+            # persistent crossover (>=25% of the hand) or a distinctly high
+            # left-hand excursion (above G4), not a single C4/E4 chord tone.
+            if crossover_ratio >= 0.25 or highest_pitch > 67:
+                warnings.append(
+                    f"{label}: {int(track['notes_above_middle_c'])}/"
+                    f"{int(track['note_count'])} nốt vượt MIDI 60 "
+                    f"({crossover_ratio:.0%}); nên kiểm tra phân chia hai tay."
+                )
         if "right hand" in label.lower() and int(track["pitch_min"]) < 52:
             warnings.append(
                 f"{label}: bè tay phải có nốt dưới MIDI 52; nên kiểm tra phân chia hai tay."
