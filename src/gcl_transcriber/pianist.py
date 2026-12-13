@@ -1041,10 +1041,15 @@ def refine_note_articulation(
                                     duration = end - note.start
                                 break
             if mode == "crisp":
+                # A source model can return a long vocal sustain even when the
+                # piano arrangement needs a decisive key release. Keep room
+                # for genuinely held melody notes, but prevent multi-beat
+                # outliers from becoming organ-like MIDI gates.
+                if note.role == "melody":
+                    end = min(end, note.start + beat_seconds * 1.5)
+                    duration = end - note.start
                 # Bass anchors may arrive with a long model sustain even when
                 # the next harmonic pulse suggests a much shorter piano gate.
-                # Keep a practical two-beat ceiling; melody is already clipped
-                # by the next lead attack and remains untouched here.
                 if note.role == "bass":
                     end = min(end, note.start + beat_seconds * 2.0)
                     duration = end - note.start
