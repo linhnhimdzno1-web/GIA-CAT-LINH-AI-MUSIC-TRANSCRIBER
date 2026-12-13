@@ -1462,3 +1462,33 @@ def test_vocal_provenance_wins_close_melodic_competition():
     assert len(melody) == 1
     assert melody[0].pitch == 63
 
+
+
+def test_octave_fitting_merges_near_simultaneous_melody_support_unison():
+    melody = NoteEvidence(60, 0.0, 0.35, confidence=0.9, role="melody")
+    support = NoteEvidence(72, 0.006, 0.48, confidence=0.85, role="harmony")
+
+    midi = arrange_as_piano(
+        [melody, support],
+        options=ArrangementOptions(fit_reference_register=True),
+    )
+
+    right = midi.instruments[0]
+    assert len(right.notes) == 1
+    assert right.notes[0].pitch == 72
+    assert right.notes[0].start == pytest.approx(0.0)
+    assert right.notes[0].end == pytest.approx(0.48)
+
+
+def test_post_register_unison_merge_does_not_collapse_distinct_fast_retriggers():
+    from gcl_transcriber.pianist import _merge_post_register_unison_collisions
+
+    notes = [
+        pretty_midi.Note(velocity=75, pitch=72, start=0.0, end=0.10),
+        pretty_midi.Note(velocity=78, pitch=72, start=0.04, end=0.14),
+    ]
+
+    merged = _merge_post_register_unison_collisions(notes)
+
+    assert len(merged) == 2
+    assert [note.start for note in merged] == [0.0, 0.04]
