@@ -889,6 +889,21 @@ def _coalesce_unconfirmed_rearticulations(
                         and following.salience >= 0.80
                     )
                 )
+                # A melody re-attack corroborated by two independent model
+                # families is meaningful source evidence even when the full-mix
+                # transient detector misses a soft/sung onset. Preserve that
+                # boundary so the later role-local release pass can give each
+                # attack its own concise piano gate. Keep the stricter physical
+                # attack requirement for bass, where resonance fragments are
+                # more likely to masquerade as fresh notes.
+                if (
+                    role == "melody"
+                    and len(families) >= 2
+                    and following.start - current.start >= max(0.055, onset_tolerance)
+                ):
+                    result.append(current)
+                    current = following
+                    continue
                 if (
                     matches
                     and matches[0][0] <= onset_tolerance

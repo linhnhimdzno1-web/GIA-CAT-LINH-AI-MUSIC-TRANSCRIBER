@@ -1331,3 +1331,54 @@ def test_crisp_articulation_caps_long_left_hand_bass_gate():
     assert len(result) == 1
     assert result[0].end - result[0].start <= 1.0
 
+
+def test_model_consensus_preserves_soft_same_pitch_melody_reattack_without_transient():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        _coalesce_unconfirmed_rearticulations,
+        refine_note_articulation,
+    )
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    # Smooth sustained tone: deliberately no detectable transient at 0.40s.
+    audio = (0.7 * np.sin(2 * np.pi * 440.0 * time)).astype(np.float32)
+
+    def contribution(source, start, end):
+        return EvidenceContribution(
+            source, 69, start, end, 0.82, 0.78, 82
+        )
+
+    notes = [
+        NoteEvidence(
+            69, 0.10, 0.48, confidence=0.82, salience=0.78, role="melody",
+            provenance=(
+                contribution("yourmt3", 0.10, 0.48),
+                contribution("transkun", 0.10, 0.48),
+            ),
+        ),
+        NoteEvidence(
+            69, 0.40, 0.70, confidence=0.84, salience=0.80, role="melody",
+            provenance=(
+                contribution("yourmt3", 0.40, 0.70),
+                contribution("basic_pitch", 0.40, 0.70),
+            ),
+        ),
+    ]
+
+    preserved = _coalesce_unconfirmed_rearticulations(
+        notes, audio, sample_rate=sample_rate
+    )
+    articulated = refine_note_articulation(
+        preserved,
+        mode="crisp",
+        beat_seconds=0.5,
+        audio_samples=audio,
+        sample_rate=sample_rate,
+        use_audio_release=False,
+    )
+
+    assert [note.start for note in preserved] == [0.10, 0.40]
+    assert len(articulated) == 2
+    assert articulated[0].end <= 0.388
+    assert articulated[1].start == 0.40

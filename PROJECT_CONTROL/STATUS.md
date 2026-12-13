@@ -310,3 +310,14 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - [ ] Run Python CI, real MP3 ensemble benchmark and Windows build on the new head. Inspect the reopened MIDI and compare vocal evidence retention, phrase continuity, note gates, hand balance and polyphony before accepting the change.
 - Python CI on the prior chord-enabled code passed Python 3.10 and 3.11 with Ruff. The Windows Ensemble build is still in progress; do not hand off a package from the older code head.
 - PR #8 remains Draft/open/unmerged. The original MP3 remains the content authority; the Claude MIDI is only a style/playability reference. Keep the separate NARAKA MIDI MASTER repository untouched.
+
+## 2026-12-13 — Preserve cross-model melody re-attacks
+
+- Inspected the latest Ensemble artifact from run [48961094200](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48961094200): 817 reopened notes across exactly two piano tracks (542 RH / 275 LH).
+- The two-beat left-hand bass gate is verified in the exported MIDI: longest LH note is 0.975 s at 123.05 BPM; no LH note exceeds 1 second.
+- The audit also exposed two RH melody gates longer than 1 second. Their source ledger showed overlapping same-pitch melody events merged by the audio-gated coalescer when a soft onset was not detected in the full mix, despite independent model support.
+- Targeted correction: for melody only, preserve a same-pitch boundary when at least two independent primary model families corroborate the following onset and the start spacing is at least 55 ms. Bass keeps its stricter audio-attack requirement to avoid turning resonance into repeated bass notes.
+- Added a regression test using a smooth tone with no transient: cross-model melody attacks must remain separate and the crisp pass must release the first gate before the next onset.
+- Python 3.10/3.11 CI and Ruff passed on the prior code head; rerun all checks, the full three-model MP3 benchmark and the Windows build for this correction before acceptance.
+- Windows Ensemble build and lightweight updater passed smoke checks on the prior code head. The updater replaces only the EXE and preserves `_internal`; the full portable package remains available as a separate artifact.
+- PR #8 remains Draft/open/unmerged. Do not hand off an intermediate MIDI as the final result. NARAKA MIDI MASTER remains untouched.
