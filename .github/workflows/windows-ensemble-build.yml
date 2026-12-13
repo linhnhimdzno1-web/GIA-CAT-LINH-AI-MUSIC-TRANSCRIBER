@@ -40,6 +40,9 @@ jobs:
       - name: Verify source-aware pianist articulation module
         run: |
           python -c "from gcl_transcriber.pianist import _coalesce_unconfirmed_rearticulations, detect_plucked_reattack_candidates; assert callable(_coalesce_unconfirmed_rearticulations); assert callable(detect_plucked_reattack_candidates); print('Attack-aware same-pitch articulation is present in the Ensemble build source.')"
+      - name: Verify crisp support-note gate ceiling
+        run: |
+          python -c "from gcl_transcriber.pianist import NoteEvidence, refine_note_articulation; beat=60.0/123.05; note=NoteEvidence(78, 0.0, 1.10, confidence=0.76, salience=0.97, role='harmony'); result=refine_note_articulation([note], mode='crisp', beat_seconds=beat); assert result[0].end-result[0].start <= beat*1.9+1e-9; print('Crisp support-note gate ceiling verified.')"
       - name: Build full Ensemble Windows application
         run: |
           pyinstaller --noconfirm --clean --windowed --name GIA_CAT_LINH_AI_MUSIC_STUDIO --icon assets/gcl_icon.ico --add-data "assets/gcl_icon.ico;assets" --collect-all librosa --collect-all soundfile --collect-all numba --collect-all llvmlite --collect-all pretty_midi --collect-all basic_pitch --collect-all onnxruntime --collect-all imageio_ffmpeg --collect-all torch --collect-all torchaudio --collect-all transkun --collect-all mt3_infer --collect-all transformers --collect-all huggingface_hub --collect-all demucs --collect-all moduleconf --collect-all pydub --collect-all soxr --collect-all PySide6 --collect-all shiboken6 --copy-metadata transkun --copy-metadata transformers run_studio.py
