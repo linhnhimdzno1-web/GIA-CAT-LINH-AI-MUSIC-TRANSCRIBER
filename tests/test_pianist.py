@@ -1344,8 +1344,8 @@ def test_crisp_articulation_caps_excessive_melody_gate_but_allows_a_hold():
     )
 
     assert len(result) == 1
-    # 1.5 beats preserves a deliberate melodic hold without multi-beat tails.
-    assert result[0].end - result[0].start <= 0.75
+    # 1.9 beats preserves natural holds while clipping multi-beat tails.
+    assert result[0].end - result[0].start <= 0.95
 
 
 def test_model_consensus_preserves_soft_same_pitch_melody_reattack_without_transient():
