@@ -1063,14 +1063,20 @@ def refine_note_articulation(
                 # piano arrangement needs a decisive key release. Keep room
                 # for genuinely held melody notes, but prevent multi-beat
                 # outliers from becoming organ-like MIDI gates.
-                if note.role == "melody":
-                    end = min(end, note.start + beat_seconds * 1.9)
-                    duration = end - note.start
-                # Bass anchors may arrive with a long model sustain even when
-                # the next harmonic pulse suggests a much shorter piano gate.
                 if note.role == "bass":
+                    # Bass anchors may arrive with a long model sustain even
+                    # when the next harmonic pulse suggests a shorter gate.
                     end = min(end, note.start + beat_seconds * 2.0)
-                    duration = end - note.start
+                else:
+                    # Apply the same crisp ceiling to source-supported harmony
+                    # and inner-voice notes. A long Transkun sustain can win
+                    # duplicate fusion over a short independent-model attack;
+                    # without this gate, that single support event can ring
+                    # across several melody attacks and blur the piano texture.
+                    # 1.9 beats preserves deliberate holds while clipping
+                    # multi-beat tails in every non-bass voice.
+                    end = min(end, note.start + beat_seconds * 1.9)
+                duration = end - note.start
                 # Rhythm-aware lead/bass gates already carry their release gap.
                 # Do not add a second shortening pass to these core voices.
                 tail = (
