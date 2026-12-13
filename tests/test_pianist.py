@@ -1332,6 +1332,22 @@ def test_crisp_articulation_caps_long_left_hand_bass_gate():
     assert result[0].end - result[0].start <= 1.0
 
 
+def test_crisp_articulation_caps_excessive_melody_gate_but_allows_a_hold():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    note = NoteEvidence(
+        76, 0.0, 2.0, confidence=0.9, salience=0.9, role="melody"
+    )
+
+    result = refine_note_articulation(
+        [note], mode="crisp", beat_seconds=0.5
+    )
+
+    assert len(result) == 1
+    # 1.5 beats preserves a deliberate melodic hold without multi-beat tails.
+    assert result[0].end - result[0].start <= 0.75
+
+
 def test_model_consensus_preserves_soft_same_pitch_melody_reattack_without_transient():
     from gcl_transcriber.pianist import (
         EvidenceContribution,
