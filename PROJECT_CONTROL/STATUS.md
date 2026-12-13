@@ -353,3 +353,14 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - Current-head Python CI run [49093330982](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49093330982), real-audio Ensemble run [49093330969](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49093330969), and Windows build run [49093327375](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49093327375) are in progress.
 - Acceptance gate: require both CI and Windows smoke checks to pass, then inspect the reopened MIDI for RH maximum gate <=1.5 beats, LH maximum <=2 beats, preserved same-pitch attacks, exactly two tracks, and no regression in source phrase evidence. The artifact is not accepted until this real-audio rerun is inspected.
 - PR #8 remains Draft/open/unmerged. NARAKA MIDI MASTER remains untouched.
+
+
+### Follow-up: regression found and narrowed (2026-12-13)
+
+- The first 1.5-beat RH ceiling caused two existing articulation regressions: a natural 0.8 s melody hold was shortened, and a test explicitly disabling audio-release analysis still saw its expected rhythm note-off altered. Result: 274 passed, 2 failed on Python 3.10/3.11; ensemble real-audio run stopped before transcription because it runs unit tests first.
+- The Windows build on the previous code commit did pass backend/resource verification, packaging and GUI smoke test, but is not the final candidate after the gate adjustment.
+- Corrective decision: relax RH crisp ceiling from 1.5 to 1.9 beats. This preserves the existing 0.8 s natural hold at 120 BPM, while clipping the previously observed 1.15 s and 1.261 s tails to <=0.95 s at 120 BPM. LH remains capped at 2 beats.
+- Added/updated regression assertion to require a 2.0 s melody event to be clipped to <=0.95 s for a 0.5 s beat.
+- Code commit: `d8ecd23688ea6009aee2bdf7b494471b6722bb0c`.
+- Test commit: `98e5acffbec09519290363860121515c68d3c895`.
+- Fresh Python CI [49095430089](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49095430089), Windows build [49095430149](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49095430149), and Ensemble real-audio run [49095430087](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49095430087) are queued/in progress. No MIDI accepted or released yet.
