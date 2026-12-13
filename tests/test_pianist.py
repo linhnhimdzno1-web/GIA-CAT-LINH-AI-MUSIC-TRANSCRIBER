@@ -1493,3 +1493,17 @@ def test_post_register_unison_merge_does_not_collapse_distinct_fast_retriggers()
 
     assert len(merged) == 2
     assert [note.start for note in merged] == [0.0, 0.04]
+
+
+def test_post_register_unison_merge_preserves_twenty_ms_repeated_attack():
+    from gcl_transcriber.pianist import _merge_post_register_unison_collisions
+
+    notes = [
+        pretty_midi.Note(velocity=75, pitch=72, start=0.0, end=0.08),
+        pretty_midi.Note(velocity=78, pitch=72, start=0.02, end=0.10),
+    ]
+
+    merged = _merge_post_register_unison_collisions(notes)
+
+    assert len(merged) == 2
+    assert [note.start for note in merged] == [0.0, 0.02]
