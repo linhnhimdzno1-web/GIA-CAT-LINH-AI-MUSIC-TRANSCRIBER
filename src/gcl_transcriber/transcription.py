@@ -1267,10 +1267,26 @@ def _apply_vocal_guidance_suggestions(
     for suggestion in report.suggestions:
         matches: list[tuple[float, int, NoteEvidence]] = []
         for index, note in enumerate(updated_notes):
+            # Do not let a theory-based suggestion override a source pitch
+            # independently agreed by two primary model families. Stem and
+            # full-mix Basic Pitch evidence count as one family.
+            family_by_source = {
+                "yourmt3": "yourmt3",
+                "transkun": "transkun",
+                "basic_pitch": "basic_pitch",
+                "vocal_lead": "basic_pitch",
+                "instrumental_support": "basic_pitch",
+            }
+            agreeing_families = {
+                family_by_source[item.source]
+                for item in note.provenance
+                if item.source in family_by_source and item.pitch == note.pitch
+            }
             if (
                 index in claimed_indices
                 or note.pitch != suggestion.source_pitch
                 or note.confidence > maximum_source_confidence
+                or len(agreeing_families) >= 2
             ):
                 continue
             onset_delta = abs(note.start - suggestion.start)
