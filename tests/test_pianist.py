@@ -309,6 +309,20 @@ def test_crisp_articulation_never_extends_a_short_source_note():
     assert refined[0].end > refined[0].start
 
 
+def test_crisp_articulation_caps_long_harmony_support_sustain():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    note = NoteEvidence(
+        78, 86.2, 87.304, confidence=0.76, salience=0.97, role="harmony"
+    )
+    refined = refine_note_articulation(
+        [note], mode="crisp", beat_seconds=60.0 / 123.05
+    )
+
+    assert refined[0].end - refined[0].start <= (60.0 / 123.05) * 1.9 + 1e-9
+    assert refined[0].end < note.end
+
+
 def test_note_validation_rejects_non_finite_timing_and_invalid_salience():
     import pytest
 
