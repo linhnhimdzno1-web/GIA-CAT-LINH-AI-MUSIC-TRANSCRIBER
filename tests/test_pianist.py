@@ -1413,3 +1413,38 @@ def test_crisp_articulation_preserves_natural_melody_hold_below_ceiling():
     assert len(result) == 1
     assert result[0].end - result[0].start == pytest.approx(0.8)
 
+def test_isolated_moderate_vocal_attack_can_anchor_melody():
+    from gcl_transcriber.pianist import EvidenceContribution, select_melodic_line
+
+    vocal = NoteEvidence(
+        63, 1.0, 1.2, confidence=0.52, salience=0.50,
+        provenance=(EvidenceContribution(
+            "vocal_lead", 63, 1.0, 1.2, 0.61, 0.50, 74,
+        ),),
+    )
+
+    assert select_melodic_line([vocal]) == [vocal]
+
+
+def test_vocal_provenance_wins_close_melodic_competition():
+    from gcl_transcriber.pianist import EvidenceContribution, select_melodic_line
+
+    vocal = NoteEvidence(
+        63, 1.0, 1.2, confidence=0.52, salience=0.50,
+        provenance=(EvidenceContribution(
+            "vocal_lead", 63, 1.0, 1.2, 0.61, 0.50, 74,
+        ),),
+    )
+    instrumental = NoteEvidence(
+        68, 1.01, 1.25, confidence=0.70, salience=0.79,
+        provenance=(
+            EvidenceContribution("yourmt3", 68, 1.01, 1.25, 0.68, 0.96, 90),
+            EvidenceContribution("transkun", 68, 1.01, 1.25, 0.68, 0.98, 64),
+        ),
+    )
+
+    melody = select_melodic_line([instrumental, vocal])
+
+    assert len(melody) == 1
+    assert melody[0].pitch == 63
+
