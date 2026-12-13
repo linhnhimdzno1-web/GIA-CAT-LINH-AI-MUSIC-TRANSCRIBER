@@ -1398,3 +1398,18 @@ def test_model_consensus_preserves_soft_same_pitch_melody_reattack_without_trans
     assert len(articulated) == 2
     assert articulated[0].end <= 0.388
     assert articulated[1].start == 0.40
+
+def test_crisp_articulation_preserves_natural_melody_hold_below_ceiling():
+    from gcl_transcriber.pianist import refine_note_articulation
+
+    note = NoteEvidence(
+        76, 0.0, 0.8, confidence=0.9, salience=0.9, role="melody"
+    )
+
+    result = refine_note_articulation(
+        [note], mode="crisp", beat_seconds=0.5
+    )
+
+    assert len(result) == 1
+    assert result[0].end - result[0].start == pytest.approx(0.8)
+
