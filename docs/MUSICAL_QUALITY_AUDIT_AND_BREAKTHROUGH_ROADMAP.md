@@ -404,3 +404,12 @@ This section supersedes earlier Dec 14 sample counts and artifact references whe
 7. Keep PR #8 Draft until a human listens to the MIDI and the portable build is tested on the reference PC.
 
 **Quality gate:** the MP3 remains the authority for content. The Claude MIDI is a playability/style comparator, not a replacement for source phrases. Do not invent fills, climax notes or outro material. Preserve exactly two piano-hand tracks, clean but credible articulation, and subordinate accompaniment.
+
+## 16. Bass re-attack evidence audit — 2026-12-14
+
+The latest source-faithful sample artifact (run 49318074424, artifact 16774100326) exposed a specific weakness in the articulation policy: some same-pitch bass events independently corroborated by YourMT3 and Transkun were merged into a longer gate when the mixed-audio transient detector did not report a sufficiently strong attack. The correction preserves bass boundaries only when at least two distinct primary model families agree and the onset spacing is at least 100 ms. Basic Pitch full-mix and stem-specific passes remain one family.
+
+Regression coverage includes a corroborated bass re-attack with no clean transient and a negative case where Basic Pitch plus its instrumental stem view must not count as two independent models. Existing uncorroborated-fragment coalescing remains in place.
+
+This change is a targeted hypothesis, not a claim of improved musical accuracy. Await Python CI, full three-model transcription, Windows packaging, and inspection of the new MIDI/ledger. Separately, the same artifact shows that the current vocal-retention metric is mostly octave-shift tolerant (19 same-register, 340 one-octave, 17 two-octave matches among 376 pitch-class-aligned events); this register policy needs a source/reference audit before modification.
+
