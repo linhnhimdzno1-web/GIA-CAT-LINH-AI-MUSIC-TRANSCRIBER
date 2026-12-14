@@ -703,6 +703,7 @@ def test_explicit_ensemble_backend_runs_three_model_fusion(tmp_path, monkeypatch
     assert calls == ["ensemble"]
     assert result.backend == "ensemble_yourmt3_basic_pitch_transkun"
     assert result.detected_notes == 1
+    assert any("Phân vai nguồn trước khi lọc phần đệm" in warning for warning in result.warnings)
 
 def test_transcription_defaults_to_strict_ensemble():
     import inspect
