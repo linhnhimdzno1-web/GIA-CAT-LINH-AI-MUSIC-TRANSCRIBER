@@ -1557,3 +1557,15 @@ def test_melodic_phrase_gap_must_be_positive():
             [NoteEvidence(72, 0.0, 0.2)],
             phrase_gap=0.0,
         )
+
+
+def test_earlier_sustained_note_bridges_intermediate_melodic_onsets():
+    from gcl_transcriber.pianist import NoteEvidence, select_melodic_line
+
+    sustained = NoteEvidence(72, 0.0, 3.0, confidence=0.90, salience=0.90)
+    intermediate = NoteEvidence(74, 0.5, 0.75, confidence=0.90, salience=0.90)
+    later = NoteEvidence(76, 2.0, 2.25, confidence=0.90, salience=0.90)
+
+    selected = select_melodic_line([sustained, intermediate, later])
+
+    assert selected == [sustained, intermediate, later]
