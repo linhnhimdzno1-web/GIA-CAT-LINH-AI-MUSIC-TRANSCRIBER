@@ -488,3 +488,13 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 
 - Validation caught one test-expectation issue, not a product-code exception: crisp articulation had already shortened the longer support gate to 0.472s before the collision merge, while the first test expected the pre-articulation 0.480s. Corrected the expected value in commit `2318da6fbc2a261dd92c6a0d3466b103c53d37d0`.
 - Further tightened the collision window from 25ms to 10ms in commit `fc7d72e857609fed9d9f42aa2fa3a222402f413e` so genuine very-fast repeated attacks are less likely to be collapsed. Added a 20ms reattack preservation test in commit `7fa58e599c7ced2bf81c7bb6ac19b60b8418037c`. Fresh CI, real-audio, and Windows-build validation is required for these final changes.
+
+
+## Current validation update — 2026-12-14
+- B3 register refinement is verified in full-song artifact from run [49245235318](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49245235318): source B3 at ~77.2 s exports as B4/MIDI 71 (not B5/MIDI 83). Actual MIDI and sidecar were inspected.
+- Python 3.10/3.11 test and lint jobs passed on commit `5c95aa54eafdc3aba84c03a2facad5b5a34611ab`.
+- Full-song output: 832 notes, exactly two event-bearing piano tracks (RH 573 / LH 259); RH median gate 0.222 s, LH 0.430 s; no notes over 2 s. Vocal-evidence alignment covers 11/11 phrases, but this is model-evidence alignment, not ground truth or proof of musical quality.
+- Windows build run [49245217320](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49245217320) has passed all backend/resource checks, full application build, packaged GUI/model-enabled smoke test and lightweight update packaging. Lightweight update artifact `16731514133` was inspected; it is an EXE-only patch requiring the existing `_internal` folder, not a standalone installer.
+- The portable Windows application artifact upload is still in progress. Do not mark the build fully complete or publish the portable package until the workflow concludes.
+- Latest detailed checkpoint: `PROJECT_CONTROL/CHECKPOINT_2026-12-14_B3_VALIDATION.md`.
+- Musical quality remains pending human audition. Preserve exactly two piano parts, source-led phrase content, concise attacks and subdued LH; do not infer quality from structural metrics.
