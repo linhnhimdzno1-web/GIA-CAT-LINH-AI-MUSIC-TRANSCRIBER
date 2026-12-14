@@ -60,9 +60,9 @@ def main() -> None:
         source,
         args.output,
         level="balanced",
-        # Keep the piano two-handed: source-derived lead/bass plus restrained,
-        # confidence-gated chord analysis folded into the existing left-hand track.
-        use_chords=True,
+        # Keep the benchmark source-faithful: chord hypotheses remain in the
+        # analysis report, but inferred arpeggios do not add unsupported MIDI notes.
+        use_chords=False,
         backend=args.backend,
     )
     elapsed_seconds = time.perf_counter() - started
