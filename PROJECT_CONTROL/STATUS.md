@@ -1,3 +1,14 @@
+## Latest verification closure — 2026-12-14 (Python CI + Windows package)
+
+- Branch head: `8c5ec8c19e197ce3a515bac9c6dba428c4925eb8`. Python CI on this exact head completed successfully: [run 49278706980](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49278706980); Python 3.10 and 3.11 test/lint jobs passed.
+- Windows package workflow [run 49275843679](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275843679) completed successfully on application-code commit `9447956dbe305259049664e54d27ae769b1aff1f`. All three AI backend/resource checks, source-aware articulation checks, full Windows build, packaged GUI/model-enabled smoke test, lightweight updater packaging and both artifact uploads passed.
+- Current artifacts: portable Windows app `16748412771` (3,087,882,526 bytes; ~2.88 GiB) and lightweight update `16746502684` (50,236,684 bytes; ~47.9 MiB). The portable package is the full folder archive. The lightweight update is an EXE-only in-place patch; it requires the existing `_internal` runtime/model folder and is not a clean standalone install.
+- The Windows build used the same application code as the latest full-song artifact; commits after `9447956` only update project documentation. Python CI is green on the current docs head.
+- PR #8 remains Draft/open/unmerged against `development`. Do not merge automatically. Musical acceptance remains pending a human audition; successful CI and packaged GUI startup prove test/build integrity, not that the MIDI sounds professional.
+- Next quality task: inspect evidence provenance and phrase contour in the 74–84 s passage, then source tail/fade and left-hand harmonic support. Do not alter note selection without evidence; retain exactly two piano tracks, crisp attacks, and a subordinate LH.
+
+---
+
 ## Latest full-song revalidation — 2026-12-14
 
 - Diagnostic wording/test commit `9447956dbe305259049664e54d27ae769b1aff1f` / `cd3af24a2c920b3b2f40460b0327113c0ce40629` was revalidated by Python CI on current documentation head `37cd3e4e98154dd5b1e6ae4f9bfe1a053b635d8f`: [run 49276023399](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49276023399), Python 3.10 and 3.11 both passed.
