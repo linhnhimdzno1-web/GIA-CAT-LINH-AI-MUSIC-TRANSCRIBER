@@ -318,3 +318,36 @@ Create paired renders (baseline vs. experimental) on exposed plucked-string pass
 - Root cause addressed in this experiment: the desktop worker forced inferred chord accompaniment on, and ensemble mode allowed up to three extra corroborated harmony tones per onset. This made the left hand much denser than the previous non-chord sample (283 vs 141 LH notes).
 - New baseline: desktop worker and real-audio benchmark disable inferred chord accompaniment by default; ensemble arrangement keeps the coherent melody and bass paths but adds zero extra harmony/inner-voice support notes. All raw model evidence and theory/chord analysis remain available in the analysis report; chord accompaniment can be reintroduced only after a separate listening test.
 - This is a deliberate reduction-first experiment, not a claim that the MIDI is now good. Next acceptance checks: compare exported note counts and polyphony, inspect phrase continuity and song-end coverage, then listen to the new artifact before enabling any richer arrangement.
+
+
+## 14. Continuation checkpoint — 2026-12-14 (rapid re-attack full-song validation)
+
+**Current scope:** `feature/ai-remake-intelligence`, Draft PR #8 against `development`. This is AI Music Transcriber only; NARAKA MIDI MASTER is explicitly out of scope.
+
+### Verified source and build state
+
+- Latest recorded branch head: `c90cb1ffa732cf41568bdf316a59e5b5976bcb65`. Production implementation is `0e89506e631ffc8999b140cde1177fcc64e2b6ee`; the final head adds regression tests only.
+- Attack-aware rhythm alignment preserves source/model-supported rapid same-pitch re-attacks and avoids snapping distinct attacks onto one grid point.
+- Python CI passed on Python 3.10 (run [49286385143](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49286385143)) and Python 3.11 (run [49286389712](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49286389712)).
+- Full-song three-model + Demucs workflow succeeded on the exact test head: run [49286385186](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49286385186), artifact [16752765433](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49286385186/artifacts/16752765433).
+- Windows Ensemble package run [49286374447](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49286374447) succeeded from production commit `0e89506`, which has the same application code as the test-only final head. Portable package artifact [16753567798](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49286374447/artifacts/16753567798) is approximately 2.88 GiB. It is a portable folder package, not a standalone single-file EXE.
+
+### Latest measured full-song candidate
+
+- Source: Dữ thiên tề / 与天齐, 137.555 s. All three primary model families ran on the full mix; Demucs vocal/instrumental evidence also contributed.
+- Export: 836 notes on exactly two piano tracks (RH 572, LH 264), tempo 123.0469 BPM.
+- Median note gate: RH 0.219 s, LH 0.430 s. Same-pitch overlapping gates greater than 10 ms: zero in both hands. Five notes are at or below 45 ms; no note exceeds 2 s.
+- Rapid same-pitch onset pairs within 120 ms increased to 18 in RH (13 in the previous candidate) and 7 in LH. This may preserve real attacks but may also retain false retriggers; it is not a musical-quality score.
+- No human audition or aligned ground-truth evaluation has accepted this MIDI. Model-evidence agreement and coarse activity coverage must not be presented as transcription accuracy.
+
+### Next engineering batch — source-level quality, not more note generation
+
+- [ ] Inspect 74–84 s against the original MP3 and the available vocal/instrumental stem evidence. Trace each dense RH repeated-pitch event to model family, stem, attack evidence and phrase contour before changing thresholds.
+- [ ] Reduce false retriggers only when independent attack evidence is absent; preserve genuine repeated notes and do not globally raise minimum note duration.
+- [ ] Audit LH roots/chord support, note gates and dynamics. Keep LH subordinate; do not add inferred notes merely to increase its note count.
+- [ ] Inspect the final 2.9 s of the source. Determine whether the gap is musical content, fade, reverb or silence before changing song-end coverage.
+- [ ] Produce a paired baseline/candidate report with note-level provenance and section-local metrics; keep the two-track MIDI invariant.
+- [ ] Re-run Python CI, full-song three-model inference and Windows Ensemble packaging from one exact source head after any production-code change.
+- [ ] Keep PR #8 Draft/unmerged until the actual MIDI is auditioned and the Windows package is verified on the reference PC.
+
+**Acceptance rule:** no threshold change is accepted solely because it lowers note count, improves a structural metric or passes unit tests. The melody must remain source-faithful, attacks crisp but credible, and the left hand restrained. Keep the complete MP3 structure authoritative; do not invent fills, climax notes or outro material.
