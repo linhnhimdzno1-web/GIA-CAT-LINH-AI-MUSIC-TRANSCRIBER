@@ -140,3 +140,46 @@ def test_midi_diagnostics_warn_for_extreme_left_hand_register_excursion():
 
     assert summary["track_summaries"][0]["pitch_max"] == 80
     assert any("tay trái" in warning for warning in warnings)
+
+
+def test_diagnostics_separate_rapid_onsets_from_gate_overlap():
+    midi = pretty_midi.PrettyMIDI()
+    right = pretty_midi.Instrument(
+        program=0, name="Piano - Right Hand / Melody"
+    )
+    right.notes.extend([
+        _note(73, 0.00, 0.12),
+        _note(73, 0.08, 0.18),
+        _note(73, 0.30, 0.42),
+        _note(76, 0.50, 0.62),
+    ])
+    midi.instruments.append(right)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=1.0)
+    track = summary["track_summaries"][0]
+
+    # The first two attacks are 80 ms apart and overlap by 40 ms.
+    # The third same-pitch event is outside the 120 ms onset window.
+    assert track["same_pitch_onset_pairs_within_120ms"] == 1
+    assert track["same_pitch_overlapping_pairs_over_10ms"] == 1
+    assert any("cặp nốt cùng cao độ chồng nhau" in warning for warning in warnings)
+
+
+def test_diagnostics_do_not_flag_clean_same_pitch_retriggers():
+    midi = pretty_midi.PrettyMIDI()
+    right = pretty_midi.Instrument(
+        program=0, name="Piano - Right Hand / Melody"
+    )
+    right.notes.extend([
+        _note(73, 0.00, 0.06),
+        _note(73, 0.08, 0.15),
+        _note(73, 0.30, 0.42),
+    ])
+    midi.instruments.append(right)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=1.0)
+    track = summary["track_summaries"][0]
+
+    assert track["same_pitch_onset_pairs_within_120ms"] == 1
+    assert track["same_pitch_overlapping_pairs_over_10ms"] == 0
+    assert not any("cặp nốt cùng cao độ chồng nhau" in warning for warning in warnings)
