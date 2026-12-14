@@ -1510,3 +1510,50 @@ def test_post_register_unison_merge_preserves_twenty_ms_repeated_attack():
 
     assert len(merged) == 2
     assert [note.start for note in merged] == [0.0, 0.02]
+
+
+def test_melodic_contour_resets_after_a_genuine_phrase_silence():
+    from gcl_transcriber.pianist import NoteEvidence, select_melodic_line
+
+    stronger_new_phrase_anchor = NoteEvidence(
+        72, 0.0, 0.25, confidence=0.90, salience=0.90
+    )
+    slightly_weaker_same_register_anchor = NoteEvidence(
+        60, 0.0, 0.25, confidence=0.85, salience=0.85
+    )
+    next_phrase = NoteEvidence(
+        60, 2.20, 2.45, confidence=0.90, salience=0.90
+    )
+
+    selected = select_melodic_line(
+        [
+            stronger_new_phrase_anchor,
+            slightly_weaker_same_register_anchor,
+            next_phrase,
+        ]
+    )
+
+    # A cross-phrase smoothness bonus must not pull the first phrase away
+    # from its strongest evidence merely because the next phrase starts low.
+    assert [note.pitch for note in selected] == [72, 60]
+
+
+def test_melodic_contour_does_not_reset_while_a_note_is_sustained():
+    from gcl_transcriber.pianist import NoteEvidence, select_melodic_line
+
+    sustained = NoteEvidence(72, 0.0, 2.0, confidence=0.90, salience=0.90)
+    following = NoteEvidence(74, 2.10, 2.35, confidence=0.90, salience=0.90)
+
+    selected = select_melodic_line([sustained, following])
+
+    assert selected == [sustained, following]
+
+
+def test_melodic_phrase_gap_must_be_positive():
+    from gcl_transcriber.pianist import NoteEvidence, select_melodic_line
+
+    with pytest.raises(ValueError, match="phrase_gap"):
+        select_melodic_line(
+            [NoteEvidence(72, 0.0, 0.2)],
+            phrase_gap=0.0,
+        )
