@@ -1,3 +1,17 @@
+## Continuation handoff — 2026-12-14 (bass re-attack evidence audit)
+
+- Downloaded and inspected the source-faithful full-song artifact from run [49318074424](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49318074424), artifact `16774100326`. It contains the MIDI and the full 3.4 MB note-evidence ledger.
+- Baseline output: 711 MIDI notes across two hands (574 RH, 137 LH); 754 selected source-evidence events. This is a diagnostic comparison, not a transcription-accuracy score.
+- The ledger-to-MIDI audit found repeated bass events that had corroboration from two independent primary model families (for example YourMT3 + Transkun) but were coalesced when the mixed-audio transient detector did not find a strong enough attack. Some selected same-pitch bass events were absorbed into a longer exported gate. This conflicts with the project's crisp/re-articulated accompaniment goal.
+- Code change: `src/gcl_transcriber/pianist.py` now preserves a bass re-attack when at least two independent primary model families agree and the onset spacing is at least 100 ms. Melody keeps its existing 55 ms rule. Basic Pitch stem views remain one model family and cannot inflate independent votes.
+- Regression tests: one positive test for corroborated bass re-attack without a clean transient; one negative test proving Basic Pitch full/stem views do not count as independent models. Existing no-provenance false-fragment test still expects coalescing.
+- Commits: code `c217ddac2b3a9592878cbed50a6283918952172c`; tests `6acdb4eb94ee93f8dcf775c92862a3a4683ca1b7`.
+- Validation in progress: Python CI run [49322721028](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322721028); full three-model audio run [49322655134](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322655134); Windows Ensemble build [49322655025](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322655025). Do not claim these passed until their final conclusions and artifacts are checked.
+- Separate audit finding: current vocal-retention diagnostic reports 361/438 matched events (82.42%), but only 19 same-register matches; 340 are one-octave shifts and 17 are two-octave pitch-class alignments. This is not ground-truth accuracy. Audit the octave-fitting policy against the source/reference before changing it.
+- PR #8 remains Draft/open/unmerged against `development`. Do not call the new MIDI final before inspecting its new artifact and obtaining a human listening check. NARAKA MIDI MASTER remains untouched.
+
+---
+
 ## Continuation handoff — 2026-12-14 (source-faithful default update)
 
 - Latest application behavior change: Studio now calls the ensemble with `use_chords=False`. Music-theory chord/key analysis still runs and remains available in the report; the default MIDI no longer synthesizes chroma-only chord hypotheses into a regular left-hand arpeggio. The API keeps `use_chords=True` available for an explicit experimental arrangement.
