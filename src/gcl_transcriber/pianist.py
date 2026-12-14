@@ -974,11 +974,21 @@ def _coalesce_unconfirmed_rearticulations(
                 # attack its own concise piano gate. Keep the stricter physical
                 # attack requirement for bass, where resonance fragments are
                 # more likely to masquerade as fresh notes.
+                minimum_model_reattack_spacing = max(
+                    0.10 if role == "bass" else 0.055,
+                    onset_tolerance,
+                )
                 if (
-                    role == "melody"
+                    role in {"melody", "bass"}
                     and len(families) >= 2
-                    and following.start - current.start >= max(0.055, onset_tolerance)
+                    and following.start - current.start >= minimum_model_reattack_spacing
                 ):
+                    # Independent primary-model agreement can preserve a
+                    # genuine repeated bass attack even when a dense mix hides
+                    # its transient. Bass uses a longer minimum spacing than
+                    # melody to avoid promoting closely spaced resonance
+                    # fragments. Basic Pitch stem passes do not count as
+                    # separate model families.
                     result.append(current)
                     current = following
                     continue
