@@ -1620,3 +1620,80 @@ def test_earlier_sustained_note_bridges_intermediate_melodic_onsets():
     selected = select_melodic_line([sustained, intermediate, later])
 
     assert selected == [sustained, intermediate, later]
+
+
+def test_bass_reattack_is_preserved_when_two_primary_models_agree():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        _coalesce_unconfirmed_rearticulations,
+    )
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    # A continuous tone deliberately has no clear transient at the second
+    # onset. Independent model agreement is the evidence under test.
+    audio = (
+        0.5 * np.sin(2 * np.pi * 110.0 * time)
+    ).astype(np.float32)
+
+    def evidence(start, end):
+        return (
+            EvidenceContribution("yourmt3", 45, start, end, 0.8, 0.9, 78),
+            EvidenceContribution("transkun", 45, start + 0.002, end, 0.8, 0.9, 76),
+        )
+
+    notes = [
+        NoteEvidence(
+            45, 0.1, 0.35, confidence=0.82, salience=0.9,
+            provenance=evidence(0.1, 0.35), role="bass",
+        ),
+        NoteEvidence(
+            45, 0.4, 0.7, confidence=0.82, salience=0.9,
+            provenance=evidence(0.4, 0.7), role="bass",
+        ),
+    ]
+
+    result = _coalesce_unconfirmed_rearticulations(
+        notes, audio, sample_rate=sample_rate
+    )
+
+    assert len(result) == 2
+    assert [note.start for note in result] == [0.1, 0.4]
+
+
+def test_basic_pitch_stem_views_do_not_fake_independent_bass_reattack_votes():
+    from gcl_transcriber.pianist import (
+        EvidenceContribution,
+        _coalesce_unconfirmed_rearticulations,
+    )
+
+    sample_rate = 22050
+    time = np.arange(sample_rate) / sample_rate
+    audio = (
+        0.5 * np.sin(2 * np.pi * 110.0 * time)
+    ).astype(np.float32)
+
+    def evidence(start, end):
+        return (
+            EvidenceContribution("basic_pitch", 45, start, end, 0.8, 0.9, 78),
+            EvidenceContribution("instrumental_support", 45, start, end, 0.8, 0.9, 76),
+        )
+
+    notes = [
+        NoteEvidence(
+            45, 0.1, 0.35, confidence=0.82, salience=0.9,
+            provenance=evidence(0.1, 0.35), role="bass",
+        ),
+        NoteEvidence(
+            45, 0.4, 0.7, confidence=0.82, salience=0.9,
+            provenance=evidence(0.4, 0.7), role="bass",
+        ),
+    ]
+
+    result = _coalesce_unconfirmed_rearticulations(
+        notes, audio, sample_rate=sample_rate
+    )
+
+    assert len(result) == 1
+    assert result[0].start == 0.1
+    assert result[0].end == 0.7
