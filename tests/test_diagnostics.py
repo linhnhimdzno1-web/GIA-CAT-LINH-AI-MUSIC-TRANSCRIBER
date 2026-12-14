@@ -183,3 +183,24 @@ def test_diagnostics_do_not_flag_clean_same_pitch_retriggers():
     assert track["same_pitch_onset_pairs_within_120ms"] == 1
     assert track["same_pitch_overlapping_pairs_over_10ms"] == 0
     assert not any("cặp nốt cùng cao độ chồng nhau" in warning for warning in warnings)
+
+
+def test_diagnostics_count_nested_same_pitch_gate_overlaps():
+    midi = pretty_midi.PrettyMIDI()
+    right = pretty_midi.Instrument(
+        program=0, name="Piano - Right Hand / Melody"
+    )
+    # The long first note overlaps both later notes. The two short notes do
+    # not overlap one another, so an adjacent-pair-only scan would miss one.
+    right.notes.extend([
+        _note(73, 0.00, 1.00),
+        _note(73, 0.20, 0.30),
+        _note(73, 0.40, 0.50),
+    ])
+    midi.instruments.append(right)
+
+    summary, warnings = summarize_midi_structure(midi, audio_duration=1.2)
+    track = summary["track_summaries"][0]
+
+    assert track["same_pitch_overlapping_pairs_over_10ms"] == 2
+    assert any("2 cặp nốt cùng cao độ chồng nhau" in warning for warning in warnings)
