@@ -1560,7 +1560,7 @@ def arrange_as_piano(
     # note timing remain intact, and ambiguous/support notes are not shifted.
     if settings.fit_reference_register:
         right_notes = _fit_hand_register(
-            right_notes, role="melody", lower_boundary=72, octave_limit=88
+            right_notes, role="melody", lower_boundary=71, octave_limit=88
         )
         left_notes = _fit_hand_register(
             left_notes, role="bass", lower_boundary=42, octave_limit=64
