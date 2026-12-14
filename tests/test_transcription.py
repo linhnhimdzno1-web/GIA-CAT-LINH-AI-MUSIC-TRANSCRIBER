@@ -482,6 +482,28 @@ def test_stabilize_note_onsets_only_snaps_near_stable_sixteenth_grid():
     assert result[1].start == 0.205
 
 
+
+def test_stabilize_note_onsets_does_not_snap_same_pitch_reattacks_together():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _stabilize_note_onsets
+
+    notes = [
+        NoteEvidence(72, 0.005, 0.105, confidence=0.9),
+        NoteEvidence(72, 0.025, 0.125, confidence=0.9),
+    ]
+    result = _stabilize_note_onsets(
+        notes, np.array([0.0, 0.5, 1.0, 1.5]), 120.0
+    )
+
+    assert len(result) == 2
+    assert result[0].start == pytest.approx(0.0)
+    # Both raw onsets are near the same sixteenth-note grid point. The second
+    # one remains at its source time instead of being collapsed onto the first.
+    assert result[1].start == pytest.approx(0.025)
+    assert result[1].start > result[0].start
+
+
+
 def test_stabilize_note_onsets_preserves_fused_model_provenance_and_role():
     from gcl_transcriber.pianist import EvidenceContribution, NoteEvidence
     from gcl_transcriber.transcription import _stabilize_note_onsets
