@@ -442,12 +442,18 @@ def select_melodic_line(
     # onset group bridges the apparent spacing and keeps the phrase connected.
     phrase_ranges: list[tuple[int, int]] = []
     phrase_start = 0
+    phrase_release = max(note.end for note in groups[0])
     for group_index in range(1, len(groups)):
-        previous_release = max(note.end for note in groups[group_index - 1])
-        current_attack = min(note.start for note in groups[group_index])
-        if current_attack - previous_release > phrase_gap:
+        current_group = groups[group_index]
+        current_attack = min(note.start for note in current_group)
+        if current_attack - phrase_release > phrase_gap:
             phrase_ranges.append((phrase_start, group_index))
             phrase_start = group_index
+            phrase_release = max(note.end for note in current_group)
+        else:
+            phrase_release = max(
+                phrase_release, *(note.end for note in current_group)
+            )
     phrase_ranges.append((phrase_start, len(groups)))
 
     selected: list[NoteEvidence] = []
