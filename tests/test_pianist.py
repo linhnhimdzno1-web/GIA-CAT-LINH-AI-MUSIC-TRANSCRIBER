@@ -610,16 +610,19 @@ def test_pianist_register_fit_lifts_only_low_role_anchors_by_octave():
     from gcl_transcriber.pianist import _fit_hand_register
 
     melody = [
-        NoteEvidence(61, 0.0, 0.2, velocity=77, role="melody"),
-        NoteEvidence(76, 0.3, 0.5, velocity=81, role="melody"),
-        NoteEvidence(60, 0.6, 0.8, role="harmony"),
-        NoteEvidence(90, 0.9, 1.1, role="melody"),
+        NoteEvidence(59, 0.0, 0.2, velocity=77, role="melody"),
+        NoteEvidence(61, 0.2, 0.4, velocity=77, role="melody"),
+        NoteEvidence(76, 0.5, 0.7, velocity=81, role="melody"),
+        NoteEvidence(60, 0.8, 1.0, role="harmony"),
+        NoteEvidence(90, 1.1, 1.3, role="melody"),
     ]
     fitted = _fit_hand_register(
-        melody, role="melody", lower_boundary=72, octave_limit=88
+        melody, role="melody", lower_boundary=71, octave_limit=88
     )
 
-    assert [note.pitch for note in fitted] == [73, 76, 60, 90]
+    # B3 is lifted one octave to B4, rather than two octaves to B5.
+    # C#4 still lifts one octave to C#5; support notes and high melody remain.
+    assert [note.pitch for note in fitted] == [71, 73, 76, 60, 90]
     assert fitted[0].start == melody[0].start
     assert fitted[0].end == melody[0].end
     assert fitted[0].velocity == melody[0].velocity
