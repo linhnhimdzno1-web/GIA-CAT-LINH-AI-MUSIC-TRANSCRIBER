@@ -1,3 +1,14 @@
+## Continuation handoff — 2026-12-14 (source-faithful default update)
+
+- Latest application behavior change: Studio now calls the ensemble with `use_chords=False`. Music-theory chord/key analysis still runs and remains available in the report; the default MIDI no longer synthesizes chroma-only chord hypotheses into a regular left-hand arpeggio. The API keeps `use_chords=True` available for an explicit experimental arrangement.
+- The full-song sample benchmark was aligned to the same source-faithful default. The previous artifact [16746366781](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275876251/artifacts/16746366781) had 754 selected source-evidence events versus 841 exported notes and explicitly warned that inferred chord accompaniment was enabled. This is a structural comparison, not a ground-truth accuracy score.
+- In the 74–84 s passage, repeated lead attacks carry independent model-family/stem corroboration in the ledger; no repeated-note threshold was changed. Do not delete those attacks without audio evidence.
+- Code commits: Studio default `802b2df97f25ded9190fc25eeebc362f47a53699`; regression test `f83001a9c5707d6d2ad5f63cb8518f6dfd1dd3a6`; benchmark default `4c453f13876c745f86c19443b33f6aec8dd499e3`.
+- Final-head PR CI [49318087796](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49318087796) passed Python 3.10, Python 3.11 and Ruff. Full-song source-faithful run [49318074424](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49318074424) and Windows Ensemble build [49318055078](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49318055078) were still running at this handoff.
+- PR #8 remains Draft/open/unmerged against `development`. Do not merge or call the MIDI musically final before the new artifact is inspected and a human listens. NARAKA MIDI MASTER remains untouched.
+
+---
+
 ## Continuation handoff — 2026-12-14 (source-audit phase)
 
 - Latest quality roadmap superseding older Dec 14 counts/artifact references: [docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md](../docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md), documentation commit `72db649c4495a8022ae49b7706cdfe34d64c9339`.
