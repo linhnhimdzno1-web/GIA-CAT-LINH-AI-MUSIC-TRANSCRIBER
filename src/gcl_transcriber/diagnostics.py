@@ -39,6 +39,42 @@ def _retrigger_count(notes: list[pretty_midi.Note], gap: float = 0.12) -> int:
     return count
 
 
+def _same_pitch_onset_pair_count(
+    notes: list[pretty_midi.Note], onset_window: float = 0.12
+) -> int:
+    """Count adjacent same-pitch attacks by onset spacing, independent of gate length."""
+    by_pitch: dict[int, list[pretty_midi.Note]] = {}
+    for note in notes:
+        by_pitch.setdefault(note.pitch, []).append(note)
+    return sum(
+        1
+        for pitch_notes in by_pitch.values()
+        for previous, current in zip(
+            sorted(pitch_notes, key=lambda note: (note.start, note.end)),
+            sorted(pitch_notes, key=lambda note: (note.start, note.end))[1:],
+        )
+        if 0.0 < current.start - previous.start <= onset_window
+    )
+
+
+def _same_pitch_overlap_count(
+    notes: list[pretty_midi.Note], tolerance: float = 0.01
+) -> int:
+    """Count same-pitch note pairs overlapping by more than the allowed tolerance."""
+    by_pitch: dict[int, list[pretty_midi.Note]] = {}
+    for note in notes:
+        by_pitch.setdefault(note.pitch, []).append(note)
+    return sum(
+        1
+        for pitch_notes in by_pitch.values()
+        for previous, current in zip(
+            sorted(pitch_notes, key=lambda note: (note.start, note.end)),
+            sorted(pitch_notes, key=lambda note: (note.start, note.end))[1:],
+        )
+        if previous.end - current.start > tolerance
+    )
+
+
 def _track_summary(
     index: int,
     track: pretty_midi.Instrument,
@@ -82,6 +118,8 @@ def _track_summary(
         },
         "peak_polyphony": _max_polyphony(notes),
         "same_pitch_retriggers_within_120ms": _retrigger_count(notes),
+        "same_pitch_onset_pairs_within_120ms": _same_pitch_onset_pair_count(notes),
+        "same_pitch_overlapping_pairs_over_10ms": _same_pitch_overlap_count(notes),
     }
 
 
@@ -120,6 +158,12 @@ def summarize_midi_structure(
         peak_polyphony = int(track["peak_polyphony"])
         short_ratio = float(track["note_duration_seconds"]["under_80ms_ratio"])
         median_velocity = float(track["velocity"]["median"])
+        same_pitch_overlaps = int(track["same_pitch_overlapping_pairs_over_10ms"])
+        if same_pitch_overlaps:
+            warnings.append(
+                f"{label}: có {same_pitch_overlaps} cặp nốt cùng cao độ chồng nhau "
+                "trên 10 ms; nên kiểm tra lỗi tái đánh/gộp nốt."
+            )
         if density > 18:
             warnings.append(
                 f"{label}: mật độ {density:.1f} nốt/giây cao; cần nghe kiểm tra nốt thừa."
