@@ -28,6 +28,57 @@ def test_reduction_keeps_confident_melody_and_deduplicates():
     assert report.removed_low_value == 2
 
 
+
+def test_reduction_preserves_fast_reattack_reported_by_shared_models():
+    from gcl_transcriber.pianist import EvidenceContribution
+
+    first = NoteEvidence(
+        60, 0.0, 0.16, confidence=0.9, salience=0.9,
+        provenance=(
+            EvidenceContribution("yourmt3", 60, 0.0, 0.16, 0.9, 0.9, 80),
+            EvidenceContribution("transkun", 60, 0.002, 0.16, 0.9, 0.9, 80),
+        ),
+    )
+    second = NoteEvidence(
+        60, 0.02, 0.18, confidence=0.9, salience=0.9,
+        provenance=(
+            EvidenceContribution("yourmt3", 60, 0.02, 0.18, 0.9, 0.9, 82),
+            EvidenceContribution("transkun", 60, 0.022, 0.18, 0.9, 0.9, 82),
+        ),
+    )
+
+    kept, report = reduce_to_musical_essentials([first, second])
+
+    assert len(kept) == 2
+    assert [note.start for note in kept] == [0.0, 0.02]
+    assert report.removed_duplicates == 0
+
+
+def test_reduction_still_merges_shared_source_timing_jitter():
+    from gcl_transcriber.pianist import EvidenceContribution
+
+    first = NoteEvidence(
+        60, 0.0, 0.4, confidence=0.9, salience=0.9,
+        provenance=(
+            EvidenceContribution("yourmt3", 60, 0.0, 0.4, 0.9, 0.9, 80),
+            EvidenceContribution("transkun", 60, 0.002, 0.4, 0.9, 0.9, 80),
+        ),
+    )
+    second = NoteEvidence(
+        60, 0.006, 0.41, confidence=0.88, salience=0.88,
+        provenance=(
+            EvidenceContribution("yourmt3", 60, 0.008, 0.41, 0.88, 0.88, 78),
+            EvidenceContribution("transkun", 60, 0.005, 0.41, 0.88, 0.88, 78),
+        ),
+    )
+
+    kept, report = reduce_to_musical_essentials([first, second])
+
+    assert len(kept) == 1
+    assert report.removed_duplicates == 1
+    assert len(kept[0].provenance) == 4
+
+
 def test_simple_reduction_is_sparser_than_performance():
     notes = [
         NoteEvidence(pitch, i * 0.2, i * 0.2 + 0.15, salience=value)
