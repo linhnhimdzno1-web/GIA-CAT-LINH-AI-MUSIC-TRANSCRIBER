@@ -131,6 +131,38 @@ def _validate_note(note: NoteEvidence) -> None:
         raise ValueError("velocity must be between 1 and 127")
 
 
+def _has_shared_source_reattack_evidence(
+    first: NoteEvidence,
+    second: NoteEvidence,
+    *,
+    minimum_attack_separation: float = 0.012,
+) -> bool:
+    """Detect when a shared model independently reports two distinct attacks.
+
+    Fused events may be close enough to look like duplicate detections at the
+    arrangement layer while still carrying source-level evidence of a genuine
+    repeated key attack. If any common source reports materially different
+    onset times, keep both events instead of coalescing them.
+    """
+    if minimum_attack_separation < 0:
+        raise ValueError("minimum_attack_separation must be non-negative")
+    first_by_source: dict[str, list[EvidenceContribution]] = {}
+    second_by_source: dict[str, list[EvidenceContribution]] = {}
+    for contribution in first.provenance:
+        first_by_source.setdefault(contribution.source, []).append(contribution)
+    for contribution in second.provenance:
+        second_by_source.setdefault(contribution.source, []).append(contribution)
+
+    for source in first_by_source.keys() & second_by_source.keys():
+        if any(
+            abs(left.start - right.start) >= minimum_attack_separation
+            for left in first_by_source[source]
+            for right in second_by_source[source]
+        ):
+            return True
+    return False
+
+
 def reduce_to_musical_essentials(
     notes: Iterable[NoteEvidence],
     *,
@@ -169,6 +201,7 @@ def reduce_to_musical_essentials(
                 if old.pitch == note.pitch
                 and abs(old.start - note.start) <= 0.045
                 and abs(old.end - note.end) <= 0.12
+                and not _has_shared_source_reattack_evidence(old, note)
             ),
             None,
         )
