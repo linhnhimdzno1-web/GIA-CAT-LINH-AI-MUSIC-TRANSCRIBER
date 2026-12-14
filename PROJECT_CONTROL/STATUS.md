@@ -1,3 +1,16 @@
+## Current validation update — 2026-12-14 (nested overlap regression and fresh full-song run)
+
+- Fixed nested same-pitch overlap diagnostics in `0905ecb8f39da4c813319d5585d32b953ede4170`: the active-end min-heap now counts all overlapping prior gates, not only adjacent notes. Added nested-overlap regression in `4a43276d92f4e3f501a1ed58f3588b4d8ca2d7a7`.
+- Python CI run [49260323890](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49260323890) passed Python 3.10 and 3.11 on the latest test commit.
+- Latest full-song Ensemble run [49260310284](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49260310284) succeeded; artifact `16736774706` inspected locally. Source 137.555 s, tempo 123.05 BPM, three primary models + Demucs vocal/instrumental evidence, no reference MIDI. Export: 831 notes, exactly two tracks (RH 572 / LH 259); RH median gate 0.222 s / p90 0.268 s, LH median 0.430 s / p90 0.731 s; peak polyphony 4 per hand; zero same-pitch overlaps >10 ms. Last MIDI event ends at 134.672 s.
+- Vocal-led evidence: 353/431 strict same/one-octave matches (81.90%); 370/431 pitch-class alignments within two octaves (85.85%). 10/11 phrases have strict retained evidence; all 11/11 have broad pitch-class alignment. These are model-evidence diagnostics, not ground-truth accuracy.
+- Duplicate older-code run [49260294854](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49260294854), artifact `16738366972`, also succeeded but is from prior code `0905ecb...`; do not confuse it with the latest artifact.
+- Windows build [49260294991](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49260294991) passed AI backend/resource and articulation/gate checks, and was still building the full application at the time of this update. Await packaged GUI smoke test and uploads before marking Windows delivery green.
+- Detailed checkpoint: `PROJECT_CONTROL/CHECKPOINT_2026-12-14_NESTED_OVERLAP_ENSEMBLE.md`.
+- Musical quality remains unaccepted pending human audition. Next: inspect phrase contour/octave around 76–83 s, LH chord/root support and dynamics, sparse pedal behavior, and source tail/fade. Preserve exactly two piano parts, crisp repeated attacks, source-led phrases, and subordinate LH. PR #8 remains Draft/open/unmerged; NARAKA MIDI MASTER remains untouched.
+
+---
+
 ## Continuation checkpoint — 2026-12-12 (vocal-support prioritization and crisp bass gates)
 
 - Real-audio artifact from run [48959765370](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48959765370), artifact `16611126749`, was inspected locally. It produced 797 MIDI note events on exactly two piano tracks: RH 541 / LH 256. RH median gate 0.224 s; LH median 0.430 s. This is a structural result only, not a listening-quality score.
