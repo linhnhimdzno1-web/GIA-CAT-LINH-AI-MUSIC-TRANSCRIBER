@@ -64,15 +64,21 @@ def _same_pitch_overlap_count(
     by_pitch: dict[int, list[pretty_midi.Note]] = {}
     for note in notes:
         by_pitch.setdefault(note.pitch, []).append(note)
-    return sum(
-        1
-        for pitch_notes in by_pitch.values()
-        for previous, current in zip(
-            sorted(pitch_notes, key=lambda note: (note.start, note.end)),
-            sorted(pitch_notes, key=lambda note: (note.start, note.end))[1:],
-        )
-        if previous.end - current.start > tolerance
-    )
+    overlap_count = 0
+    for pitch_notes in by_pitch.values():
+        ordered = sorted(pitch_notes, key=lambda note: (note.start, note.end))
+        # Track every still-active earlier gate, not only the immediately
+        # preceding event. A long note can contain several shorter notes;
+        # comparing adjacent pairs alone would miss those nested overlaps.
+        import heapq
+
+        active_ends: list[float] = []
+        for note in ordered:
+            while active_ends and active_ends[0] <= note.start + tolerance:
+                heapq.heappop(active_ends)
+            overlap_count += len(active_ends)
+            heapq.heappush(active_ends, float(note.end))
+    return overlap_count
 
 
 def _track_summary(
