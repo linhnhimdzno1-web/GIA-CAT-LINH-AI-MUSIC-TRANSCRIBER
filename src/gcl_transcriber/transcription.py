@@ -1097,10 +1097,21 @@ def _stabilize_note_onsets(
     tolerance = min(max_snap_seconds, grid_step * 0.32)
     anchor = float(beat_times[0])
     stabilized: list[NoteEvidence] = []
-    for note in notes:
+    last_attack_by_pitch: dict[int, float] = {}
+    for note in sorted(notes, key=lambda item: (item.start, item.pitch)):
         grid_index = round((note.start - anchor) / grid_step)
         snapped = anchor + grid_index * grid_step
         if abs(snapped - note.start) <= tolerance:
+            previous_attack = last_attack_by_pitch.get(note.pitch)
+            # Two distinct attacks of the same key must not be quantized onto
+            # one grid point. Keep the later source onset when snapping would
+            # collapse it into the preceding attack's gate.
+            if (
+                previous_attack is not None
+                and snapped <= previous_attack + 0.012
+                and note.start - previous_attack > 0.012
+            ):
+                snapped = note.start
             shift = snapped - note.start
             start = max(0.0, snapped)
             end = max(start + 0.04, note.end + shift)
@@ -1115,7 +1126,9 @@ def _stabilize_note_onsets(
                 role=note.role,
             ))
         else:
+            start = note.start
             stabilized.append(note)
+        last_attack_by_pitch[note.pitch] = start
     return sorted(stabilized, key=lambda note: (note.start, note.pitch))
 
 
