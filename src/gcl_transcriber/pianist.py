@@ -307,14 +307,16 @@ def select_melodic_line(
     minimum_pitch: int = 55,
     maximum_pitch: int = 88,
     onset_tolerance: float = 0.085,
+    phrase_gap: float = 1.25,
 ) -> list[NoteEvidence]:
     """Select a coherent melodic path from polyphonic note evidence.
 
     Simultaneous onsets form candidate groups. A Viterbi-style dynamic program
     scores complete paths rather than greedily selecting the loudest/highest
-    note at each onset. Evidence remains the primary signal; register is only a
-    weak prior, and large leaps are penalized rather than forbidden so genuine
-    octave jumps and phrase changes remain possible.
+    note at each onset. Long rests split the song into independent phrases:
+    contour continuity is useful inside a phrase, but must not pull the next
+    phrase toward the previous phrase's register or pitch. Evidence remains
+    primary; register is only a weak prior and leaps are never forbidden.
     """
     if not notes:
         return []
@@ -322,6 +324,8 @@ def select_melodic_line(
         raise ValueError("Invalid melodic pitch range")
     if onset_tolerance < 0:
         raise ValueError("onset_tolerance must not be negative")
+    if phrase_gap <= 0:
+        raise ValueError("phrase_gap must be positive")
 
     # When a separated vocal stem is available, do not force every full-mix
     # upper-register event into the melody. Prefer explicit vocal evidence or
@@ -347,14 +351,14 @@ def select_melodic_line(
         key=lambda note: note.start,
     )
     vocal_phrase_ids = set()
-    phrase_gap = 0.85
+    vocal_phrase_gap = 0.85
     for index, note in enumerate(vocal_phrase_candidates):
         has_neighbor = (
             index > 0
-            and 0.06 < note.start - vocal_phrase_candidates[index - 1].start <= phrase_gap
+            and 0.06 < note.start - vocal_phrase_candidates[index - 1].start <= vocal_phrase_gap
         ) or (
             index + 1 < len(vocal_phrase_candidates)
-            and 0.06 < vocal_phrase_candidates[index + 1].start - note.start <= phrase_gap
+            and 0.06 < vocal_phrase_candidates[index + 1].start - note.start <= vocal_phrase_gap
         )
         if has_neighbor:
             vocal_phrase_ids.add(id(note))
@@ -434,46 +438,63 @@ def select_melodic_line(
             contour = -min(0.42, 0.035 * (interval - 12))
         return contour - min(0.30, 0.018 * excess)
 
-    # Dynamic programming over all candidates in each onset group.
-    path_scores: list[list[float]] = [
-        [evidence_score(note) for note in groups[0]]
-    ]
-    backpointers: list[list[int]] = [[-1] * len(groups[0])]
+    # Split only after a genuine silence: a sustained note in the previous
+    # onset group bridges the apparent spacing and keeps the phrase connected.
+    phrase_ranges: list[tuple[int, int]] = []
+    phrase_start = 0
     for group_index in range(1, len(groups)):
-        previous_group = groups[group_index - 1]
-        current_group = groups[group_index]
-        current_scores: list[float] = []
-        current_backpointers: list[int] = []
-        for note in current_group:
-            options = [
-                (
-                    path_scores[-1][previous_index]
-                    + transition_score(previous_note, note)
-                    + evidence_score(note),
-                    previous_index,
-                )
-                for previous_index, previous_note in enumerate(previous_group)
-            ]
-            best_score, best_previous = max(options, key=lambda item: item[0])
-            current_scores.append(best_score)
-            current_backpointers.append(best_previous)
-        path_scores.append(current_scores)
-        backpointers.append(current_backpointers)
+        previous_release = max(note.end for note in groups[group_index - 1])
+        current_attack = min(note.start for note in groups[group_index])
+        if current_attack - previous_release > phrase_gap:
+            phrase_ranges.append((phrase_start, group_index))
+            phrase_start = group_index
+    phrase_ranges.append((phrase_start, len(groups)))
 
-    selected_indices = [0] * len(groups)
-    selected_indices[-1] = max(
-        range(len(path_scores[-1])),
-        key=lambda index: path_scores[-1][index],
-    )
-    for group_index in range(len(groups) - 1, 0, -1):
-        selected_indices[group_index - 1] = backpointers[group_index][
-            selected_indices[group_index]
+    selected: list[NoteEvidence] = []
+    for phrase_start, phrase_end in phrase_ranges:
+        phrase_groups = groups[phrase_start:phrase_end]
+        path_scores: list[list[float]] = [
+            [evidence_score(note) for note in phrase_groups[0]]
         ]
+        backpointers: list[list[int]] = [[-1] * len(phrase_groups[0])]
+        for group_index in range(1, len(phrase_groups)):
+            previous_group = phrase_groups[group_index - 1]
+            current_group = phrase_groups[group_index]
+            current_scores: list[float] = []
+            current_backpointers: list[int] = []
+            for note in current_group:
+                options = [
+                    (
+                        path_scores[-1][previous_index]
+                        + transition_score(previous_note, note)
+                        + evidence_score(note),
+                        previous_index,
+                    )
+                    for previous_index, previous_note in enumerate(previous_group)
+                ]
+                best_score, best_previous = max(options, key=lambda item: item[0])
+                current_scores.append(best_score)
+                current_backpointers.append(best_previous)
+            path_scores.append(current_scores)
+            backpointers.append(current_backpointers)
 
-    return [
-        group[selected_index]
-        for group, selected_index in zip(groups, selected_indices, strict=True)
-    ]
+        selected_indices = [0] * len(phrase_groups)
+        selected_indices[-1] = max(
+            range(len(path_scores[-1])),
+            key=lambda index: path_scores[-1][index],
+        )
+        for group_index in range(len(phrase_groups) - 1, 0, -1):
+            selected_indices[group_index - 1] = backpointers[group_index][
+                selected_indices[group_index]
+            ]
+        selected.extend(
+            group[selected_index]
+            for group, selected_index in zip(
+                phrase_groups, selected_indices, strict=True
+            )
+        )
+
+    return selected
 
 def select_bass_line(
     notes: Sequence[NoteEvidence],
