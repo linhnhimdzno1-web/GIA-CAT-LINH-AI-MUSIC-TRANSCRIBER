@@ -351,3 +351,29 @@ Create paired renders (baseline vs. experimental) on exposed plucked-string pass
 - [ ] Keep PR #8 Draft/unmerged until the actual MIDI is auditioned and the Windows package is verified on the reference PC.
 
 **Acceptance rule:** no threshold change is accepted solely because it lowers note count, improves a structural metric or passes unit tests. The melody must remain source-faithful, attacks crisp but credible, and the left hand restrained. Keep the complete MP3 structure authoritative; do not invent fills, climax notes or outro material.
+
+
+## 15. Superseding checkpoint — 2026-12-14 (phrase-local and diagnostic validation)
+
+This section supersedes earlier Dec 14 sample counts and artifact references where they conflict. The current recorded documentation head is `8c5ec8c19e197ce3a515bac9c6dba428c4925eb8`; the latest application-code payload used by the Windows build is `9447956dbe305259049664e54d27ae769b1aff1f`. Later commits on the documented head are documentation/test-only as recorded in PROJECT_CONTROL/STATUS.md.
+
+### Verified software and artifact state
+
+- Python CI on documentation head `8c5ec8c` passed Python 3.10 and 3.11 with Ruff: [run 49278706980](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49278706980).
+- Full-song three-model run [49275876251](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275876251), artifact [16746366781](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275876251/artifacts/16746366781): 137.555 s source, 123.05 BPM, 2,382 fused events, 841 exported notes on exactly two piano tracks (RH 573 / LH 268). RH median/p90 gate 0.222/0.268 s; LH 0.430/0.731 s; peak polyphony RH 3 / LH 4; no same-pitch overlaps >10 ms; no note >2 s.
+- Internal vocal-evidence ledger: 423 events, 354 strict same/one-octave alignments (83.69%), 369 broad pitch-class alignments (87.23%), 14/14 detected evidence phrases retained something. These are model-evidence alignment diagnostics, not ground-truth accuracy. RMS coverage is only coarse activity coverage.
+- MIDI note ends at 135.305 s, leaving about 2.25 s before the 137.555 s source end. Determine whether this is fade/reverb/silence before considering any tail notes.
+- Windows Ensemble Build [49275843679](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275843679) passed backend/resource checks, full build, packaged GUI/model-enabled smoke test, updater and portable uploads. Portable artifact [16748412771](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275843679/artifacts/16748412771) is ~2.88 GiB. Lightweight updater [16746502684](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275843679/artifacts/16746502684) is ~47.9 MiB and is an EXE-only in-place patch requiring the existing `_internal` folder; it is not a standalone install.
+- PR #8 remains Draft/open/unmerged against `development`. No human audition has accepted the MIDI as musically final. NARAKA MIDI MASTER remains out of scope.
+
+### Next source-audit batch (do not change thresholds before evidence review)
+
+1. Audit the 74–84 s RH sequence event by event. For each repeated/neighboring pitch, inspect exact onset, gate, model-family provenance, stem provenance, attack evidence, local contour and neighboring phrase. Do not treat several stem passes from Basic Pitch as independent model votes.
+2. Separate three cases: (a) true same-pitch re-attack, (b) a different melodic note or chord tone that happens to repeat a pitch, and (c) echo/harmonic leakage. Only case (c), when unsupported by independent source evidence, is eligible for removal. Preserve genuine fast attacks; never apply a global minimum-note-duration increase.
+3. Audit LH root motion and chord-tone support against the full model ledger and music-theory/chord analysis. Keep occasional hand crossing when evidence supports it; do not clamp the whole LH to a fixed register or add notes merely to fill accompaniment.
+4. Inspect the final 2.25 s of source waveform/activity and the last source-supported note. Classify the remainder as musical event, fade, reverb or silence before changing song-end coverage.
+5. Produce a paired baseline/candidate comparison with section-local metrics and per-note provenance. Include note count, gate distributions, repeat attacks, overlap collisions, phrase contour and LH/RH balance; label all model-derived measures as diagnostics, not accuracy.
+6. Only after the source audit identifies a reproducible defect, make the smallest isolated code change and add a regression fixture for that exact failure. Re-run Python 3.10/3.11 + Ruff, full three-model + Demucs workflow, and Windows Ensemble packaging from one exact application-code head.
+7. Keep PR #8 Draft until a human listens to the MIDI and the portable build is tested on the reference PC.
+
+**Quality gate:** the MP3 remains the authority for content. The Claude MIDI is a playability/style comparator, not a replacement for source phrases. Do not invent fills, climax notes or outro material. Preserve exactly two piano-hand tracks, clean but credible articulation, and subordinate accompaniment.
