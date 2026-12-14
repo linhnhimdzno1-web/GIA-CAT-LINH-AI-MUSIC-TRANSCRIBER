@@ -250,7 +250,7 @@ def test_studio_processing_report_tracks_real_model_chunk_progress():
 
 
 
-def test_transcription_worker_enables_confidence_gated_left_hand_harmony(monkeypatch, tmp_path):
+def test_transcription_worker_disables_inferred_chord_arpeggiation_by_default(monkeypatch, tmp_path):
     import threading
 
     from gcl_transcriber import qt_app
@@ -271,5 +271,5 @@ def test_transcription_worker_enables_confidence_gated_left_hand_harmony(monkeyp
     worker.run()
 
     assert captured["backend"] == "ensemble"
-    assert captured["use_chords"] is True
+    assert captured["use_chords"] is False
     assert completed
