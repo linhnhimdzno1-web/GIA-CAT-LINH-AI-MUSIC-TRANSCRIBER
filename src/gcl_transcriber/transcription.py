@@ -1526,7 +1526,7 @@ def transcribe_audio(
     _emit_progress(progress_event_callback, "midi_validation", "succeeded", 99, f"MIDI đã xác minh: {exported:,} nốt")
     warnings = [
         (
-            f"Vai trò piano: {piano_role_report.melody_notes} melody, "
+            f"Phân vai nguồn trước khi lọc phần đệm: {piano_role_report.melody_notes} melody, "
             f"{piano_role_report.bass_notes} bass, "
             f"{piano_role_report.harmony_notes} harmony, "
             f"{piano_role_report.inner_voice_notes} inner voice."
