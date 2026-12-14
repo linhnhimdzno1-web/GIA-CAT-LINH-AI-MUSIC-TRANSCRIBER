@@ -1,5 +1,32 @@
 # Musical Quality Audit & Breakthrough Roadmap
 
+## 16. 2026-12-14 — Source-faithful MIDI default: keep chord hypotheses out of the default note stream
+
+### Evidence from the prior full-song run
+
+- The prior sidecar recorded 754 selected arrangement events (517 melody, 157 bass, 68 harmony, 12 inner voice) but the exported MIDI contained 841 notes.
+- The run explicitly set `use_chords=True` and warned that inferred chord accompaniment was enabled. The 87-note net difference is consistent with the extra chroma-derived arpeggio events added by `arrange_as_piano`; these notes were not part of the selected source-evidence ledger.
+- In the 74–84 s passage, repeated lead events have corroboration from multiple independent model families and/or separated-stem evidence. No re-attack cleanup threshold was changed; those events remain protected pending direct listening.
+- The prior report's 100% coarse RMS-window coverage does not establish pitch or phrase accuracy. Likewise, the final note ending at 135.305 s does not justify adding notes into the remaining source tail without checking whether it is fade/reverb/silence.
+
+### Change applied
+
+- The desktop Studio now runs `transcribe_audio(..., use_chords=False)` by default.
+- The full-song ensemble benchmark script uses the same setting so the measured MIDI reflects the app's default behavior.
+- Key/chord hypotheses are still calculated and displayed in the analysis report. Only the automatic synthesis of those hypotheses into left-hand arpeggio notes is disabled by default.
+- The lower-level API still supports explicit `use_chords=True` experiments. This is not deletion of the chord engine.
+- Added a GUI-worker regression test asserting that inferred chord arpeggiation is disabled by default.
+
+### Validation and acceptance
+
+- PR CI on final code/script head `4c453f13876c745f86c19443b33f6aec8dd499e3`: run [49318087796](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49318087796), Python 3.10 + 3.11 + Ruff all passed.
+- Fresh source-faithful full-song run: [49318074424](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49318074424), pending at this checkpoint. Inspect its MIDI and sidecar before claiming a musical improvement.
+- Windows Ensemble build: [49318055078](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49318055078), pending at this checkpoint.
+- Keep PR #8 Draft until the new artifact is inspected, the portable build is tested on the reference PC, and a human audition accepts the arrangement.
+
+---
+
+
 **Audit date:** 2026-12-10  
 **Branch reviewed:** `feature/ai-remake-intelligence`  
 **Reviewed head:** `053881944e9700ca2562c13289dd38dc40bca894`  
