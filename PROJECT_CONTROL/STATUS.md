@@ -1,3 +1,14 @@
+## Continuation handoff — 2026-12-14 (source-audit phase)
+
+- Latest quality roadmap superseding older Dec 14 counts/artifact references: [docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md](../docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md), documentation commit `72db649c4495a8022ae49b7706cdfe34d64c9339`.
+- Reconciled latest verified checkpoint: documentation head recorded as `8c5ec8c19e197ce3a515bac9c6dba428c4925eb8`; app-code payload `9447956dbe305259049664e54d27ae769b1aff1f`; Python CI [49278706980](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49278706980) green on Python 3.10/3.11 + Ruff.
+- Latest inspected full-song artifact [16746366781](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275876251/artifacts/16746366781): 841 notes, RH 573 / LH 268, exactly two piano tracks, 123.05 BPM. Model-ledger alignment and RMS activity are diagnostics only, not ground truth.
+- Verified portable Windows app [16748412771](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275843679/artifacts/16748412771), ~2.88 GiB. EXE-only updater [16746502684](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49275843679/artifacts/16746502684) requires existing `_internal`; do not call it a standalone installer.
+- Next task is evidence-first audit of RH 74–84 s, LH root/chord support and final 2.25 s source tail. Do not adjust thresholds or add/remove notes before tracing model/stem provenance and listening/source evidence.
+- No human audition has accepted the MIDI. Keep PR #8 Draft/open/unmerged; NARAKA MIDI MASTER untouched.
+
+---
+
 ## Latest verification closure — 2026-12-14 (Python CI + Windows package)
 
 - Branch head: `8c5ec8c19e197ce3a515bac9c6dba428c4925eb8`. Python CI on this exact head completed successfully: [run 49278706980](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49278706980); Python 3.10 and 3.11 test/lint jobs passed.
