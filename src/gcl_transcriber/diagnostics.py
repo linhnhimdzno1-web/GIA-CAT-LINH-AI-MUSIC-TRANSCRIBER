@@ -5,6 +5,8 @@ They are descriptive heuristics, not a substitute for listening or a reference M
 """
 from __future__ import annotations
 
+import heapq
+
 import numpy as np
 import pretty_midi
 
@@ -70,8 +72,6 @@ def _same_pitch_overlap_count(
         # Track every still-active earlier gate, not only the immediately
         # preceding event. A long note can contain several shorter notes;
         # comparing adjacent pairs alone would miss those nested overlaps.
-        import heapq
-
         active_ends: list[float] = []
         for note in ordered:
             while active_ends and active_ends[0] <= note.start + tolerance:
