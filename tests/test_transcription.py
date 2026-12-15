@@ -315,6 +315,10 @@ def test_transkun_adapter_reads_note_events_and_pedal_from_model_midi(tmp_path, 
     assert [(note.pitch, note.start, note.end, note.velocity) for note in notes] == [
         (72, 0.25, 0.75, 83)
     ]
+    # TransKun MIDI has no calibrated confidence field; adapter must not
+    # fabricate near-certain probabilities from the mere presence of a note.
+    assert notes[0].confidence == pytest.approx(0.50)
+    assert notes[0].salience == pytest.approx(0.50)
     assert pedals[0]["start"] == pytest.approx(0.2)
     assert pedals[0]["end"] == pytest.approx(0.9)
     assert backend == "transkun_v2_cpu"
