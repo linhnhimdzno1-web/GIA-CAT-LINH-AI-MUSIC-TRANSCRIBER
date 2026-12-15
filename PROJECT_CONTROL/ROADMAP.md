@@ -111,3 +111,19 @@ The COME MY WAY MP3 and MIDI are user-provided reference material. They remain o
 - [ ] Verify the strict three-model real-audio run triggered on 8e99a19 and inspect its artifact/diagnostics.
 - [ ] Verify the Windows Ensemble package upload and smoke test; the earlier run was still uploading at last check.
 - [ ] Compare audio-guided velocity diagnostics against the pre-dynamics baseline and listen before accepting the feature as beneficial.
+
+## Verification update — 2026-12-15 (Playable piano reduction)
+
+- [x] Fix test import spacing flagged by Ruff; final source/test head is `e8ca0d37c3e00d731642f5cf5ae7926aa3792984`.
+- [x] Python CI passes on Python 3.10 and 3.11: 140 tests per runtime and Ruff clean (run 49551082014).
+- [x] Strict three-model real-audio Ensemble passes on the same head (run 49551082079); all three model adapters emitted note evidence and one fused MIDI was exported.
+- [x] Full-Mix Model Sample passes on the same head (run 49551081992).
+- [x] Inspect the strict Ensemble artifact: 1,136 exported notes; RH 956 notes, 6.95 notes/s, peak polyphony 6; LH 178 notes, 1.294 notes/s, peak polyphony 3. RH close same-pitch retriggers 289 (80 near-zero gaps); LH 69 (29 near-zero gaps).
+- [x] Compare against previous strict ensemble baseline: 1,690 exported notes, RH density 9.96/s, peak polyphony 11, 496 RH close retriggers. New reducer decreases density/overlap pressure, but this does not prove better musical accuracy.
+- [ ] Listen to the current Dữ thiên tề MIDI and compare phrase-by-phrase with source audio; no reference MIDI exists for this song.
+- [ ] Diagnose RH 289 and LH 69 close same-pitch retriggers. Separate genuine repeated attacks from model fragmentation before changing note merging.
+- [ ] Improve lead-vs-accompaniment role classification; the RH track remains dense at 6.95 notes/s and is not yet demonstrably a coherent vocal melody.
+- [ ] Rebuild Windows Ensemble Desktop package on e8ca0d37 or a later validated head; current confirmed Windows package is still on b1b1d53.
+- [ ] Validate the full Windows workflow on the user's baseline PC: import → three-model inference → Piano Roll edit → A/B preview → save/reopen → export.
+- [ ] Evaluate against the user-provided COME MY WAY reference pair once its exact audio/MIDI files are available to the evaluation environment; keep those private and out of the public repository.
+- [ ] Keep release status blocked until listening/reference evaluation demonstrates musical quality. CI green is not a release-quality claim.
