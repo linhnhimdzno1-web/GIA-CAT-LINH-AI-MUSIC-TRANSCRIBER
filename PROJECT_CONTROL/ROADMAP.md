@@ -101,3 +101,13 @@ The COME MY WAY MP3 and MIDI are user-provided reference material. They remain o
 - [ ] Re-run the strict three-model Ensemble real-audio workflow on the dynamics-enabled code; current earlier Ensemble pass predates this feature.
 - [ ] Compare new velocity distributions and listen to aligned excerpts; do not infer quality from wider velocity range alone.
 - [ ] If source-energy correlation is weak or misleading on dense mixes, reduce the blend or disable the feature by default rather than amplifying mix-level dynamics blindly.
+
+## Follow-up — lint correction and revalidation (2026-12-15)
+
+- [x] Diagnose Python CI failure on c9bf07b: 138 tests passed; Ruff then found five lint issues in the new dynamics code/import order.
+- [x] Remove redundant int() wrappers around round() results and sort imports in transcription.py and test_pianist.py.
+- [x] Commit the three source/test fixes: 7fa2b49, 8e99a19, e932203.
+- [ ] Require a fresh, uninterrupted Python CI run on the final development branch head; earlier CI attempts were cancelled by subsequent commits.
+- [ ] Verify the strict three-model real-audio run triggered on 8e99a19 and inspect its artifact/diagnostics.
+- [ ] Verify the Windows Ensemble package upload and smoke test; the earlier run was still uploading at last check.
+- [ ] Compare audio-guided velocity diagnostics against the pre-dynamics baseline and listen before accepting the feature as beneficial.
