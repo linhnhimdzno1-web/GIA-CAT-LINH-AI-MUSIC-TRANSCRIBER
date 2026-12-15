@@ -163,3 +163,44 @@ def test_piano_roll_playhead_tracks_seconds_and_clears_safely():
     view.set_playhead(6.0)
     view.close()
     app.processEvents()
+
+
+
+def test_piano_roll_drag_undo_restores_pre_drag_note_state():
+    app = QApplication.instance() or QApplication([])
+    midi = pretty_midi.PrettyMIDI()
+    piano = pretty_midi.Instrument(program=0, name="Piano")
+    original = pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5)
+    piano.notes.append(original)
+    midi.instruments.append(piano)
+
+    view = PianoRollView()
+    view.resize(900, 600)
+    view.set_midi(midi)
+    view.show()
+    app.processEvents()
+
+    item = view._items[0]
+    start = view.mapFromScene(item.mapToScene(item.rect().center()))
+    finish = start + QPoint(28, -14)
+    QTest.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseMove(view.viewport(), finish, delay=80)
+    QTest.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=finish)
+    app.processEvents()
+
+    edited = view._midi.instruments[0].notes[0]
+    assert edited.start != 1.0 or edited.pitch != 60
+
+    view.undo()
+    restored = view._midi.instruments[0].notes[0]
+    assert restored.start == 1.0
+    assert restored.end == 1.5
+    assert restored.pitch == 60
+
+    view.redo()
+    redone = view._midi.instruments[0].notes[0]
+    assert redone.start == edited.start
+    assert redone.pitch == edited.pitch
+
+    view.close()
+    app.processEvents()
