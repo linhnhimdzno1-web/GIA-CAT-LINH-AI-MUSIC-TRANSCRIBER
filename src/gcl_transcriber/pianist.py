@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+import numpy as np
 import pretty_midi
 
 
@@ -262,6 +263,57 @@ def _voicing(root: int, quality: str, center: int = 60) -> list[int]:
         base -= 12
     return [base + interval for interval in _INTERVALS[quality]]
 
+
+
+def apply_audio_guided_dynamics(
+    notes: Sequence[NoteEvidence],
+    samples: np.ndarray,
+    sample_rate: int,
+    *,
+    window_seconds: float = 0.06,
+    maximum_adjustment: float = 6.0,
+    blend: float = 0.70,
+) -> list[NoteEvidence]:
+    """Add a restrained within-song dynamic contour from source attack energy.
+
+    This is an energy proxy, not a piano-performance detector. It only nudges
+    existing model velocities, uses robust song-relative percentiles, and
+    leaves the source note timing/pitch untouched. Quiet or nearly uniform
+    audio windows produce no change rather than fabricated crescendos.
+    """
+    if sample_rate <= 0 or window_seconds <= 0:
+        raise ValueError("sample_rate and window_seconds must be positive")
+    if maximum_adjustment < 0 or not 0.0 <= blend <= 1.0:
+        raise ValueError("invalid dynamics adjustment settings")
+    audio = np.asarray(samples, dtype=np.float32).reshape(-1)
+    if not np.isfinite(audio).all():
+        raise ValueError("audio samples must be finite")
+    if not notes or audio.size == 0 or maximum_adjustment == 0 or blend == 0:
+        return list(notes)
+
+    window = max(1, int(round(window_seconds * sample_rate)))
+    energies: list[float] = []
+    for note in notes:
+        start = min(audio.size - 1, max(0, int(round(note.start * sample_rate))))
+        segment = audio[start:min(audio.size, start + window)]
+        rms = float(np.sqrt(np.mean(np.square(segment)))) if segment.size else 0.0
+        energies.append(20.0 * np.log10(rms + 1e-8))
+
+    if len(energies) < 3:
+        return list(notes)
+    low, high = np.percentile(np.asarray(energies), [10, 90])
+    if high - low < 2.0:
+        return list(notes)
+
+    adjusted: list[NoteEvidence] = []
+    for note, energy in zip(notes, energies, strict=True):
+        normalized = float(np.clip((energy - low) / (high - low), 0.0, 1.0))
+        centered = (normalized * 2.0) - 1.0
+        delta = int(round(centered * maximum_adjustment * blend))
+        adjusted.append(replace(
+            note, velocity=max(1, min(127, note.velocity + delta))
+        ))
+    return adjusted
 
 
 def _expressive_velocity(
