@@ -377,6 +377,9 @@ def test_yourmt3_adapter_imports_multitrack_notes_and_ignores_drums(tmp_path, mo
     assert [note.pitch for note in notes] == [64]
     import pytest
 
+    # YourMT3 MIDI export has no calibrated note-level probability.
+    assert notes[0].confidence == pytest.approx(0.50)
+    assert notes[0].salience == pytest.approx(0.50)
     assert pedals[0]["start"] == pytest.approx(0.05)
     assert pedals[0]["end"] == pytest.approx(0.8)
     assert backend == "yourmt3_cuda"
