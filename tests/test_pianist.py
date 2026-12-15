@@ -89,6 +89,20 @@ def test_melodic_line_prefers_coherent_contour_over_competing_notes():
     assert [note.pitch for note in melody] == [72, 74]
 
 
+
+def test_melodic_selector_supports_a_bass_register_center():
+    notes = [
+        NoteEvidence(36, 0.0, 0.3, confidence=0.8, salience=0.8),
+        NoteEvidence(48, 0.01, 0.3, confidence=0.8, salience=0.8),
+        NoteEvidence(38, 0.5, 0.8, confidence=0.8, salience=0.8),
+        NoteEvidence(50, 0.51, 0.8, confidence=0.8, salience=0.8),
+    ]
+    bass = select_melodic_line(
+        notes, minimum_pitch=24, maximum_pitch=54, register_center=42.0
+    )
+    assert [note.pitch for note in bass] == [36, 38]
+
+
 def test_performance_accompaniment_is_denser_than_balanced():
     chord = [ChordEvidence(0.0, 4.0, root=0, quality="major", confidence=0.95)]
     balanced = arrange_as_piano(
