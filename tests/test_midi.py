@@ -145,3 +145,59 @@ def test_round_trip_matches_simultaneous_events_after_tick_quantization(tmp_path
     assert len(notes) == 2
     assert {(note.pitch, note.velocity) for note in notes} == {(49, 49), (45, 76)}
 
+
+
+
+def test_round_trip_preserves_tempo_map_and_time_signatures(tmp_path):
+    midi = pretty_midi.PrettyMIDI(initial_tempo=120)
+    midi._tick_scales = [
+        (0, 60.0 / (120 * midi.resolution)),
+        (midi.resolution * 4, 60.0 / (90 * midi.resolution)),
+    ]
+    midi.time_signature_changes.extend([
+        pretty_midi.TimeSignature(4, 4, 0.0),
+        pretty_midi.TimeSignature(3, 4, 4.0),
+    ])
+    midi.instruments.append(
+        pretty_midi.Instrument(
+            program=0,
+            name="Piano",
+            notes=[pretty_midi.Note(80, 60, 0.0, 0.5)],
+        )
+    )
+
+    target = save_midi_verified(midi, tmp_path / "tempo_and_meter.mid")
+    reopened = pretty_midi.PrettyMIDI(str(target))
+    tempo_times, tempos = reopened.get_tempo_changes()
+
+    assert list(tempo_times) == pytest.approx([0.0, 4.0], abs=0.012)
+    assert list(tempos) == pytest.approx([120.0, 90.0], abs=0.05)
+    assert [
+        (item.numerator, item.denominator, item.time)
+        for item in reopened.time_signature_changes
+    ] == [
+        (4, 4, pytest.approx(0.0, abs=0.012)),
+        (3, 4, pytest.approx(4.0, abs=0.012)),
+    ]
+
+
+def test_metadata_validator_rejects_changed_tempo_map():
+    from gcl_transcriber.midi import _validate_midi_metadata
+
+    expected = pretty_midi.PrettyMIDI(initial_tempo=120)
+    actual = pretty_midi.PrettyMIDI(initial_tempo=100)
+
+    with pytest.raises(RuntimeError, match="tempo map changed"):
+        _validate_midi_metadata(expected, actual)
+
+
+def test_metadata_validator_rejects_changed_time_signature():
+    from gcl_transcriber.midi import _validate_midi_metadata
+
+    expected = pretty_midi.PrettyMIDI()
+    actual = pretty_midi.PrettyMIDI()
+    expected.time_signature_changes.append(pretty_midi.TimeSignature(4, 4, 0.0))
+    actual.time_signature_changes.append(pretty_midi.TimeSignature(3, 4, 0.0))
+
+    with pytest.raises(RuntimeError, match="time signature changed"):
+        _validate_midi_metadata(expected, actual)
