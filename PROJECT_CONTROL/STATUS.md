@@ -79,3 +79,14 @@ Do not label the product complete until all three models contribute successfully
 ## Current engineering interpretation
 
 Audio-guided velocity is a cautious proxy based on short-window source RMS around each detected onset, normalized against within-song percentiles. It is not source-separated loudness and cannot identify which instrument caused the energy. Keep the blend/maximum adjustment conservative; do not use it as proof of expressive accuracy. Require synthetic regression tests plus real-audio diagnostics/listening before increasing its influence.
+
+## Follow-up engineering update — 2026-12-15 (lint and CI recovery)
+
+- Branch source fixes: `7fa2b49c12ee0b7a918a0aa1a04b51144fc732af` (dynamics integer conversions), `8e99a19568ed962760ee7da748f8a695bb867a21` (transcription import order), `e93220332c19cc5aa6bdb9eb472e1abd062a89a2` (test import order).
+- On commit `c9bf07b`, Python 3.11 executed all 138 tests successfully, then Ruff failed with five style findings: three redundant `int(round(...))` conversions and two import-order findings. Python 3.10 job was cancelled before tests; do not describe that run as a test failure.
+- All five lint findings were corrected in the three commits above. Because each successive push cancelled one or more concurrent CI jobs, a fresh full Python CI run on the final branch head is required.
+- Full-Mix Model Sample passed on `c9bf07b` (run `49538475583`), but that workflow is YourMT3+ full-mix diagnostic and is not proof of strict three-model ensemble quality.
+- Strict Ensemble AI Real Audio Test was triggered on `8e99a19568ed962760ee7da748f8a695bb867a21` (run `49541684025`) and was still running at last check.
+- Windows Ensemble Desktop Build on `ebe34fc` was still uploading its portable artifact at last check; a newer build was triggered on `7fa2b49` and requires confirmation.
+- No claim is made that Audio-Guided Dynamics improves musical accuracy. It remains a bounded source-energy proxy until new diagnostics and listening evaluation support it.
+- Graphify remains skipped due to the earlier DNS/network failure; no dependency graph is claimed.
