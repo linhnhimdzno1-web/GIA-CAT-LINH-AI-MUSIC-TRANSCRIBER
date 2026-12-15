@@ -152,7 +152,8 @@ def test_round_trip_preserves_tempo_map_and_time_signatures(tmp_path):
     midi = pretty_midi.PrettyMIDI(initial_tempo=120)
     midi._tick_scales = [
         (0, 60.0 / (120 * midi.resolution)),
-        (midi.resolution * 4, 60.0 / (90 * midi.resolution)),
+        # Four seconds at 120 BPM is eight quarter-note beats.
+        (midi.resolution * 8, 60.0 / (90 * midi.resolution)),
     ]
     midi.time_signature_changes.extend([
         pretty_midi.TimeSignature(4, 4, 0.0),
