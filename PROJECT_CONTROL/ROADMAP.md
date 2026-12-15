@@ -89,3 +89,15 @@ A release candidate is acceptable only when:
 
 ## Reference-data privacy
 The COME MY WAY MP3 and MIDI are user-provided reference material. They remain outside the public repository unless the user explicitly authorizes uploading them. Store only non-sensitive benchmark findings and evaluator code in GitHub.
+
+
+## Engineering update — 2026-12-15
+
+- [x] Add bounded Audio-Guided Dynamics using source-relative onset-window energy; preserve note pitch/timing and avoid fabricating contrast in near-uniform audio.
+- [x] Add regression tests for bounded dynamic contour, uniform-energy no-op, and invalid inputs.
+- [x] Fix missing dataclasses.replace import discovered by Python CI and the first real-audio sample run (ebe34fc).
+- [ ] Confirm Python CI on Python 3.10 and 3.11 for ebe34fc.
+- [ ] Confirm full-mix inference and Windows Ensemble package on ebe34fc.
+- [ ] Re-run the strict three-model Ensemble real-audio workflow on the dynamics-enabled code; current earlier Ensemble pass predates this feature.
+- [ ] Compare new velocity distributions and listen to aligned excerpts; do not infer quality from wider velocity range alone.
+- [ ] If source-energy correlation is weak or misleading on dense mixes, reduce the blend or disable the feature by default rather than amplifying mix-level dynamics blindly.
