@@ -94,12 +94,23 @@ def _validate_midi_metadata(
                 f"{actual_time:.4f}s)"
             )
 
+    # Compare meter-event positions in MIDI ticks. PrettyMIDI can report a
+    # slightly different absolute-second value after rebuilding a tempo map,
+    # while preserving the event's actual tick position in the file.
     expected_signatures = sorted(
-        (item.numerator, item.denominator, float(item.time))
+        (
+            item.numerator,
+            item.denominator,
+            int(expected.time_to_tick(item.time)),
+        )
         for item in expected.time_signature_changes
     )
     actual_signatures = sorted(
-        (item.numerator, item.denominator, float(item.time))
+        (
+            item.numerator,
+            item.denominator,
+            int(actual.time_to_tick(item.time)),
+        )
         for item in actual.time_signature_changes
     )
     if len(expected_signatures) != len(actual_signatures):
@@ -109,7 +120,7 @@ def _validate_midi_metadata(
     for index, (before, after) in enumerate(
         zip(expected_signatures, actual_signatures, strict=True), start=1
     ):
-        if before[:2] != after[:2] or abs(before[2] - after[2]) > 0.012:
+        if before != after:
             raise RuntimeError(
                 "MIDI round-trip validation failed: time signature changed "
                 f"at event {index} (expected {before}; actual {after})"
