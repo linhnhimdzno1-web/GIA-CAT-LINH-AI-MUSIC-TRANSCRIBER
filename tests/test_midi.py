@@ -158,13 +158,9 @@ def test_round_trip_preserves_tempo_map_and_time_signatures(tmp_path):
         pretty_midi.TimeSignature(4, 4, 0.0),
         pretty_midi.TimeSignature(3, 4, 4.0),
     ])
-    midi.instruments.append(
-        pretty_midi.Instrument(
-            program=0,
-            name="Piano",
-            notes=[pretty_midi.Note(80, 60, 0.0, 0.5)],
-        )
-    )
+    piano = pretty_midi.Instrument(program=0, name="Piano")
+    piano.notes.append(pretty_midi.Note(80, 60, 0.0, 0.5))
+    midi.instruments.append(piano)
 
     target = save_midi_verified(midi, tmp_path / "tempo_and_meter.mid")
     reopened = pretty_midi.PrettyMIDI(str(target))
