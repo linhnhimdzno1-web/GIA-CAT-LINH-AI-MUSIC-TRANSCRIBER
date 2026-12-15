@@ -18,7 +18,8 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Remove individual model selection from the primary GUI workflow.
 - [x] Verify strict-ensemble inference in an earlier CI run on 2026-12-09.
 - [x] Python CI passes on Python 3.10 and 3.11 for commit `d7316e1` (run 49484737509).
-- [ ] Confirm all three models contribute useful evidence on real-world audio; current full-song sample is YourMT3+-only.
+- [x] Confirm all three model adapters emit note evidence on the same real-world audio: YourMT3+ 1,769, Basic Pitch 1,254, TransKun 611; Ensemble run 49486914208. This verifies execution/evidence contribution, not transcription accuracy.
+- [ ] Calibrate per-note confidence against aligned reference data; YourMT3 and TransKun MIDI adapters now use neutral 0.50 priors because neither exports calibrated per-note probabilities.
 
 ## Phase 2 — Evidence fusion and pianist intelligence
 - [x] Revisit the old consensus gate that prevented TransKun-only evidence from contributing.
@@ -35,7 +36,8 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Improve musical structure, melody/harmony separation, piano voicing, hand assignment, note duration, velocity and sustain handling.
 - [ ] Keep note-level uncertainty/confidence visible in diagnostics.
 - [ ] Add regression tests for dense mixes, piano solo, quiet notes, chords, repeated notes and timing disagreement.
-- [ ] Inspect the actual real-audio JSON report before calibrating thresholds.
+- [x] Inspect the real-audio Ensemble JSON report before calibrating thresholds: 1,838 fused detections, 1,690 exported notes, right-hand peak polyphony 11, 497 close same-pitch retriggers, and near-uniform velocity distributions.
+- [ ] Diagnose dense right-hand overlaps/retriggers and recover expressive velocity from model evidence or audio dynamics without destroying repeated-note articulation.
 
 ## Phase 3 — MIDI integrity and editing workflow
 - [x] Verify MIDI round-trip serialization preserves pitch, start/end time, velocity and event-bearing track identity; tempo map and time-signature checks pass in Python CI on commit `d7316e1`.
@@ -49,7 +51,8 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Verify model packages/checkpoints are present during the CI build.
 - [ ] Verify startup, model preflight, audio loading, inference, Piano Roll, playback and export on Windows.
 - [ ] Verify sequential model loading/release is suitable for the user's GTX 1660 Ti 6 GB GPU.
-- [ ] Rebuild on current source after meaningful code changes and inspect the exact artifact; last confirmed Windows build is on earlier source.
+- [x] Build and inspect the Windows Ensemble artifact after the TransKun confidence change: run 49486739183 on source commit df5b36d; package/model-preflight/GUI-startup smoke passed; artifact is about 3.09 GB.
+- [ ] Rebuild after the YourMT3 confidence-prior change once CI completes; verify full inference on the user's PC.
 - [ ] Only then label the build ready for user testing.
 
 ## Phase 5 — Professional desktop experience
@@ -66,7 +69,7 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 
 ## Phase 6 — Real listening evaluation and release
 
-Latest verification (2026-12-15): Python CI passed on Python 3.10/3.11 (run 49484737509). The full-song sample workflow passed (run 49484737484), but it runs YourMT3+ alone and is not a three-model ensemble quality test. Its diagnostics flagged dense right-hand polyphony/retriggers and near-uniform velocity; listening review remains required.
+Latest verification (2026-12-15): Python CI passed on Python 3.10/3.11 (run 49486914226). The strict three-model real-audio Ensemble workflow passed (run 49486914208): all three backends emitted note evidence on the same 137.555-second MP3 and the pipeline exported one fused MIDI. Diagnostics flagged peak right-hand polyphony 11, 497 close same-pitch retriggers and near-uniform velocity; these are warning signals, not accuracy scores. Windows Ensemble packaging and GUI startup smoke passed (run 49486739183), but full Windows inference/edit/playback/export is not yet verified. A follow-up confidence-prior correction for YourMT3 is committed; its CI is pending.
 - [ ] Run the three-model ensemble on COME MY WAY and compare against the supplied reference MIDI after alignment.
 - [ ] Listen to aligned excerpts and identify false positives, omissions, timing drift and poor hand assignment.
 - [ ] Keep the Dữ thiên tề sample as a separate no-reference listening test.
