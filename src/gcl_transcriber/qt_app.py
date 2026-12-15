@@ -269,6 +269,7 @@ class PianoRollView(QGraphicsView):
         self._items: list[_PianoNoteItem] = []
         self._instrument_index: int | None = None
         self._press_positions = {}
+        self._press_midi_snapshot: list[pretty_midi.Instrument] | None = None
         self._playhead_seconds = 0.0
         self._playhead_item = None
         self._undo_stack: list[list[pretty_midi.Instrument]] = []
@@ -301,6 +302,9 @@ class PianoRollView(QGraphicsView):
             item: (item.pos(), item.note.pitch, item.note.start, item.note.end, item.note.velocity)
             for item in self._items
         }
+        self._press_midi_snapshot = (
+            copy.deepcopy(self._midi.instruments) if self._midi is not None else None
+        )
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
@@ -310,8 +314,11 @@ class PianoRollView(QGraphicsView):
             item for item, state in self._press_positions.items()
             if item.pos() != state[0]
         ]
-        if changed_items:
-            self._push_undo_state()
+        if changed_items and self._press_midi_snapshot is not None:
+            self._undo_stack.append(self._press_midi_snapshot)
+            if len(self._undo_stack) > 100:
+                self._undo_stack.pop(0)
+            self._redo_stack.clear()
         for item, state in self._press_positions.items():
             previous_position = state[0]
             if item.pos() == previous_position:
@@ -333,6 +340,7 @@ class PianoRollView(QGraphicsView):
             item.setPos(start * PX_PER_SECOND, (item.pitch_high - pitch) * ROW_HEIGHT)
             changed = True
         self._press_positions.clear()
+        self._press_midi_snapshot = None
         if changed:
             self.midi_edited.emit()
 
