@@ -608,3 +608,12 @@ Next gate: validate note-preservation and phrase-coverage reporting before furth
 - No human audition or ground-truth comparison has accepted this MIDI. CI, full-song processing and GUI smoke tests do not establish musical quality.
 - Detailed checkpoint: `PROJECT_CONTROL/CHECKPOINT_2026-12-14_RAPID_REATTACK_VALIDATION.md`.
 - PR #8 remains Draft/open/unmerged against `development`; Naraka MIDI Master remains untouched.
+
+## Continuation checkpoint — 2026-12-15 (Graphify non-blocking; validation audit)
+
+- User explicitly relaxed the Graphify prerequisite: if installation/execution is blocked by DNS/network, skip Graphify and continue normal engineering. Apply Graphify only after network/DNS is healthy. Never fabricate graph output.
+- Reviewed the current src/gcl_transcriber/pianist.py implementation. It preserves same-pitch re-attacks when two independent primary model families agree; the minimum spacing is 100 ms for bass and 55 ms for melody (or the configured onset tolerance if larger). Basic Pitch full/stem views remain one family. Existing transient evidence remains an additional route for preserving attacks.
+- Exact PR head 47d63a6ef05fc7ba76242cc1943e9308ebc63a2b: Python CI PR run [49322917503](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322917503) completed successfully.
+- Full-song three-model run [49322655134](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322655134) and Windows Ensemble build [49322655025](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322655025) both completed successfully on production-code commit c217ddac2b3a9592878cbed50a6283918952172c, not the exact latest PR head. Their artifacts are available: MIDI/diagnostics 16773864128; portable Windows app 16775851382 (~3.09 GB); lightweight EXE-only update 16775780600 (~50 MB; requires existing _internal folder).
+- Do not claim the audio artifact is musically accepted: no human audition/ground-truth score is recorded. Preserve two piano tracks, source-faithful structure, concise attacks and restrained left hand.
+- Next gate: run full-song ensemble and Windows packaging from the exact current PR head after the latest test-only commits, then inspect the actual MIDI/sidecar and obtain listening feedback. Keep PR #8 Draft/unmerged. NARAKA MIDI MASTER remains untouched.
