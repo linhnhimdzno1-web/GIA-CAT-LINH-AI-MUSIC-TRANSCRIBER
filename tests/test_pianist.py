@@ -6,6 +6,7 @@ from gcl_transcriber.pianist import (
     ChordEvidence,
     NoteEvidence,
     arrange_as_piano,
+    apply_audio_guided_dynamics,
     reduce_to_musical_essentials,
     select_melodic_line,
 )
@@ -152,3 +153,50 @@ def test_melodic_line_allows_a_supported_octave_leap():
     ]
     melody = select_melodic_line(notes)
     assert [note.pitch for note in melody] == [68, 80, 81]
+
+
+
+def test_audio_guided_dynamics_adds_only_a_bounded_relative_contour():
+    import numpy as np
+
+    sample_rate = 1000
+    samples = np.zeros(1000, dtype=np.float32)
+    for start, amplitude in [(0.1, 0.08), (0.3, 0.16), (0.5, 0.32), (0.7, 0.64)]:
+        index = int(start * sample_rate)
+        samples[index:index + 100] = amplitude
+
+    notes = [
+        NoteEvidence(60 + i, start, start + 0.08, velocity=90)
+        for i, start in enumerate((0.1, 0.3, 0.5, 0.7))
+    ]
+    adjusted = apply_audio_guided_dynamics(notes, samples, sample_rate)
+
+    velocities = [note.velocity for note in adjusted]
+    assert velocities == sorted(velocities)
+    assert max(velocities) - min(velocities) <= 10
+    assert all(note.pitch == original.pitch for note, original in zip(adjusted, notes))
+    assert all(note.start == original.start for note, original in zip(adjusted, notes))
+
+
+def test_audio_guided_dynamics_does_not_invent_contrast_in_uniform_audio():
+    import numpy as np
+
+    samples = np.full(1000, 0.2, dtype=np.float32)
+    notes = [
+        NoteEvidence(60 + i, start, start + 0.08, velocity=91)
+        for i, start in enumerate((0.1, 0.3, 0.5, 0.7))
+    ]
+
+    adjusted = apply_audio_guided_dynamics(notes, samples, 1000)
+
+    assert [note.velocity for note in adjusted] == [91, 91, 91, 91]
+
+
+def test_audio_guided_dynamics_validates_audio_and_settings():
+    import numpy as np
+
+    note = [NoteEvidence(60, 0.0, 0.2)]
+    with pytest.raises(ValueError, match="finite"):
+        apply_audio_guided_dynamics(note, np.array([np.nan]), 22050)
+    with pytest.raises(ValueError, match="positive"):
+        apply_audio_guided_dynamics(note, np.zeros(10), 0)
