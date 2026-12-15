@@ -135,6 +135,7 @@ def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) ->
     try:
         export_copy.write(str(temporary))
         reopened = pretty_midi.PrettyMIDI(str(temporary))
+        _validate_midi_metadata(export_copy, reopened)
         # PrettyMIDI omits empty MIDI tracks on serialization/reload. Compare
         # only tracks that actually contain events, preserving event-bearing
         # track identity while allowing a melody-only arrangement.
