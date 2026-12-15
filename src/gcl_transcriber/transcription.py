@@ -287,9 +287,13 @@ def _transkun_evidence(
                     pitch=note.pitch,
                     start=max(0.0, note.start),
                     end=note.end,
-                    confidence=0.98,
+                    # TransKun's MIDI export does not expose calibrated per-note
+                    # probabilities. Use a neutral prior: it can refine notes
+                    # corroborated by another model, but cannot promote an
+                    # isolated event as high-confidence evidence by itself.
+                    confidence=0.50,
                     velocity=int(np.clip(note.velocity, 1, 127)),
-                    salience=0.98,
+                    salience=0.50,
                 ))
         pedal_controls.extend(
             control for control in instrument.control_changes
