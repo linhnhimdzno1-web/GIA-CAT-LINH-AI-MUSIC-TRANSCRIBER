@@ -23,20 +23,27 @@ def _max_polyphony(notes: list[pretty_midi.Note]) -> int:
     return peak
 
 
-def _retrigger_count(notes: list[pretty_midi.Note], gap: float = 0.12) -> int:
-    """Count same-pitch re-attacks close to the preceding note's release."""
+def _retrigger_gaps(notes: list[pretty_midi.Note], gap: float = 0.12) -> list[float]:
+    """Return same-pitch re-attack gaps near release, retaining small overlaps."""
     by_pitch: dict[int, list[pretty_midi.Note]] = {}
     for note in notes:
         by_pitch.setdefault(note.pitch, []).append(note)
-    count = 0
+    gaps: list[float] = []
     for pitch_notes in by_pitch.values():
         ordered = sorted(pitch_notes, key=lambda note: (note.start, note.end))
         previous_end: float | None = None
         for note in ordered:
-            if previous_end is not None and -0.02 <= note.start - previous_end <= gap:
-                count += 1
+            if previous_end is not None:
+                delta = float(note.start - previous_end)
+                if -0.02 <= delta <= gap:
+                    gaps.append(delta)
             previous_end = max(previous_end or 0.0, note.end)
-    return count
+    return gaps
+
+
+def _retrigger_count(notes: list[pretty_midi.Note], gap: float = 0.12) -> int:
+    """Count same-pitch re-attacks close to the preceding note's release."""
+    return len(_retrigger_gaps(notes, gap=gap))
 
 
 def _track_summary(
@@ -76,6 +83,15 @@ def _track_summary(
         },
         "peak_polyphony": _max_polyphony(notes),
         "same_pitch_retriggers_within_120ms": _retrigger_count(notes),
+        "same_pitch_retrigger_gap_seconds": {
+            "median": round(float(np.median(_retrigger_gaps(notes))), 4),
+            "p90": round(float(np.percentile(_retrigger_gaps(notes), 90)), 4),
+            "near_zero_gap_count": sum(
+                abs(gap) <= 0.005 for gap in _retrigger_gaps(notes)
+            ),
+        } if _retrigger_gaps(notes) else {
+            "median": None, "p90": None, "near_zero_gap_count": 0,
+        },
     }
 
 
