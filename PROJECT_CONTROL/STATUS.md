@@ -66,3 +66,16 @@ Required workflow: one MP3/WAV → YourMT3+ + Basic Pitch + TransKun V2 analyze 
 ## Release gate
 
 Do not label the product complete until all three models contribute successfully, one coherent MIDI is produced, MIDI integrity tests pass, real-audio quality has been listened to and evaluated, and the packaged Windows workflow (import → inference → edit → A/B preview → save/reopen → export) has been verified.
+
+
+## Latest development update — 2026-12-15 (Audio-Guided Dynamics)
+
+- Branch head ebe34fc613b8f16d753aeddbb28b55c03c8d0cf1: introduced a conservative source-energy dynamics contour and integrated it after note fusion / vocal guidance. The adjustment is bounded, keeps pitch and timing unchanged, and leaves velocities untouched when the audio-energy spread is too small.
+- Regression found on commit ca216cd27096dc08a1b78df46926d13d182b3c10: apply_audio_guided_dynamics used dataclasses.replace without importing it. Python CI, ensemble unit-test workflow, and YourMT3+ full-mix sample failed at this NameError; the failure was not a model/backend regression.
+- Fixed by importing replace in pianist.py, commit ebe34fc613b8f16d753aeddbb28b55c03c8d0cf1. Validation is running again on this exact head: Python CI (3.10/3.11), Full-Mix Model Sample, and Windows Ensemble Desktop Build. Do not mark them passed until completed.
+- The prior strict Ensemble real-audio workflow on 959175c0 passed with all three model backends, but it predates the dynamics integration. A fresh strict Ensemble run on ebe34fc is still needed after the current CI cycle.
+- Graphify remains skipped because the previous environment attempt failed on DNS/network; no graph output is claimed.
+
+## Current engineering interpretation
+
+Audio-guided velocity is a cautious proxy based on short-window source RMS around each detected onset, normalized against within-song percentiles. It is not source-separated loudness and cannot identify which instrument caused the energy. Keep the blend/maximum adjustment conservative; do not use it as proof of expressive accuracy. Require synthetic regression tests plus real-audio diagnostics/listening before increasing its influence.
