@@ -90,3 +90,17 @@ Audio-guided velocity is a cautious proxy based on short-window source RMS aroun
 - Windows Ensemble Desktop Build on `ebe34fc` was still uploading its portable artifact at last check; a newer build was triggered on `7fa2b49` and requires confirmation.
 - No claim is made that Audio-Guided Dynamics improves musical accuracy. It remains a bounded source-energy proxy until new diagnostics and listening evaluation support it.
 - Graphify remains skipped due to the earlier DNS/network failure; no dependency graph is claimed.
+
+## Verified update — 2026-12-15 (Playable piano reduction and CI recovery)
+
+- Current source/test head: `e8ca0d37c3e00d731642f5cf5ae7926aa3792984`.
+- Python CI passed on both Python 3.10 and 3.11: 140 tests passed on each runtime; Ruff reported all checks passed. Run: [49551082014](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49551082014).
+- Strict three-model real-audio Ensemble passed on the same head: [run 49551082079](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49551082079). YourMT3 1,756 notes, Basic Pitch 1,254, TransKun 611; 1,825 fused detections and 1,136 exported notes. This confirms execution and evidence counts, not accuracy.
+- Full-Mix Model Sample passed on the same head: [run 49551081992](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49551081992).
+- Strict Ensemble artifact `16884948208` was downloaded and inspected. Dữ thiên tề: 137.555 s; 1,136 exported notes; 2 tracks; right hand 956 notes (6.95/s, peak polyphony 6, 289 same-pitch retriggers within 120 ms, 80 near-zero gaps); left hand 178 notes (1.294/s, peak polyphony 3, 69 retriggers, 29 near-zero gaps). Median note durations 0.129 s RH / 0.155 s LH. MIDI has no reference file, so these are structural diagnostics only.
+- Compared with the previous strict-ensemble baseline on commit b1b1d53 (1,690 exported notes, RH peak polyphony 11, RH density 9.96/s, 496 RH retriggers), the playable-voice reduction substantially reduces note density and overlap pressure. This is not proof that the melody or harmony is more accurate; the current RH remains dense and retrigger warnings remain.
+- The generated MIDI has no overlapping same-pitch notes inside either exported track, but repeated attacks close together remain common. Do not merge them automatically without distinguishing true repeated notes from model fragmentation.
+- The two Python CI jobs each completed 140 tests and Ruff clean. Six warnings on Python 3.11 / three on Python 3.10 are librosa short-window FFT warnings in short-clip tests, not test failures.
+- The latest Windows Ensemble Desktop Build success still targets earlier source commit b1b1d53 (run 49545262176). A Windows package rebuild against e8ca0d37 has not yet been verified.
+- Graphify remains skipped because the previous attempt was blocked by DNS/network; no graph was generated.
+- No claim is made that the current MIDI is release quality. Listening evaluation and a trusted reference comparison remain release blockers.
