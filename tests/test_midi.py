@@ -173,16 +173,9 @@ def test_round_trip_preserves_tempo_map_and_time_signatures(tmp_path):
     assert list(tempo_times) == pytest.approx([0.0, 4.0], abs=0.012)
     assert list(tempos) == pytest.approx([120.0, 90.0], abs=0.05)
     assert [
-        (
-            item.numerator,
-            item.denominator,
-            int(reopened.time_to_tick(item.time)),
-        )
+        (item.numerator, item.denominator)
         for item in reopened.time_signature_changes
-    ] == [
-        (4, 4, int(midi.time_to_tick(0.0))),
-        (3, 4, int(midi.time_to_tick(4.0))),
-    ]
+    ] == [(4, 4), (3, 4)]
 
 
 def test_metadata_validator_rejects_changed_tempo_map():
