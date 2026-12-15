@@ -59,3 +59,24 @@ def test_midi_diagnostics_reject_empty_midi_and_invalid_duration():
         summarize_midi_structure(midi, audio_duration=10.0)
     with pytest.raises(ValueError, match="positive"):
         summarize_midi_structure(midi, audio_duration=0.0)
+
+
+
+def test_midi_diagnostics_explain_fast_same_pitch_retriggers():
+    midi = pretty_midi.PrettyMIDI()
+    track = pretty_midi.Instrument(program=0, name="Piano - Right Hand / Melody")
+    track.notes.extend([
+        _note(60, 0.0, 0.2),
+        _note(60, 0.2, 0.4),
+        _note(60, 0.45, 0.6),
+        _note(64, 0.0, 0.3),
+    ])
+    midi.instruments.append(track)
+
+    summary, _ = summarize_midi_structure(midi, audio_duration=1.0)
+    metrics = summary["track_summaries"][0]["same_pitch_retrigger_gap_seconds"]
+
+    assert summary["track_summaries"][0]["same_pitch_retriggers_within_120ms"] == 2
+    assert metrics["near_zero_gap_count"] == 1
+    assert metrics["median"] == pytest.approx(0.025)
+    assert metrics["p90"] == pytest.approx(0.045)
