@@ -736,6 +736,54 @@ def _retain_harmonic_support(
     return sorted(selected.values(), key=lambda note: (note.start, note.pitch))
 
 
+
+def _reduce_to_playable_piano_voices(
+    notes: list[NoteEvidence],
+    *,
+    maximum_upper_support: int = 2,
+) -> list[NoteEvidence]:
+    """Reduce full-mix detections to a playable melody/support/bass texture.
+
+    The full-mix model often emits several instruments as pitched MIDI tracks.
+    Treating every non-drum event as a piano key creates dense, competing notes.
+    Keep one phrase-coherent upper line, at most two independently detected
+    consonant support voices near each lead onset, and a separate low-register
+    bass line. This is a conservative piano reduction, not a claim that every
+    source instrument has been identified correctly.
+    """
+    if maximum_upper_support < 0:
+        raise ValueError("maximum_upper_support must not be negative")
+    upper = [
+        note for note in notes
+        if 55 <= note.pitch <= 96
+    ]
+    bass = [
+        note for note in notes
+        if 24 <= note.pitch <= 54
+    ]
+    lead = select_melodic_line(
+        upper, minimum_pitch=55, maximum_pitch=96,
+        onset_tolerance=0.085, register_center=72.0,
+    )
+    upper_voices = _retain_harmonic_support(
+        upper, lead, onset_tolerance=0.085,
+        max_supporting_voices=maximum_upper_support,
+    )
+    bass_line = select_melodic_line(
+        bass, minimum_pitch=24, maximum_pitch=54,
+        onset_tolerance=0.12, register_center=42.0,
+    )
+    combined = upper_voices + bass_line
+    # A note can only enter one register bucket, but deduplicate defensively
+    # after the independent voice paths are combined.
+    unique: dict[tuple[int, int, int], NoteEvidence] = {}
+    for note in combined:
+        key = (note.pitch, round(note.start * 1000), round(note.end * 1000))
+        unique[key] = note
+    return sorted(unique.values(), key=lambda note: (note.start, note.pitch))
+
+
+
 def _apply_vocal_guidance_suggestions(
     notes: list[NoteEvidence],
     report: VocalGuidanceReport,
@@ -807,7 +855,7 @@ def transcribe_audio(
     output_path: str | Path,
     *,
     level: str = "balanced",
-    use_chords: bool = True,
+    use_chords: bool = False,
     backend: str = "ensemble",
     progress_callback: Callable[[str, str], None] | None = None,
 ) -> TranscriptionResult:
@@ -852,12 +900,11 @@ def transcribe_audio(
     # Correct only small onset deviations close to a stable sixteenth-note grid.
     # This reduces model timing jitter without quantizing expressive passages.
     selected = _stabilize_note_onsets(selected, beat_times, tempo)
-    # Preserve the complete polyphonic note set returned by the transcription
-    # backend. A single-line melody selector is useful for lead extraction, but
-    # it is destructive for piano transcription: it discards inner voices,
-    # repeated chord tones and simultaneous notes. Register-based hand assignment
-    # happens in arrange_as_piano without deleting source evidence.
-    arrangement_notes = list(selected)
+    # Full-mix transcription can decode several non-drum instruments at once.
+    # Converting every pitched event directly to piano produces an unplayable
+    # wall of notes. Reduce to a coherent upper melody, limited consonant support,
+    # and a separate bass line before the pianist/arrangement analysis.
+    arrangement_notes = _reduce_to_playable_piano_voices(selected)
     theory_report = analyze_music_theory(
         samples,
         audio.sample_rate,
