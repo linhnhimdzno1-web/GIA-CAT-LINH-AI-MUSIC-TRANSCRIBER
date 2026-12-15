@@ -31,6 +31,7 @@ from .pianist import (
     apply_audio_guided_dynamics,
     arrange_as_piano,
     reduce_to_musical_essentials,
+    select_melodic_line,
 )
 from .rhythm import RhythmReport, analyze_rhythm
 from .section_analysis import SectionAnalysisReport, analyze_sections
