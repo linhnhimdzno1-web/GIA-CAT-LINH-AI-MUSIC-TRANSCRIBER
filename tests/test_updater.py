@@ -88,3 +88,23 @@ def test_safe_extract_requires_expected_portable_executable(tmp_path) -> None:
         bundle.writestr("folder/readme.txt", "no executable")
     with pytest.raises(RuntimeError, match="định dạng portable"):
         updater._safe_extract(archive, tmp_path / "out")
+
+
+def test_updater_executable_matches_windows_studio_build_name() -> None:
+    # Keep the updater's expected filename aligned with both PyInstaller
+    # workflows; otherwise a valid release archive cannot be installed.
+    assert updater.APP_EXE == "GIA_CAT_LINH_AI_MUSIC_STUDIO.exe"
+
+
+def test_safe_extract_finds_windows_studio_executable(tmp_path) -> None:
+    archive = tmp_path / "studio.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr(
+            f"GIA_CAT_LINH_AI_MUSIC_STUDIO/{updater.APP_EXE}",
+            "portable executable placeholder",
+        )
+
+    extracted = updater._safe_extract(archive, tmp_path / "staging")
+
+    assert extracted.name == "GIA_CAT_LINH_AI_MUSIC_STUDIO"
+    assert (extracted / "GIA_CAT_LINH_AI_MUSIC_STUDIO.exe").is_file()

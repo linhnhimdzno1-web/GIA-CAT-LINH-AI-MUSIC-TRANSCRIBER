@@ -1,3 +1,84 @@
+# HANDOFF ADDENDUM — 2026-12-10 ARCHITECTURE CLEANUP
+
+The duplicate Tkinter workbench has been removed. PySide6 is the only supported desktop UI. The Windows MCI preview transport now lives in `src/gcl_transcriber/playback.py`; the Qt Studio imports it directly and no longer depends on the legacy UI module.
+
+The tagged release workflow was inconsistent with the current product: it installed only Basic Pitch although the Studio requires YourMT3+, Basic Pitch and TransKun. It now installs the full three-model set, verifies the specialist packages/resources, packages the Qt Studio, and checks startup plus the single-instance guard.
+
+A previous Python 3.11 run reported 210 passing tests and one failure in the newly added pianist-selector test. The failure was an incorrect expected ordering in the test: the implementation sorts by onset then pitch. The assertion was corrected; do not claim the rerun passed until a completed green run is visible.
+
+See `docs/ARCHITECTURE_RESET.md` for the current product boundary, audit findings, quarantine policy, target architecture and acceptance gates. Experimental ACE-Step remake and standalone vocal-analysis routes are not part of the default audio-to-MIDI Studio; keep them isolated and do not add their dependencies to the core build.
+
+# CURRENT HANDOFF UPDATE — 2026-12-10 (End-to-end pianist selection pass)
+
+- Project: GIA CAT LINH – AI MUSIC TRANSCRIBER only. NARAKA MIDI MASTER remains out of scope and untouched.
+- Branch: `feature/ai-remake-intelligence`; PR #8 remains Draft against `development`.
+- New implementation: strict-ensemble fused notes are first tagged as coherent melody, bass, harmony and inner-voice roles. The final pianist layer now protects the selected melody and bass paths, and admits at most one additional harmony/inner-voice note per onset only when at least two independent primary models corroborate it and both fusion confidence and salience clear explicit thresholds.
+- Weak or uncorroborated inner notes remain in the evidence/analysis path but are not automatically promoted into the playable piano arrangement. This is intended to reduce accompaniment crowding without discarding the underlying model evidence.
+- New regression test covers preservation of melody/bass, rejection of single-model inner-note evidence, and the per-onset support budget.
+- Implementation commits: `bb3804d` (pianist selector), `e9e87e0` (strict-ensemble pipeline integration), `672cc20` (regression test).
+- Validation at handoff time: Python CI run `48529712802` is still running on final code head `672cc203b50c3776f51998cd014dadebc227084f`. Windows Ensemble Build run `48529692115` is still running from `e9e87e08183b81703c6021e24bb33d015845ed1e`, which contains the application-code changes but predates only the final test-file commit. Do not claim either check passed until completed.
+- This is one bounded musical-design improvement, not a claim of professional transcription quality. The next required proof is reference-backed evaluation and listening against the user's local Dữ thiên tề MP3 plus a trustworthy aligned reference MIDI. The repository currently contains the MP3 but no reference MIDI asset; do not upload private/copyrighted reference material publicly.
+- Remaining system-level gates: validate the complete three-model inference and fusion on real audio; assess whether melody/bass paths preserve the actual song; benchmark note-level precision/recall/onset/offset/duration and density; test articulation on repeated notes and sustained passages; verify full Windows GUI import→analyze→edit→export→reopen on the Xeon E3-1270 v3 / GTX 1660 Ti 6GB / 16GB RAM baseline. CI and GUI startup alone are not musical-quality proof.
+
+---
+
+# CURRENT HANDOFF UPDATE — 2026-12-10 (Consolidated engine and Studio upgrade)
+
+- Project scope: GIA CAT LINH – AI MUSIC TRANSCRIBER only. Never modify NARAKA MIDI MASTER.
+- Active branch: feature/ai-remake-intelligence; PR #8 remains Draft against development. Do not merge until the acceptance gates below pass.
+- This update supersedes earlier implementation snapshots. The current batch integrates: (1) fusion agreement/timing confidence rather than fake fixed 0.96/0.98 probabilities, (2) overlap-aware long-audio chunking, (3) per-model cache/recovery, (4) melody/bass/harmony/inner-voice role tagging and role-based hand routing, (5) pitch-envelope-aware articulation that never extends note durations, (6) CUDA-OOM CPU retry for YourMT3/TransKun, (7) cooperative cancel and safer worker close, (8) silent single-instance guard, and (9) hardware VRAM visibility.
+- Long-audio defaults when source duration exceeds 60s: YourMT3 32s chunks, Basic Pitch 45s, TransKun 24s; overlap 2.5s. Timestamps and pedal events are restored to the full-song timeline. The shared audio loader is used so chunked MP3 decoding uses the same bundled-FFmpeg fallback as normal audio loading.
+- Per-model output cache is local to the user: %LOCALAPPDATA%\GIA CAT LINH\transcription_cache on Windows; GCL_TRANSCRIPTION_CACHE_DIR can override. Cache key covers source audio SHA-256, model package versions, checkpoint identity and cache schema. A completed backend is reused after another backend fails; only the missing/failed backend is rerun.
+- YourMT3 first-run checkpoint is direct HTTPS through huggingface_hub, registry SHA-256 verified, no Git/Git LFS required. Windows cache: %LOCALAPPDATA%\GIA CAT LINH\mt3_checkpoints. Require internet and at least 1.25GB free disk space during first download/copy.
+- The extra Studio window root cause remains confirmed: frozen Demucs must call demucs.separate.main(options) in-process, not sys.executable -m. The app now also uses QLockFile; a second instance exits silently. Windows smoke test launches a second copy to verify this.
+- New/updated regression tests include test_audio_chunking.py, test_transcription_cache.py, test_yourmt3_checkpoint.py, test_yourmt3_loader_integration.py, expanded test_pianist.py, test_qt_app.py, and expanded test_transcription.py (including cache recovery and GPU OOM-to-CPU retries).
+- Do not infer current green CI from the old 163 or 187 test results. The final current-head CI must pass Python 3.10, Python 3.11 and Ruff.
+- Do not send old Windows artifacts. The final Windows package must be built from a commit containing this batch, pass packaged GUI startup and second-instance smoke test, then be checked for artifact upload.
+- No actual full three-model inference/listening test on the user's private 163s track has been performed in this session. CI and app startup smoke tests are not musical quality validation. Require a local reference/listening test before claiming studio-grade results.
+- Full details and acceptance gates are at docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md; README includes the latest defaults and cache locations.
+
+---
+
+# CURRENT HANDOFF UPDATE — 2026-12-10 (Duplicate Studio window on Analyze)
+
+- User clarified that each Analyze action was opening a second GIA CAT LINH Studio window, not a Cốc Cốc tab.
+- Root cause confirmed: `DemucsVocalSeparator._command()` used `[sys.executable, '-m', 'demucs.separate', ...]`. In a PyInstaller build, `sys.executable` points to the Studio `.exe`, so the optional Demucs process launched another GUI instance.
+- Fix on `feature/ai-remake-intelligence`: `DemucsVocalSeparator._run_demucs()` checks `sys.frozen`; frozen apps invoke upstream `demucs.separate.main(command[3:])` inside the existing transcription QThread. Source checkouts retain Python subprocess behavior. CUDA OOM detection + CPU retry are preserved for both execution modes.
+- Added two frozen-mode regression tests: never invoke the subprocess runner; CUDA OOM retries in-process on CPU. Also exposed `ensure_yourmt3_checkpoint` at the transcription module boundary and updated existing YourMT3 unit tests to mock it explicitly (CI failure was caused by old fake mt3_infer modules not providing get_model_info; production package does provide it).
+- Latest code commits: Demucs fix `f7c2c9a`; regression tests `645e679`; subsequent test isolation `e7a3c12`; final test mock adjustment `8bb5f89`. Branch head must be checked live.
+- Windows build from commit `e7a3c12` includes the frozen Demucs fix and new YourMT3 HTTPS checkpoint bootstrap; the later `8bb5f89` change only adjusts tests and does not change the packaged source. A newer CI run is required for all final tests.
+- Still need: green Python 3.10/3.11 CI, successful Windows package + artifact, then user-side test that Analyze does not spawn another Studio window and that YourMT3 checkpoint downloads/caches successfully. No claim that the current installed `.exe` is fixed until the user installs the new package.
+
+---
+
+# CURRENT HANDOFF UPDATE — 2026-12-10 (YourMT3 Windows checkpoint error)
+
+- User provided screenshot from Windows Studio showing CheckpointDownloadError: Git or Git LFS not found while loading YourMT3. This originates in upstream mt3-infer: its YourMT3 registry entry uses source_type git_lfs for https://huggingface.co/spaces/mimbres/YourMT3; upstream downloader clones the Space and runs git lfs pull.
+- Fix committed on feature/ai-remake-intelligence: new src/gcl_transcriber/yourmt3_checkpoint.py downloads the exact checkpoint file via huggingface_hub.hf_hub_download(repo_type=space), checks recorded SHA-256, writes atomically, and keeps the checkpoint in a writable per-user cache. The upstream model loader is then called normally; because its expected checkpoint file exists, it skips the Git-LFS clone.
+- Windows cache default: %LOCALAPPDATA%\\GIA CAT LINH\\mt3_checkpoints; explicit MT3_CHECKPOINT_DIR is respected. Git and Git LFS are no longer required for this YourMT3 checkpoint path.
+- huggingface-hub>=0.26,<1.0 added to the multitrack extra; Windows PyInstaller command now explicitly collects huggingface_hub.
+- New tests cover Hub Space URL parsing, cache hit, HTTPS download arguments, SHA mismatch rejection and missing Hub dependency.
+- The user's screenshot also mentions an extra browser tab/window on analysis. Source inspection of qt_app.py shows analysis creates a single background QThread; it imports no webbrowser, QDesktopServices, QProcess, subprocess, or QTabWidget and contains no deliberate browser-tab launch. The screenshot itself shows the existing Cốc Cốc browser behind the separate Qt Studio window. Do not claim the browser behavior is fixed; ask for the new tab's title/URL or a screenshot if it still occurs after the checkpoint patch, while confirming the app code contains no explicit browser launch path.
+- Next: pass CI, ensure PyInstaller includes huggingface_hub, build the portable Windows package, then validate a first-run 536 MB checkpoint download, cached second run, and full three-model audio-to-MIDI inference on the user's PC. No real-audio quality claim until that succeeds.
+
+---
+
+# CURRENT HANDOFF UPDATE — 2026-12-10
+
+This is the newest handoff section and supersedes older branch/status notes below.
+
+- Project: **GIA CAT LINH – AI MUSIC TRANSCRIBER** only. Never modify NARAKA MIDI MASTER.
+- Active implementation branch: `feature/ai-remake-intelligence`; PR #8 remains Draft against `development`. The default `development` branch has not been merged or replaced.
+- A consolidated implementation pass added: reference MIDI benchmark CLI, extended note/density/articulation metrics, bounded reference-derived fusion calibration, per-note model provenance and `.analysis.json` output, adaptive Demucs gating, crisp articulation and conservative onset density control. Inferred chord accompaniment is now opt-in by default.
+- Latest code verification must be checked after this batch. The previously recorded 163 passing tests predate these edits and do not validate them.
+- Windows packaging must be checked for an artifact from a commit containing this batch. Do not send an older build as the current application.
+- No real-audio three-model listening/benchmark on the user's current test song has been performed in this batch. CI, mocked tests and startup smoke tests do not establish musical output quality.
+- The reference benchmark can run independent model diagnostics and the strict ensemble against a local JSON manifest. Keep copyrighted/user audio and reference MIDI local/private unless explicitly authorized.
+- Fusion calibration is bounded and opt-in. Review diverse songs and held-out material before installing `%USERPROFILE%\\.gcl\\fusion_weights.json`; otherwise defaults stay in effect.
+- See `docs/MUSICAL_QUALITY_AUDIT_AND_BREAKTHROUGH_ROADMAP.md` for the complete implementation and remaining acceptance gates.
+
+---
+
 # CURRENT HANDOFF UPDATE — 2026-12-09
 
 This update supersedes any conflicting older status below.
@@ -192,3 +273,39 @@ Historical validation bug to keep in mind:
 - Keep changes within this repository and branch unless explicitly asked otherwise.
 - Clearly report: what changed, commit SHA, tests that actually passed, what remains unverified, and whether a Windows package is truly ready.
 - The user has repeatedly received incomplete or wrong builds; trust must be earned through verification, not optimistic claims.
+
+
+# LATEST HANDOFF — 2026-12-10 20:11 +07
+
+- Verified branch head: `4caea49885cce7e3cbbaec5d3519fcb2218a2eaa`.
+- Python CI passed on Python 3.10 and 3.11, with Ruff: runs [48548920099](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920099) and [48548931454](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548931454).
+- Windows Ensemble Desktop Build [48548920412](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/48548920412) succeeded. All three backend packages/resources were verified, the desktop executable was built, startup and second-instance smoke-test step passed, and artifact `16408602886` was uploaded (SHA-256 `acbbe44979702598744e61e6d1b7568f2fdc81d6671475da0535793a6da85491`; expires 2027-03-10).
+- The Zither Articulation Intelligence helper is still experimental/diagnostic only. It requires a harmonic rebound plus broadband transient evidence; it does not edit notes or run automatically.
+- Do not confuse packaging proof with musical proof. No new full-song, three-model reference-backed listening benchmark has been completed in this checkpoint.
+- Next: user-side extract/startup and first-run checkpoint/cache verification; then full conversion on the user's Xeon E3-1270 v3 / GTX 1660 Ti 6 GB / 16 GB RAM baseline, save MIDI + diagnostics, listen and revise the melody/bass reduction. Preserve natural sustain; make notes crisp only where the audio supports a release; do not convert reverb/echo into repeated attacks without fresh transient evidence.
+- PR #8 remains Draft and unmerged. NARAKA MIDI MASTER remains untouched.
+
+
+## First-run Windows checkpoint fix — 2026-12-10
+
+- The reported YourMT3 `NoneType.write` failure matches the documented PyInstaller `--windowed` behavior: standard streams are `None`, while progress-bar code may still write to stderr. The desktop entry point now supplies safe null stdout/stderr before importing the ML stack, and the Hugging Face downloader explicitly disables Hub progress bars.
+- This directly addresses the identified GUI-stream failure mode; the fix still requires a fresh portable build and a real first-run download test on Windows.
+- The Transkun `resample(..., antialias=...)` TypeError is a separate unresolved runtime compatibility failure. The current UI only displays the exception summary, not its traceback, so no safe code-level correction is claimed yet. Next engineering gate is to capture the complete traceback from the packaged runtime and patch the exact incompatible call rather than guessing or silently skipping Transkun.
+- Do not treat the previous artifact as repaired. Build a new artifact from the updated source and verify YourMT3 checkpoint download + Transkun inference before asking the user to retest.
+
+
+# Lightweight patch implementation — 2026-12-10
+
+- Windows workflow now packages a delta ZIP containing only the rebuilt main executable, a guarded `APPLY_UPDATE.bat`, and instructions. It does not include or overwrite the large `_internal` AI dependency folder.
+- Applying the patch keeps the previous executable as `.bak`; on a failed replacement it attempts rollback.
+- Backend failures now write full tracebacks to `%LOCALAPPDATA%\\GIA CAT LINH\\logs\\<backend>_latest.log` on Windows. This will expose the exact Transkun source line behind the `antialias` TypeError.
+- YourMT3 first-run checkpoint GUI stream mitigation is already in source. The Transkun compatibility issue remains open pending full traceback; do not silently skip that model or claim it fixed.
+- User should retain the existing ~3 GB portable folder. The intended update download is the small delta ZIP only.
+
+
+## TransKun resampling fix — 2026-12-10
+
+- User-provided packaged-runtime traceback pinpointed `soxr.resample(..., axis=0)` in `_transkun_evidence`: installed soxr API rejects the unsupported `axis` keyword.
+- Replaced the unsupported 2-D axis call with channel-wise `soxr.resample(channel, input_rate, output_rate)`, then reassembled channel-last audio. Mono and stereo are both supported; inconsistent channel output lengths raise an explicit error.
+- Added unit coverage for mono and stereo channel handling and verifies the resampler is called without an `axis` argument.
+- This is a targeted source-level correction. It is not yet claimed as Windows-runtime verified until CI, a new lightweight patch artifact, and a real packaged TransKun inference pass.

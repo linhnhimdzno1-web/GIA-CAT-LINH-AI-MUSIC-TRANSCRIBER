@@ -145,3 +145,27 @@ def test_round_trip_matches_simultaneous_events_after_tick_quantization(tmp_path
     assert len(notes) == 2
     assert {(note.pitch, note.velocity) for note in notes} == {(49, 49), (45, 76)}
 
+
+
+def test_round_trip_preserves_sub_tick_note_before_same_pitch_retrigger(tmp_path):
+    midi = pretty_midi.PrettyMIDI(initial_tempo=120, resolution=220)
+    track = pretty_midi.Instrument(program=0, name="Piano - Left Hand / Accompaniment")
+    track.notes.extend([
+        # This gate is shorter than one MIDI tick at this tempo. Without
+        # tick-grid normalization its note-off can be paired with the next
+        # same-pitch event by a MIDI reader.
+        pretty_midi.Note(98, 40, 75.7198, 75.7208),
+        pretty_midi.Note(82, 40, 75.8802, 76.1200),
+    ])
+    midi.instruments.append(track)
+
+    target = save_midi_verified(midi, tmp_path / "sub_tick_retrigger.mid")
+    reopened = pretty_midi.PrettyMIDI(str(target))
+    notes = sorted(reopened.instruments[0].notes, key=lambda note: note.start)
+
+    assert len(notes) == 2
+    assert [note.pitch for note in notes] == [40, 40]
+    assert [note.velocity for note in notes] == [98, 82]
+    assert 0 < notes[0].end - notes[0].start < 0.01
+    assert notes[0].end <= notes[1].start + 1e-9
+    assert notes[1].end - notes[1].start > 0.1

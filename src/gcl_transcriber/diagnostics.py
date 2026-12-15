@@ -5,6 +5,8 @@ They are descriptive heuristics, not a substitute for listening or a reference M
 """
 from __future__ import annotations
 
+import heapq
+
 import numpy as np
 import pretty_midi
 
@@ -39,6 +41,46 @@ def _retrigger_count(notes: list[pretty_midi.Note], gap: float = 0.12) -> int:
     return count
 
 
+def _same_pitch_onset_pair_count(
+    notes: list[pretty_midi.Note], onset_window: float = 0.12
+) -> int:
+    """Count adjacent same-pitch attacks by onset spacing, independent of gate length."""
+    by_pitch: dict[int, list[pretty_midi.Note]] = {}
+    for note in notes:
+        by_pitch.setdefault(note.pitch, []).append(note)
+    return sum(
+        1
+        for pitch_notes in by_pitch.values()
+        for previous, current in zip(
+            sorted(pitch_notes, key=lambda note: (note.start, note.end)),
+            sorted(pitch_notes, key=lambda note: (note.start, note.end))[1:],
+        )
+        if 0.0 < current.start - previous.start <= onset_window
+    )
+
+
+def _same_pitch_overlap_count(
+    notes: list[pretty_midi.Note], tolerance: float = 0.01
+) -> int:
+    """Count same-pitch note pairs overlapping by more than the allowed tolerance."""
+    by_pitch: dict[int, list[pretty_midi.Note]] = {}
+    for note in notes:
+        by_pitch.setdefault(note.pitch, []).append(note)
+    overlap_count = 0
+    for pitch_notes in by_pitch.values():
+        ordered = sorted(pitch_notes, key=lambda note: (note.start, note.end))
+        # Track every still-active earlier gate, not only the immediately
+        # preceding event. A long note can contain several shorter notes;
+        # comparing adjacent pairs alone would miss those nested overlaps.
+        active_ends: list[float] = []
+        for note in ordered:
+            while active_ends and active_ends[0] <= note.start + tolerance:
+                heapq.heappop(active_ends)
+            overlap_count += len(active_ends)
+            heapq.heappush(active_ends, float(note.end))
+    return overlap_count
+
+
 def _track_summary(
     index: int,
     track: pretty_midi.Instrument,
@@ -60,6 +102,12 @@ def _track_summary(
         "pitch_min": int(pitches.min()),
         "pitch_max": int(pitches.max()),
         "pitch_median": round(float(np.median(pitches)), 1),
+        # C4 (MIDI 60) is a useful reference point, not a hard hand boundary.
+        # Occasional left-hand crossings are normal in real piano writing.
+        "notes_above_middle_c": int(np.count_nonzero(pitches > 60)),
+        "notes_above_middle_c_ratio": round(
+            float(np.mean(pitches > 60)), 3
+        ),
         "duration_seconds": round(float(span), 3),
         "note_density_per_audio_second": round(
             len(notes) / max(audio_duration, 1e-6), 3
@@ -76,6 +124,8 @@ def _track_summary(
         },
         "peak_polyphony": _max_polyphony(notes),
         "same_pitch_retriggers_within_120ms": _retrigger_count(notes),
+        "same_pitch_onset_pairs_within_120ms": _same_pitch_onset_pair_count(notes),
+        "same_pitch_overlapping_pairs_over_10ms": _same_pitch_overlap_count(notes),
     }
 
 
@@ -114,6 +164,12 @@ def summarize_midi_structure(
         peak_polyphony = int(track["peak_polyphony"])
         short_ratio = float(track["note_duration_seconds"]["under_80ms_ratio"])
         median_velocity = float(track["velocity"]["median"])
+        same_pitch_overlaps = int(track["same_pitch_overlapping_pairs_over_10ms"])
+        if same_pitch_overlaps:
+            warnings.append(
+                f"{label}: có {same_pitch_overlaps} cặp nốt cùng cao độ chồng nhau "
+                "trên 10 ms; nên kiểm tra lỗi tái đánh/gộp nốt."
+            )
         if density > 18:
             warnings.append(
                 f"{label}: mật độ {density:.1f} nốt/giây cao; cần nghe kiểm tra nốt thừa."
@@ -130,10 +186,18 @@ def summarize_midi_structure(
             warnings.append(
                 f"{label}: velocity trung vị {median_velocity:.0f} bất thường; cần nghe kiểm tra dynamics."
             )
-        if "left hand" in label.lower() and int(track["pitch_max"]) > 60:
-            warnings.append(
-                f"{label}: bè tay trái có nốt vượt MIDI 60; nên kiểm tra phân chia hai tay."
-            )
+        if "left hand" in label.lower():
+            crossover_ratio = float(track["notes_above_middle_c_ratio"])
+            highest_pitch = int(track["pitch_max"])
+            # A few notes above middle C are routine hand crossings. Flag a
+            # persistent crossover (>25% of the hand) or a distinctly high
+            # left-hand excursion (above G5), not a single C4/E4 chord tone.
+            if crossover_ratio > 0.25 or highest_pitch > 79:
+                warnings.append(
+                    f"{label} (tay trái): {int(track['notes_above_middle_c'])}/"
+                    f"{int(track['note_count'])} nốt vượt MIDI 60 "
+                    f"({crossover_ratio:.0%}); nên kiểm tra phân chia hai tay."
+                )
         if "right hand" in label.lower() and int(track["pitch_min"]) < 52:
             warnings.append(
                 f"{label}: bè tay phải có nốt dưới MIDI 52; nên kiểm tra phân chia hai tay."

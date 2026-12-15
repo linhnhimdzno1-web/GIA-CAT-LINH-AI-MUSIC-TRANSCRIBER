@@ -65,3 +65,26 @@ def test_reference_evaluation_rejects_invalid_alignment(tmp_path):
             reference_path,
             reference_time_scale=0.0,
         )
+
+
+
+def test_reference_evaluation_reports_density_polyphony_and_contour(tmp_path):
+    reference_path = tmp_path / "reference.mid"
+    predicted_path = tmp_path / "predicted.mid"
+    events = [(60, 0.0, 3.0, 85), (64, 0.5, 2.0, 75)]
+    _write_midi(reference_path, events)
+    _write_midi(predicted_path, events)
+
+    result = evaluate_midi_notes(
+        predicted_path,
+        reference_path,
+        reference_offset_seconds=0.0,
+        reference_time_scale=1.0,
+    )
+
+    assert result.f1 == pytest.approx(1.0)
+    assert result.peak_polyphony == 2
+    assert result.long_note_ratio_over_2_seconds == pytest.approx(0.5)
+    assert result.median_note_duration_seconds == pytest.approx(2.25)
+    assert result.predicted_notes_per_second == pytest.approx(2 / 3)
+    assert result.melody_contour_similarity == pytest.approx(1.0)

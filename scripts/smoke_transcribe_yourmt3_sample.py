@@ -11,10 +11,12 @@ import json
 import time
 from pathlib import Path
 
+import librosa
 import numpy as np
 import pretty_midi
 
 from gcl_transcriber.diagnostics import summarize_midi_structure
+from gcl_transcriber.source_coverage import summarize_source_activity_coverage
 from gcl_transcriber.transcription import transcribe_audio
 
 
@@ -58,6 +60,8 @@ def main() -> None:
         source,
         args.output,
         level="balanced",
+        # Keep the benchmark source-faithful: chord hypotheses remain in the
+        # analysis report, but inferred arpeggios do not add unsupported MIDI notes.
         use_chords=False,
         backend=args.backend,
     )
@@ -85,6 +89,12 @@ def main() -> None:
     structure, diagnostic_warnings = summarize_midi_structure(
         midi, result.duration_seconds
     )
+    source_audio, source_sample_rate = librosa.load(
+        str(source), sr=22050, mono=True
+    )
+    source_coverage = summarize_source_activity_coverage(
+        source_audio, source_sample_rate, midi
+    )
     summary = {
         "sample": source.name,
         "backend_requested": args.backend,
@@ -93,12 +103,14 @@ def main() -> None:
         "transcription_elapsed_seconds": round(elapsed_seconds, 2),
         "tempo_bpm": round(result.tempo_bpm, 2),
         "detected_notes": result.detected_notes,
+        "pre_serialization_note_events": result.pre_serialization_notes,
         "exported_notes": result.exported_notes,
         "midi_note_events": len(notes),
         "notes_per_audio_second": round(
             len(notes) / max(result.duration_seconds, 1e-6), 3
         ),
         **structure,
+        "source_activity_coverage": source_coverage,
         "midi_bytes": args.output.stat().st_size,
         "reference_midi_used": False,
         "warnings": list(result.warnings) + diagnostic_warnings,

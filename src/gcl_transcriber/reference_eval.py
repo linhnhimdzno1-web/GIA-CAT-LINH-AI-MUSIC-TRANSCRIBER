@@ -7,7 +7,10 @@ benchmarking, not automatic rewriting of either MIDI file.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from difflib import SequenceMatcher
+from itertools import pairwise
 from pathlib import Path
+from statistics import median
 
 import librosa
 import numpy as np
@@ -37,6 +40,12 @@ class MidiEvaluation:
     offset_mae_seconds: float | None
     duration_mae_seconds: float | None
     velocity_mae: float | None
+    predicted_duration_seconds: float = 0.0
+    predicted_notes_per_second: float = 0.0
+    median_note_duration_seconds: float | None = None
+    long_note_ratio_over_2_seconds: float = 0.0
+    peak_polyphony: int = 0
+    melody_contour_similarity: float | None = None
 
     def to_dict(self) -> dict[str, int | float | None]:
         return asdict(self)
@@ -143,6 +152,36 @@ def estimate_audio_midi_alignment(
     return best
 
 
+def _peak_polyphony(notes: list[pretty_midi.Note]) -> int:
+    events = sorted(
+        [(note.start, 1) for note in notes] + [(note.end, -1) for note in notes],
+        key=lambda item: (item[0], item[1]),
+    )
+    active = peak = 0
+    for _time, delta in events:
+        active += delta
+        peak = max(peak, active)
+    return peak
+
+
+def _melody_contour(notes: list[pretty_midi.Note]) -> list[int]:
+    upper = sorted(
+        (note for note in notes if 55 <= note.pitch <= 88),
+        key=lambda note: (note.start, note.pitch),
+    )
+    groups: list[list[pretty_midi.Note]] = []
+    for note in upper:
+        if not groups or note.start - groups[-1][0].start > 0.085:
+            groups.append([note])
+        else:
+            groups[-1].append(note)
+    melody = [max(group, key=lambda item: item.pitch).pitch for group in groups]
+    return [
+        1 if following > current else -1 if following < current else 0
+        for current, following in pairwise(melody)
+    ]
+
+
 def evaluate_midi_notes(
     predicted_midi_path: str | Path,
     reference_midi_path: str | Path,
@@ -227,6 +266,29 @@ def evaluate_midi_notes(
     def mean_or_none(values: list[float]) -> float | None:
         return float(np.mean(values)) if values else None
 
+    predicted_durations = [note.end - note.start for note in predicted]
+    predicted_end = max((note.end for note in predicted), default=0.0)
+    contour_predicted = _melody_contour(predicted)
+    contour_reference = _melody_contour([
+        pretty_midi.Note(
+            velocity=velocity,
+            pitch=pitch,
+            start=start,
+            end=end,
+        )
+        for pitch, start, end, velocity in transformed_reference
+    ])
+    contour_similarity = (
+        SequenceMatcher(
+            None, contour_predicted, contour_reference, autojunk=False
+        ).ratio()
+        if contour_predicted and contour_reference else None
+    )
+    long_note_ratio = (
+        sum(duration > 2.0 for duration in predicted_durations) / predicted_count
+        if predicted_count else 0.0
+    )
+
     return MidiEvaluation(
         reference_notes=reference_count,
         predicted_notes=predicted_count,
@@ -240,4 +302,14 @@ def evaluate_midi_notes(
         offset_mae_seconds=mean_or_none(offset_errors),
         duration_mae_seconds=mean_or_none(duration_errors),
         velocity_mae=mean_or_none(velocity_errors),
+        predicted_duration_seconds=predicted_end,
+        predicted_notes_per_second=(
+            predicted_count / predicted_end if predicted_end > 0 else 0.0
+        ),
+        median_note_duration_seconds=(
+            float(median(predicted_durations)) if predicted_durations else None
+        ),
+        long_note_ratio_over_2_seconds=long_note_ratio,
+        peak_polyphony=_peak_polyphony(predicted),
+        melody_contour_similarity=contour_similarity,
     )
