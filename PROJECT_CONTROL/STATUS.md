@@ -3,7 +3,7 @@
 Last checked: 2026-12-15
 Repository: `linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER`
 Working branch: `development`
-Latest source commit at this check: `d7316e1da481e6130eb7f76ccd4b9a65b619c20e`
+Latest source commit at this check: `5170b69a54b98bb9e4c58a50de78fa64916e0fc1` (followed by test-only commit `4b9607030025fd214dc2ed0d65647f027c1ceb53`)
 
 ## Product boundary
 
@@ -43,12 +43,16 @@ Required workflow: one MP3/WAV → YourMT3+ + Basic Pitch + TransKun V2 analyze 
 
 ## Verified CI and sample status
 
-- **Python CI passed** on Python 3.10 and 3.11 for commit `d7316e1da481e6130eb7f76ccd4b9a65b619c20e`: [run 49484737509](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49484737509).
-- **Full-Mix Model Sample passed** for the same commit: [run 49484737484](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49484737484). Important: this workflow runs **YourMT3+ only**. It is a full-song inference smoke sample, not evidence that all three models contributed to one MIDI.
-- The sample diagnostics reported 137.555 seconds of audio, 1,756 detected notes, 1,615 exported notes, 2 piano tracks, median note duration 0.122 seconds, and warnings about dense right-hand polyphony/retriggers and near-uniform velocity. These are diagnostic heuristics, not accuracy scores. The output still needs listening review.
-- Latest confirmed Windows Ensemble Desktop Build was run 49476682698 on earlier source commit `9286f8a`; it passed packaging/smoke checks, but does not validate current-source full inference or musical quality. Rebuild after meaningful source changes.
+- **Python CI passed** on Python 3.10 and 3.11 for commit `30760f2647d8f9ad818dc9b97125e3fd9e4a5fd8`: [run 49486914226](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49486914226).
+- **Three-model Ensemble AI Real Audio Test passed** for the same commit: [run 49486914208](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49486914208). The workflow installed all three backends, ran unit tests, transcribed the committed 137.555-second MP3 with `--backend ensemble`, and uploaded MIDI plus JSON diagnostics.
+- Real-audio ensemble counts: YourMT3+ 1,769 notes, Basic Pitch 1,254, TransKun 611; 1,838 fused detections, 1,690 exported notes, 2 piano tracks. This verifies all three model adapters produced note evidence on the same input; it does **not** establish that the output is musically accurate.
+- Ensemble diagnostics: right-hand peak polyphony 11; same-pitch retriggers within 120 ms: 497; velocity p10/median/p90 82/98/103 (right hand) and 85/98/103 (left hand). Warnings also note inferred vocal guidance adjusted 8 notes. These are structural heuristics, not accuracy metrics; listen review and reference-based evaluation remain incomplete.
+- Sample inference took 447.9 seconds in the GitHub CPU runner. This is not a timing estimate for the user's GTX 1660 Ti PC. The Windows Ensemble Desktop Build passed package/model-preflight/GUI-startup smoke checks on source commit `df5b36dd99eb882fe0b181fb927ea5f44a04888e`: [run 49486739183](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49486739183). Its uploaded portable folder is about 3.09 GB. It does not prove full inference or GUI editing/export on the user's Windows machine.
+- The previous YourMT3+-only full-song run remains a separate diagnostic baseline: [run 49486914248](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49486914248). Do not confuse it with the three-model ensemble run.
+- Confidence audit found both TransKun and YourMT3 MIDI adapters lack calibrated per-note probability values. TransKun was changed to neutral confidence/salience 0.50 in commits `df5b36d` and tested in `30760f2`; YourMT3 was changed from a fabricated 0.96 to neutral 0.50 in `5170b69`, with an adapter regression assertion in `4b96070`. CI for the latter commits is currently running and is not yet counted as passed.
 - No release-ready claim. Full Windows inference, playback, editing, project reopen and export still require end-to-end validation on a real Windows machine.
 - Graphify could not be installed/run in the previous attempt because of network/DNS failure. No graph was generated; continue code-level inspection until network access permits Graphify.
+
 
 ## Next priorities
 
