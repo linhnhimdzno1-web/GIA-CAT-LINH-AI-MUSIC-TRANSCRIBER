@@ -3,6 +3,7 @@ import pytest
 
 from gcl_transcriber.transcription import _pitch_evidence, transcribe_audio
 
+
 def test_playable_piano_reduction_limits_upper_voices_and_keeps_bass():
     from gcl_transcriber.pianist import NoteEvidence
     from gcl_transcriber.transcription import _reduce_to_playable_piano_voices
