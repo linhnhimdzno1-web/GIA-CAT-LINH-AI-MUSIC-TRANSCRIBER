@@ -17,8 +17,8 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Report model-specific failures and successful model note counts.
 - [x] Remove individual model selection from the primary GUI workflow.
 - [x] Verify strict-ensemble inference in an earlier CI run on 2026-12-09.
-- [ ] Re-check Python CI after Ruff import-order fix commit `0298d4f`.
-- [ ] Confirm all three models contribute useful evidence on real-world audio.
+- [x] Python CI passes on Python 3.10 and 3.11 for commit `d7316e1` (run 49484737509).
+- [ ] Confirm all three models contribute useful evidence on real-world audio; current full-song sample is YourMT3+-only.
 
 ## Phase 2 — Evidence fusion and pianist intelligence
 - [x] Revisit the old consensus gate that prevented TransKun-only evidence from contributing.
@@ -38,7 +38,7 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Inspect the actual real-audio JSON report before calibrating thresholds.
 
 ## Phase 3 — MIDI integrity and editing workflow
-- [x] Verify MIDI round-trip serialization preserves pitch, start/end time, velocity and event-bearing track identity; tempo map and time-signature checks plus regression tests added (latest CI still pending).
+- [x] Verify MIDI round-trip serialization preserves pitch, start/end time, velocity and event-bearing track identity; tempo map and time-signature checks pass in Python CI on commit `d7316e1`.
 - [x] Preserve existing destination on failed validation and prevent earlier note-mismatch regressions.
 - [ ] Verify one final MIDI is produced from the fused result (not three competing model exports).
 - [ ] Verify Piano Roll editing, playback/preview and export all operate on the same current edited MIDI end-to-end.
@@ -49,7 +49,7 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [x] Verify model packages/checkpoints are present during the CI build.
 - [ ] Verify startup, model preflight, audio loading, inference, Piano Roll, playback and export on Windows.
 - [ ] Verify sequential model loading/release is suitable for the user's GTX 1660 Ti 6 GB GPU.
-- [ ] Rebuild on current source after meaningful code changes and inspect the exact artifact.
+- [ ] Rebuild on current source after meaningful code changes and inspect the exact artifact; last confirmed Windows build is on earlier source.
 - [ ] Only then label the build ready for user testing.
 
 ## Phase 5 — Professional desktop experience
@@ -61,10 +61,12 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Refresh GCL logo/avatar/icon and establish consistent typography, spacing, colors and keyboard shortcuts.
 - [x] Add offscreen UI smoke test for Piano Roll note rendering.
 - [x] Implement initial Piano Roll drag editing, note insertion/deletion, keyboard duration/velocity/pitch edits, and undo/redo.
-- [ ] Confirm drag undo/redo regression test in CI; added in commit `5d9d807`.
+- [x] Confirm drag undo/redo regression test in CI; Python CI passed on commit `d7316e1`.
 - [ ] Add UI automation for project open, audio import, editing, undo/redo, save and export.
 
 ## Phase 6 — Real listening evaluation and release
+
+Latest verification (2026-12-15): Python CI passed on Python 3.10/3.11 (run 49484737509). The full-song sample workflow passed (run 49484737484), but it runs YourMT3+ alone and is not a three-model ensemble quality test. Its diagnostics flagged dense right-hand polyphony/retriggers and near-uniform velocity; listening review remains required.
 - [ ] Run the three-model ensemble on COME MY WAY and compare against the supplied reference MIDI after alignment.
 - [ ] Listen to aligned excerpts and identify false positives, omissions, timing drift and poor hand assignment.
 - [ ] Keep the Dữ thiên tề sample as a separate no-reference listening test.
