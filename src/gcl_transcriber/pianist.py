@@ -291,10 +291,10 @@ def apply_audio_guided_dynamics(
     if not notes or audio.size == 0 or maximum_adjustment == 0 or blend == 0:
         return list(notes)
 
-    window = max(1, int(round(window_seconds * sample_rate)))
+    window = max(1, round(window_seconds * sample_rate))
     energies: list[float] = []
     for note in notes:
-        start = min(audio.size - 1, max(0, int(round(note.start * sample_rate))))
+        start = min(audio.size - 1, max(0, round(note.start * sample_rate)))
         segment = audio[start:min(audio.size, start + window)]
         rms = float(np.sqrt(np.mean(np.square(segment)))) if segment.size else 0.0
         energies.append(20.0 * np.log10(rms + 1e-8))
@@ -309,7 +309,7 @@ def apply_audio_guided_dynamics(
     for note, energy in zip(notes, energies, strict=True):
         normalized = float(np.clip((energy - low) / (high - low), 0.0, 1.0))
         centered = (normalized * 2.0) - 1.0
-        delta = int(round(centered * maximum_adjustment * blend))
+        delta = round(centered * maximum_adjustment * blend)
         adjusted.append(replace(
             note, velocity=max(1, min(127, note.velocity + delta))
         ))
