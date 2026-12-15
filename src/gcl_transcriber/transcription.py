@@ -346,9 +346,13 @@ def _yourmt3_evidence(
                     pitch=note.pitch,
                     start=max(0.0, note.start),
                     end=note.end,
-                    confidence=0.96,
+                    # YourMT3 MIDI export carries no calibrated per-note
+                    # probability. Keep a neutral prior instead of presenting
+                    # every decoded event as 96% certain; model agreement and
+                    # downstream musical structure provide additional evidence.
+                    confidence=0.50,
                     velocity=int(np.clip(note.velocity, 1, 127)),
-                    salience=0.96,
+                    salience=0.50,
                 ))
         pedal_controls.extend(
             control for control in instrument.control_changes
