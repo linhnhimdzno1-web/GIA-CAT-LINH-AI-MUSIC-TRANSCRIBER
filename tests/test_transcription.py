@@ -4,6 +4,32 @@ import pytest
 from gcl_transcriber.transcription import _pitch_evidence, transcribe_audio
 
 
+
+def test_playable_piano_reduction_limits_upper_voices_and_keeps_bass():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _reduce_to_playable_piano_voices
+
+    notes = [
+        NoteEvidence(72, 0.00, 0.35, confidence=0.8, salience=0.8),
+        NoteEvidence(86, 0.01, 0.30, confidence=0.8, salience=0.8),
+        NoteEvidence(60, 0.02, 0.28, confidence=0.8, salience=0.8),
+        NoteEvidence(74, 0.50, 0.82, confidence=0.8, salience=0.8),
+        NoteEvidence(88, 0.51, 0.80, confidence=0.8, salience=0.8),
+        NoteEvidence(62, 0.52, 0.78, confidence=0.8, salience=0.8),
+        NoteEvidence(76, 1.00, 1.30, confidence=0.8, salience=0.8),
+        NoteEvidence(90, 1.01, 1.28, confidence=0.8, salience=0.8),
+        NoteEvidence(40, 0.00, 0.30, confidence=0.8, salience=0.8),
+        NoteEvidence(41, 0.50, 0.80, confidence=0.8, salience=0.8),
+    ]
+
+    reduced = _reduce_to_playable_piano_voices(notes)
+    pitches = {note.pitch for note in reduced}
+    assert {72, 74, 76}.issubset(pitches)
+    assert {40, 41}.issubset(pitches)
+    assert 90 not in pitches
+    assert all(24 <= note.pitch <= 96 for note in reduced)
+
+
 def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     import soundfile as sf
 
