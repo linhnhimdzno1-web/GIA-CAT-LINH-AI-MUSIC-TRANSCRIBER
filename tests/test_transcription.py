@@ -511,6 +511,38 @@ def test_ensemble_consensus_keeps_strong_single_model_event():
 
 
 
+def test_ensemble_consensus_records_model_provenance_and_vote_distribution():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus, _ensemble_vote_distribution
+
+    yourmt3 = [
+        NoteEvidence(60, 0.0, 0.4, confidence=0.9, salience=0.9),
+        NoteEvidence(64, 1.0, 1.4, confidence=0.9, salience=0.9),
+    ]
+    basic = [
+        NoteEvidence(60, 0.01, 0.39, confidence=0.8, salience=0.8),
+        NoteEvidence(67, 2.0, 2.4, confidence=0.9, salience=0.9),
+    ]
+    transkun = [
+        NoteEvidence(60, 0.02, 0.38, confidence=0.5, salience=0.5),
+        NoteEvidence(64, 1.02, 1.38, confidence=0.5, salience=0.5),
+    ]
+
+    fused = _ensemble_consensus([
+        ("yourmt3", yourmt3),
+        ("basic_pitch", basic),
+        ("transkun", transkun),
+    ])
+
+    assert fused[0].source_models == ("basic_pitch", "transkun", "yourmt3")
+    assert fused[1].source_models == ("transkun", "yourmt3")
+    assert _ensemble_vote_distribution(fused) == {
+        "1_model": 0,
+        "2_model": 1,
+        "3_model": 1,
+    }
+
+
 def test_uncalibrated_transkun_event_cannot_pass_solo_confidence_gate():
     from gcl_transcriber.pianist import NoteEvidence
     from gcl_transcriber.transcription import _ensemble_consensus
