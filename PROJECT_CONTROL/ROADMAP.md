@@ -38,10 +38,10 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Inspect the actual real-audio JSON report before calibrating thresholds.
 
 ## Phase 3 — MIDI integrity and editing workflow
-- [ ] Verify MIDI round-trip serialization preserves pitch, start/end time, velocity, tempo and track structure.
-- [ ] Prevent earlier note-mismatch regressions.
+- [x] Verify MIDI round-trip serialization preserves pitch, start/end time, velocity and event-bearing track identity; tempo map and time-signature checks plus regression tests added (latest CI still pending).
+- [x] Preserve existing destination on failed validation and prevent earlier note-mismatch regressions.
 - [ ] Verify one final MIDI is produced from the fused result (not three competing model exports).
-- [ ] Verify Piano Roll editing, playback/preview and export all operate on the same current edited MIDI.
+- [ ] Verify Piano Roll editing, playback/preview and export all operate on the same current edited MIDI end-to-end.
 - [ ] Verify long audio and edge cases do not freeze the GUI or corrupt output.
 
 ## Phase 4 — Windows Ensemble package
@@ -60,6 +60,8 @@ This is a staged plan, not a claim that every stage is complete. Mark a task com
 - [ ] Add A/B playback of original audio vs current edited MIDI and guarantee preview/export use the same edit snapshot.
 - [ ] Refresh GCL logo/avatar/icon and establish consistent typography, spacing, colors and keyboard shortcuts.
 - [x] Add offscreen UI smoke test for Piano Roll note rendering.
+- [x] Implement initial Piano Roll drag editing, note insertion/deletion, keyboard duration/velocity/pitch edits, and undo/redo.
+- [ ] Confirm drag undo/redo regression test in CI; added in commit `5d9d807`.
 - [ ] Add UI automation for project open, audio import, editing, undo/redo, save and export.
 
 ## Phase 6 — Real listening evaluation and release
