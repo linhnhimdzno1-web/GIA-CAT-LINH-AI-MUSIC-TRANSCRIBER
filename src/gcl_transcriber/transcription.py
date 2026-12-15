@@ -29,6 +29,7 @@ from .pianist import (
     NoteEvidence,
     ReductionReport,
     arrange_as_piano,
+    apply_audio_guided_dynamics,
     reduce_to_musical_essentials,
 )
 from .rhythm import RhythmReport, analyze_rhythm
@@ -874,6 +875,13 @@ def transcribe_audio(
     # repeated note of the same pitch.
     arrangement_notes, vocal_report = _apply_vocal_guidance_suggestions(
         arrangement_notes, vocal_report
+    )
+    # Restore a restrained source-relative dynamic contour where the model
+    # MIDI velocities are compressed. This only nudges velocity; it never
+    # changes note timing or pitch and is disabled automatically for uniform
+    # source energy so it cannot fabricate a crescendo.
+    arrangement_notes = apply_audio_guided_dynamics(
+        arrangement_notes, samples, audio.sample_rate
     )
     phrase_report = analyze_phrases(arrangement_notes)
     section_report = analyze_sections(samples, audio.sample_rate, arrangement_notes)
