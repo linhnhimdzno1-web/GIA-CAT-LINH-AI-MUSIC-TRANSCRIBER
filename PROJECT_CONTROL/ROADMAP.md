@@ -350,3 +350,13 @@ The MP3 is the authority for musical content. Claude is a style/playability comp
 - [ ] Upgrade to source-vocal phrase intervals and align melodic contours before claiming phrase-level completeness.
 - [ ] Keep inferred note recovery opt-in and provenance-labelled; never auto-fill all uncovered windows.
 
+
+## 2026-12-15 — Continuation after Graphify policy change
+
+- [x] Remove Graphify as a hard development gate when network/DNS prevents installation; continue with manual source/dependency inspection and available CI. Reintroduce Graphify only after DNS/network recovers; never fabricate graph output.
+- [x] Audit current pianist repeated-note logic: independent YourMT3/TransKun/Basic Pitch family agreement can preserve a same-pitch re-attack; bass minimum spacing is 100 ms and melody 55 ms (subject to onset tolerance). Basic Pitch stem passes do not multiply independent votes.
+- [x] Verify latest PR-head Python CI: run [49322917503](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322917503) passed on 47d63a6.
+- [x] Verify full-song three-model workflow and Windows Ensemble packaging both succeeded on production-code commit c217ddac: [ensemble run](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322655134), [Windows build](https://github.com/linhnhimdzno1-web/GIA-CAT-LINH-AI-MUSIC-TRANSCRIBER/actions/runs/49322655025). Artifacts: MIDI/diagnostics 16773864128; portable app 16775851382; EXE-only updater 16775780600 (requires existing _internal folder).
+- [ ] Re-run full-song ensemble and Windows build from exact latest PR head after the later test-only commits; inspect MIDI and sidecar.
+- [ ] Human listening/reference review remains mandatory before claiming musical quality or handing off a final MIDI.
+- [ ] Keep PR #8 Draft and unmerged until exact-head validation, packaged app verification and musical acceptance are complete.
