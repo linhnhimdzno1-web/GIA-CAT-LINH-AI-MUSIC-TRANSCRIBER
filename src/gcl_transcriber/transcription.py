@@ -28,8 +28,8 @@ from .pianist import (
     ChordEvidence,
     NoteEvidence,
     ReductionReport,
-    arrange_as_piano,
     apply_audio_guided_dynamics,
+    arrange_as_piano,
     reduce_to_musical_essentials,
 )
 from .rhythm import RhythmReport, analyze_rhythm
