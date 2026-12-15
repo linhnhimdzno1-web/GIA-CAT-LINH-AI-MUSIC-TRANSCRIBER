@@ -152,6 +152,7 @@ def select_melodic_line(
     minimum_pitch: int = 55,
     maximum_pitch: int = 88,
     onset_tolerance: float = 0.085,
+    register_center: float = 72.0,
 ) -> list[NoteEvidence]:
     """Select a coherent melodic path from polyphonic note evidence.
 
@@ -167,6 +168,8 @@ def select_melodic_line(
         raise ValueError("Invalid melodic pitch range")
     if onset_tolerance < 0:
         raise ValueError("onset_tolerance must not be negative")
+    if not 0 <= register_center <= 127:
+        raise ValueError("register_center must be between 0 and 127")
 
     candidates = sorted(
         (
@@ -187,7 +190,7 @@ def select_melodic_line(
             groups[-1].append(note)
 
     def evidence_score(note: NoteEvidence) -> float:
-        register = max(0.0, 1.0 - abs(note.pitch - 72) / 36.0)
+        register = max(0.0, 1.0 - abs(note.pitch - register_center) / 36.0)
         duration = min(1.0, (note.end - note.start) / 0.45)
         return (
             0.48 * note.confidence
