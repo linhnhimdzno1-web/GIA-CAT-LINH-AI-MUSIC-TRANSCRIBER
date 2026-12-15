@@ -102,9 +102,14 @@ def _validate_midi_metadata(
         (item.numerator, item.denominator)
         for item in actual.time_signature_changes
     ]
+    # pretty_midi synthesizes a default 4/4 event when a file has no
+    # explicit time-signature metadata. Treat that parser default as absence,
+    # but continue comparing every explicitly authored signature.
+    if not expected_signatures and actual_signatures == [(4, 4)]:
+        actual_signatures = []
     if expected_signatures != actual_signatures:
         raise RuntimeError(
-            "MIDI round-trip validation failed: time signatures changed "
+            "MIDI round-trip validation failed: time signature changed "
             f"(expected {expected_signatures}; actual {actual_signatures})"
         )
 
