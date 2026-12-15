@@ -439,10 +439,19 @@ def _ensemble_consensus(
             confidence=float(np.clip(confidence, 0.0, 1.0)),
             velocity=int(np.clip(velocity, 1, 127)),
             salience=float(np.clip(salience, 0.0, 1.0)),
+            source_models=tuple(sorted(names)),
         ))
     return sorted(fused, key=lambda note: (note.start, note.pitch))
 
 
+
+
+def _ensemble_vote_distribution(notes: list[NoteEvidence]) -> dict[str, int]:
+    """Count fused note events supported by one, two, or all three models."""
+    return {
+        f"{votes}_model": sum(len(note.source_models) == votes for note in notes)
+        for votes in (1, 2, 3)
+    }
 
 
 def _all_ensemble_backends_available() -> bool:
@@ -557,9 +566,11 @@ def _ensemble_evidence(
             "Không xuất MIDI một phần; cần kiểm tra audio hoặc hiệu chỉnh bộ hợp nhất."
         )
     counts = ", ".join(f"{name}: {len(notes)}" for name, notes in outputs)
+    votes = _ensemble_vote_distribution(fused)
+    vote_summary = ", ".join(f"{count} mô hình: {votes[f'{count}_model']} nốt" for count in (1, 2, 3))
     summary = (
         f"Đã chạy đủ 3 mô hình trên cùng audio — {counts}; "
-        f"sau hợp nhất: {len(fused)} nốt."
+        f"sau hợp nhất: {len(fused)} nốt; bằng chứng theo số mô hình đồng thuận: {vote_summary}."
     )
     return fused, pedals, "ensemble_yourmt3_basic_pitch_transkun", (summary,)
 
@@ -607,6 +618,7 @@ def _stabilize_note_onsets(
                 confidence=note.confidence,
                 velocity=note.velocity,
                 salience=note.salience,
+                source_models=note.source_models,
             ))
         else:
             stabilized.append(note)
@@ -843,6 +855,7 @@ def _apply_vocal_guidance_suggestions(
             confidence=source_note.confidence,
             velocity=source_note.velocity,
             salience=source_note.salience,
+            source_models=source_note.source_models,
         )
         updated_suggestions.append(replace(suggestion, applied=True))
 
