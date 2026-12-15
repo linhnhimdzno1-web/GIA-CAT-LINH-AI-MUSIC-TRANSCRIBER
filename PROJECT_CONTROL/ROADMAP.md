@@ -360,3 +360,11 @@ The MP3 is the authority for musical content. Claude is a style/playability comp
 - [ ] Re-run full-song ensemble and Windows build from exact latest PR head after the later test-only commits; inspect MIDI and sidecar.
 - [ ] Human listening/reference review remains mandatory before claiming musical quality or handing off a final MIDI.
 - [ ] Keep PR #8 Draft and unmerged until exact-head validation, packaged app verification and musical acceptance are complete.
+## 2026-12-15 — Actual MIDI artifact audit
+
+- [x] Download and parse the three-model full-song artifact (run 49322655134, artifact 16773864128), including MIDI and both JSON reports.
+- [x] Record structural diagnostics: 740 notes / 2 tracks / 123.05 BPM; RH 578 notes, pitch 56–90, median gate 0.222s; LH 162 notes, pitch 42–64, median gate 0.368s. RH has 20 same-pitch onset pairs within 120ms; LH has 3; no same-pitch overlap >10ms.
+- [x] Correct interpretation of the reported 100% source-activity coverage: coarse activity-vs-any-note only, not melody accuracy; run used no reference MIDI.
+- [ ] Audit RH/LH role routing against source provenance. Current candidate is RH-heavy and register-elevated relative to an earlier two-track candidate (V3 report); use this only as a diagnostic comparison, not a ground-truth target.
+- [ ] Investigate LH sparse note count and long gates, RH upper-register events, and the 20 rapid same-pitch RH pairs. Do not blanket-transpose or suppress notes without source evidence.
+- [ ] Obtain human audition/reference review before accepting musical quality; keep PR #8 Draft/unmerged.
