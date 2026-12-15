@@ -521,7 +521,7 @@ def test_ensemble_consensus_records_model_provenance_and_vote_distribution():
     ]
     basic = [
         NoteEvidence(60, 0.01, 0.39, confidence=0.8, salience=0.8),
-        NoteEvidence(67, 2.0, 2.4, confidence=0.9, salience=0.9),
+        NoteEvidence(67, 2.0, 2.4, confidence=0.5, salience=0.5),
     ]
     transkun = [
         NoteEvidence(60, 0.02, 0.38, confidence=0.5, salience=0.5),
