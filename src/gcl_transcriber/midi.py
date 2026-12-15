@@ -69,6 +69,53 @@ def _normalize_same_pitch_overlaps(midi: pretty_midi.PrettyMIDI) -> None:
                     ))
         instrument.notes = sorted(normalized, key=lambda n: (n.start, n.pitch, n.end))
 
+def _validate_midi_metadata(
+    expected: pretty_midi.PrettyMIDI,
+    actual: pretty_midi.PrettyMIDI,
+) -> None:
+    """Verify global timing metadata survives MIDI serialization."""
+    expected_times, expected_tempos = expected.get_tempo_changes()
+    actual_times, actual_tempos = actual.get_tempo_changes()
+    if len(expected_times) != len(actual_times):
+        raise RuntimeError(
+            "MIDI round-trip validation failed: tempo change count changed"
+        )
+    for index, (expected_time, actual_time, expected_tempo, actual_tempo) in enumerate(
+        zip(expected_times, actual_times, expected_tempos, actual_tempos, strict=True),
+        start=1,
+    ):
+        if abs(float(expected_time) - float(actual_time)) > 0.012 or abs(
+            float(expected_tempo) - float(actual_tempo)
+        ) > 0.05:
+            raise RuntimeError(
+                "MIDI round-trip validation failed: tempo map changed "
+                f"at event {index} (expected {expected_tempo:.3f} BPM at "
+                f"{expected_time:.4f}s; actual {actual_tempo:.3f} BPM at "
+                f"{actual_time:.4f}s)"
+            )
+
+    expected_signatures = sorted(
+        (item.numerator, item.denominator, float(item.time))
+        for item in expected.time_signature_changes
+    )
+    actual_signatures = sorted(
+        (item.numerator, item.denominator, float(item.time))
+        for item in actual.time_signature_changes
+    )
+    if len(expected_signatures) != len(actual_signatures):
+        raise RuntimeError(
+            "MIDI round-trip validation failed: time-signature event count changed"
+        )
+    for index, (before, after) in enumerate(
+        zip(expected_signatures, actual_signatures, strict=True), start=1
+    ):
+        if before[:2] != after[:2] or abs(before[2] - after[2]) > 0.012:
+            raise RuntimeError(
+                "MIDI round-trip validation failed: time signature changed "
+                f"at event {index} (expected {before}; actual {after})"
+            )
+
+
 def save_midi_verified(midi: pretty_midi.PrettyMIDI, destination: str | Path) -> Path:
     """Atomically save and verify MIDI without mutating the caller's arrangement.
 
