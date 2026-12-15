@@ -482,6 +482,38 @@ def test_ensemble_consensus_keeps_strong_single_model_event():
     assert fused[0].pitch == 72
 
 
+
+def test_uncalibrated_transkun_event_cannot_pass_solo_confidence_gate():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    # TransKun's MIDI writer exports no calibrated note probability.
+    # Its neutral prior must not be mistaken for a strong solo detection.
+    uncalibrated = NoteEvidence(
+        72, 0.5, 0.9, confidence=0.50, salience=0.50
+    )
+    assert _ensemble_consensus([("transkun", [uncalibrated])]) == []
+
+
+def test_uncalibrated_transkun_still_refines_a_corroborated_note():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    primary = NoteEvidence(
+        72, 0.50, 0.80, confidence=0.96, salience=0.96
+    )
+    transkun = NoteEvidence(
+        72, 0.54, 0.84, confidence=0.50, salience=0.50
+    )
+    fused = _ensemble_consensus([
+        ("yourmt3", [primary]),
+        ("transkun", [transkun]),
+    ])
+
+    assert len(fused) == 1
+    assert 0.50 < fused[0].start < 0.54
+    assert fused[0].confidence < primary.confidence
+
 def test_ensemble_runner_requires_all_three_models_and_reports_failures(tmp_path, monkeypatch):
     import soundfile as sf
 
