@@ -511,6 +511,32 @@ def test_ensemble_consensus_keeps_strong_single_model_event():
 
 
 
+def test_ensemble_contribution_summary_counts_surviving_piano_evidence():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_contribution_summary
+
+    notes = [
+        NoteEvidence(60, 0.0, 0.3, source_models=("yourmt3", "basic_pitch")),
+        NoteEvidence(64, 0.5, 0.8, source_models=("transkun",)),
+        NoteEvidence(67, 1.0, 1.3, source_models=()),
+        NoteEvidence(72, 1.5, 1.8, source_models=("yourmt3", "basic_pitch", "transkun")),
+    ]
+
+    assert _ensemble_contribution_summary(notes) == {
+        "model_notes": {
+            "yourmt3": 2,
+            "basic_pitch": 2,
+            "transkun": 2,
+        },
+        "vote_distribution": {
+            "1_model": 1,
+            "2_model": 1,
+            "3_model": 1,
+        },
+        "notes_without_provenance": 1,
+    }
+
+
 def test_ensemble_consensus_records_model_provenance_and_vote_distribution():
     from gcl_transcriber.pianist import NoteEvidence
     from gcl_transcriber.transcription import _ensemble_consensus, _ensemble_vote_distribution
