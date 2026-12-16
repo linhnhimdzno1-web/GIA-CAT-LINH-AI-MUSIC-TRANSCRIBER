@@ -29,6 +29,32 @@ def test_playable_piano_reduction_limits_upper_voices_and_keeps_bass():
     assert all(24 <= note.pitch <= 96 for note in reduced)
 
 
+def test_instrument_contribution_summary_counts_final_note_provenance():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _instrument_contribution_summary
+
+    notes = [
+        NoteEvidence(
+            60, 0.0, 0.3, source_programs=(0,),
+            source_instruments=("Acoustic Grand Piano",),
+        ),
+        NoteEvidence(
+            64, 0.4, 0.7, source_programs=(0, 40),
+            source_instruments=("Acoustic Grand Piano", "Violin"),
+        ),
+        NoteEvidence(67, 0.8, 1.0),
+    ]
+
+    summary = _instrument_contribution_summary(notes)
+
+    assert summary["program_notes"] == {0: 2, 40: 1}
+    assert summary["instrument_notes"] == {
+        "Acoustic Grand Piano": 2,
+        "Violin": 1,
+    }
+    assert summary["notes_without_instrument_identity"] == 1
+
+
 def test_ensemble_consensus_preserves_multitrack_instrument_identity():
     from gcl_transcriber.pianist import NoteEvidence
     from gcl_transcriber.transcription import _ensemble_consensus
