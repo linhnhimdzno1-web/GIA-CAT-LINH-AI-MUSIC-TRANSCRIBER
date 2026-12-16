@@ -127,3 +127,16 @@ The COME MY WAY MP3 and MIDI are user-provided reference material. They remain o
 - [ ] Validate the full Windows workflow on the user's baseline PC: import → three-model inference → Piano Roll edit → A/B preview → save/reopen → export.
 - [ ] Evaluate against the user-provided COME MY WAY reference pair once its exact audio/MIDI files are available to the evaluation environment; keep those private and out of the public repository.
 - [ ] Keep release status blocked until listening/reference evaluation demonstrates musical quality. CI green is not a release-quality claim.
+
+
+## Development update — 2026-12-17 (Preserve multitrack instrument identity)
+
+- [x] Extend note evidence with optional MIDI source program and source instrument name.
+- [x] Capture YourMT3 and TransKun source instrument identity; leave Basic Pitch identity unknown rather than fabricate it.
+- [x] Preserve instrument identity through cross-model consensus, duplicate reduction and onset stabilization.
+- [x] Add regression tests for fusion and duplicate-reduction provenance union.
+- [ ] Confirm final Python CI (run 49871574847), strict Ensemble real-audio test (49871574963), and Full-Mix test (49871574883); all are pending at the time of this update.
+- [ ] Confirm Windows Ensemble build (run 49871556939) for runtime source commit ec498955.
+- [ ] Add final-piano diagnostics grouped by original instrument/program before changing role-selection behavior.
+- [ ] Use those diagnostics to develop melody/bass/accompaniment role selection based on measured evidence, not GM program assumptions alone.
+- [ ] Listen to the new output and compare against aligned reference material before claiming musical improvement.
