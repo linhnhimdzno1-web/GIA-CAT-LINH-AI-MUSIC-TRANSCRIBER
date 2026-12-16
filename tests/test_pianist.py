@@ -28,6 +28,26 @@ def test_reduction_keeps_confident_melody_and_deduplicates():
     assert report.removed_low_value == 2
 
 
+def test_duplicate_reduction_unions_source_model_and_instrument_provenance():
+    notes = [
+        NoteEvidence(
+            60, 0.0, 0.5, confidence=0.95, salience=0.9,
+            source_models=("yourmt3",), source_programs=(0,),
+            source_instruments=("Piano",),
+        ),
+        NoteEvidence(
+            60, 0.01, 0.49, confidence=0.7, salience=0.8,
+            source_models=("transkun",), source_programs=(40,),
+            source_instruments=("Violin",),
+        ),
+    ]
+    kept, _ = reduce_to_musical_essentials(notes)
+    assert len(kept) == 1
+    assert kept[0].source_models == ("transkun", "yourmt3")
+    assert kept[0].source_programs == (0, 40)
+    assert kept[0].source_instruments == ("Piano", "Violin")
+
+
 def test_simple_reduction_is_sparser_than_performance():
     notes = [
         NoteEvidence(pitch, i * 0.2, i * 0.2 + 0.15, salience=value)
