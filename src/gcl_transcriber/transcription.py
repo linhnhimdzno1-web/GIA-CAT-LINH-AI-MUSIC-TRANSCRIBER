@@ -473,6 +473,32 @@ def _ensemble_contribution_summary(notes: list[NoteEvidence]) -> dict[str, objec
     }
 
 
+def _instrument_contribution_summary(notes: list[NoteEvidence]) -> dict[str, object]:
+    """Count final piano notes carrying each source program/name independently.
+
+    Program numbers and instrument labels are separate histograms because
+    consensus can merge evidence from different instruments/models into one
+    piano event; pairing sorted values would invent a false relationship.
+    """
+    program_counts: dict[int, int] = {}
+    instrument_counts: dict[str, int] = {}
+    notes_without_instrument_identity = 0
+    for note in notes:
+        programs = set(note.source_programs)
+        instruments = set(note.source_instruments)
+        if not programs and not instruments:
+            notes_without_instrument_identity += 1
+        for program in programs:
+            program_counts[program] = program_counts.get(program, 0) + 1
+        for instrument in instruments:
+            instrument_counts[instrument] = instrument_counts.get(instrument, 0) + 1
+    return {
+        "program_notes": dict(sorted(program_counts.items())),
+        "instrument_notes": dict(sorted(instrument_counts.items())),
+        "notes_without_instrument_identity": notes_without_instrument_identity,
+    }
+
+
 def _all_ensemble_backends_available() -> bool:
     """Return whether all three optional model runtimes are installed."""
     import importlib.util
@@ -1035,6 +1061,14 @@ def transcribe_audio(
             f"đồng thuận 1/2/3 mô hình: "
             f"{vote_counts['1_model']}/{vote_counts['2_model']}/{vote_counts['3_model']}; "
             f"không có dấu vết: {contribution['notes_without_provenance']}."
+        )
+        instrument_contribution = _instrument_contribution_summary(arrangement_notes)
+        warnings.append(
+            "Danh tính nhạc cụ nguồn trong bản piano cuối — "
+            f"program: {instrument_contribution['program_notes']}; "
+            f"nhãn: {instrument_contribution['instrument_notes']}; "
+            f"không xác định nhạc cụ: "
+            f"{instrument_contribution['notes_without_instrument_identity']} nốt."
         )
     if backend_warning:
         warnings.append(backend_warning)
