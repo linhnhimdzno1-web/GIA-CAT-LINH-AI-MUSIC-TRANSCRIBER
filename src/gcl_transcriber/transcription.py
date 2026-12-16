@@ -296,6 +296,8 @@ def _transkun_evidence(
                     confidence=0.50,
                     velocity=int(np.clip(note.velocity, 1, 127)),
                     salience=0.50,
+                    source_programs=(int(instrument.program),),
+                    source_instruments=((instrument.name or f"GM-{instrument.program}"),),
                 ))
         pedal_controls.extend(
             control for control in instrument.control_changes
@@ -355,6 +357,8 @@ def _yourmt3_evidence(
                     confidence=0.50,
                     velocity=int(np.clip(note.velocity, 1, 127)),
                     salience=0.50,
+                    source_programs=(int(instrument.program),),
+                    source_instruments=((instrument.name or f"GM-{instrument.program}"),),
                 ))
         pedal_controls.extend(
             control for control in instrument.control_changes
@@ -440,6 +444,8 @@ def _ensemble_consensus(
             velocity=int(np.clip(velocity, 1, 127)),
             salience=float(np.clip(salience, 0.0, 1.0)),
             source_models=tuple(sorted(names)),
+            source_programs=tuple(sorted({program for _, note in cluster for program in note.source_programs})),
+            source_instruments=tuple(sorted({name for _, note in cluster for name in note.source_instruments})),
         ))
     return sorted(fused, key=lambda note: (note.start, note.pitch))
 
@@ -632,6 +638,8 @@ def _stabilize_note_onsets(
                 velocity=note.velocity,
                 salience=note.salience,
                 source_models=note.source_models,
+                source_programs=note.source_programs,
+                source_instruments=note.source_instruments,
             ))
         else:
             stabilized.append(note)
