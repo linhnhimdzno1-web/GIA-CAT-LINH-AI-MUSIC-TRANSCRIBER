@@ -454,6 +454,19 @@ def _ensemble_vote_distribution(notes: list[NoteEvidence]) -> dict[str, int]:
     }
 
 
+def _ensemble_contribution_summary(notes: list[NoteEvidence]) -> dict[str, object]:
+    """Summarize which model evidence survives the complete piano reduction."""
+    models = ("yourmt3", "basic_pitch", "transkun")
+    return {
+        "model_notes": {
+            model: sum(model in note.source_models for note in notes)
+            for model in models
+        },
+        "vote_distribution": _ensemble_vote_distribution(notes),
+        "notes_without_provenance": sum(not note.source_models for note in notes),
+    }
+
+
 def _all_ensemble_backends_available() -> bool:
     """Return whether all three optional model runtimes are installed."""
     import importlib.util
@@ -1002,6 +1015,19 @@ def transcribe_audio(
         warnings.append("Bộ phân tích phổ dự phòng có thể nhầm họa âm trong bản phối dày.")
     elif selected_backend == "basic_pitch":
         warnings.append("Basic Pitch hoạt động tốt nhất với một nguồn nhạc cụ riêng lẻ.")
+    if selected_backend.startswith("ensemble"):
+        contribution = _ensemble_contribution_summary(arrangement_notes)
+        model_counts = contribution["model_notes"]
+        vote_counts = contribution["vote_distribution"]
+        warnings.append(
+            "Dấu vết mô hình trong bản piano cuối — "
+            f"YourMT3: {model_counts['yourmt3']}, "
+            f"Basic Pitch: {model_counts['basic_pitch']}, "
+            f"TransKun: {model_counts['transkun']} nốt có hỗ trợ; "
+            f"đồng thuận 1/2/3 mô hình: "
+            f"{vote_counts['1_model']}/{vote_counts['2_model']}/{vote_counts['3_model']}; "
+            f"không có dấu vết: {contribution['notes_without_provenance']}."
+        )
     if backend_warning:
         warnings.append(backend_warning)
     return TranscriptionResult(
