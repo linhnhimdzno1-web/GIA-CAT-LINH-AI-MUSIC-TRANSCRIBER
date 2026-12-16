@@ -29,6 +29,34 @@ def test_playable_piano_reduction_limits_upper_voices_and_keeps_bass():
     assert all(24 <= note.pitch <= 96 for note in reduced)
 
 
+def test_ensemble_consensus_preserves_multitrack_instrument_identity():
+    from gcl_transcriber.pianist import NoteEvidence
+    from gcl_transcriber.transcription import _ensemble_consensus
+
+    sources = [
+        ("yourmt3", [
+            NoteEvidence(
+                72, 1.0, 1.3, confidence=0.5, salience=0.5,
+                source_programs=(0,), source_instruments=("Acoustic Grand Piano",),
+            )
+        ]),
+        ("basic_pitch", [NoteEvidence(72, 1.01, 1.29, confidence=0.8, salience=0.8)]),
+        ("transkun", [
+            NoteEvidence(
+                72, 1.02, 1.28, confidence=0.5, salience=0.5,
+                source_programs=(40,), source_instruments=("Violin",),
+            )
+        ]),
+    ]
+
+    fused = _ensemble_consensus(sources)
+
+    assert len(fused) == 1
+    assert fused[0].source_models == ("basic_pitch", "transkun", "yourmt3")
+    assert fused[0].source_programs == (0, 40)
+    assert fused[0].source_instruments == ("Acoustic Grand Piano", "Violin")
+
+
 def test_transcribe_sine_audio_to_verified_midi(tmp_path):
     import soundfile as sf
 
