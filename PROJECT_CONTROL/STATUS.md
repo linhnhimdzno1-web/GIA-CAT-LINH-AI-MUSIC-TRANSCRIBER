@@ -104,3 +104,17 @@ Audio-guided velocity is a cautious proxy based on short-window source RMS aroun
 - The latest Windows Ensemble Desktop Build success still targets earlier source commit b1b1d53 (run 49545262176). A Windows package rebuild against e8ca0d37 has not yet been verified.
 - Graphify remains skipped because the previous attempt was blocked by DNS/network; no graph was generated.
 - No claim is made that the current MIDI is release quality. Listening evaluation and a trusted reference comparison remain release blockers.
+
+
+## Verified source change — 2026-12-17 (Multitrack instrument provenance)
+
+- Development branch source/test head: `7b3cf4d51b85c25df87073a32ff870716ea60d79`.
+- `NoteEvidence` now carries optional source MIDI program numbers and source instrument names in addition to model provenance.
+- YourMT3 and TransKun adapters preserve the decoded PrettyMIDI instrument program/name on every note; Basic Pitch remains explicitly unknown rather than receiving invented identity.
+- Ensemble consensus unions the contributing instrument identities; note deduplication unions provenance instead of discarding it; onset stabilization carries it forward.
+- Regression tests cover consensus provenance and duplicate-note provenance union.
+- Commits: `78c85780` (NoteEvidence and reduction), `ec498955` (adapter/fusion propagation), `5ab4373d` and `7b3cf4d5` (tests).
+- Validation on this new head is **pending**: Python CI run 49871574847; Ensemble AI Real Audio Test 49871574963; Full-Mix sample 49871574883. Earlier intermediate CI attempts were cancelled by subsequent pushes and are not counted.
+- Windows Ensemble Desktop Build run 49871556939 is building source commit `ec498955`, which contains the complete runtime changes; test-only commit `7b3cf4d5` follows it.
+- This change restores evidence needed for future role-aware arrangement; it does not yet change which instrument is selected as melody/bass, and it is not a claim of better MIDI quality.
+- Graphify remains skipped because the previous setup attempt was blocked by DNS/network; no graph has been generated.
