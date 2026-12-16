@@ -22,6 +22,8 @@ class NoteEvidence:
     velocity: int = 80
     salience: float = 1.0
     source_models: tuple[str, ...] = ()
+    source_programs: tuple[int, ...] = ()
+    source_instruments: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,8 @@ def reduce_to_musical_essentials(
                 velocity=stronger.velocity,
                 salience=max(old.salience, note.salience),
                 source_models=tuple(sorted(set(old.source_models) | set(note.source_models))),
+                source_programs=tuple(sorted(set(old.source_programs) | set(note.source_programs))),
+                source_instruments=tuple(sorted(set(old.source_instruments) | set(note.source_instruments))),
             )
 
     kept.sort(key=lambda n: (n.start, n.pitch))
